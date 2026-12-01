@@ -23,7 +23,13 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useStore } from '../../context/StoreContext';
 import { Sale } from '../../types/pharmacy';
-import { formatPKR, exportToCSV, getStoreTodayDateStr } from '../../utils/helpers';
+import {
+  formatPKR,
+  exportToCSV,
+  getStoreTodayDateStr,
+  getSaleAdditionalCharges,
+  getSaleAdditionalChargesTotal,
+} from '../../utils/helpers';
 import { InvoiceModal } from '../pos/InvoiceModal';
 import { SaleReturnModal } from '../pos/SaleReturnModal';
 
@@ -78,7 +84,10 @@ export const SalesHistory: React.FC = () => {
         const matchCust = String(sale.customerName || '').toLowerCase().includes(q);
         const matchStaff = String(sale.staffName || '').toLowerCase().includes(q);
         const matchItem = (sale.items || []).some(i => String(i?.medicineName || '').toLowerCase().includes(q));
-        if (!matchInv && !matchCust && !matchStaff && !matchItem) return false;
+        const matchCharge = getSaleAdditionalCharges(sale).some(c =>
+          String(c.chargeName || '').toLowerCase().includes(q)
+        );
+        if (!matchInv && !matchCust && !matchStaff && !matchItem && !matchCharge) return false;
       }
 
       return true;
@@ -88,23 +97,31 @@ export const SalesHistory: React.FC = () => {
   // Aggregate totals
   const totalVolume = filteredSales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0);
   const totalDiscounts = filteredSales.reduce((sum, s) => sum + Number(s.discountTotal || 0), 0);
+  const totalAdditionalCharges = filteredSales
+    .filter(s => s.status !== 'returned')
+    .reduce((sum, s) => sum + getSaleAdditionalChargesTotal(s), 0);
 
   const handleExportCSV = () => {
-    const rows = filteredSales.map(s => ({
-      InvoiceNumber: s.invoiceNumber,
-      Date: s.date,
-      Time: s.time,
-      StaffName: s.staffName,
-      CustomerName: s.customerName,
-      CustomerPhone: s.customerPhone || 'N/A',
-      ItemsCount: (s.items || []).length,
-      Subtotal: s.subtotal,
-      Discount: s.discountTotal,
-      Tax: s.taxTotal,
-      GrandTotal: s.grandTotal,
-      PaymentMethod: s.paymentMethod,
-      Status: s.status,
-    }));
+    const rows = filteredSales.map(s => {
+      const charges = getSaleAdditionalCharges(s);
+      return {
+        InvoiceNumber: s.invoiceNumber,
+        Date: s.date,
+        Time: s.time,
+        StaffName: s.staffName,
+        CustomerName: s.customerName,
+        CustomerPhone: s.customerPhone || 'N/A',
+        ItemsCount: (s.items || []).length,
+        Subtotal: s.subtotal,
+        Discount: s.discountTotal,
+        Tax: s.taxTotal,
+        AdditionalChargesTotal: getSaleAdditionalChargesTotal(s),
+        AdditionalCharges: charges.map(c => `${c.chargeName}: Rs.${c.amount}`).join(' | '),
+        GrandTotal: s.grandTotal,
+        PaymentMethod: s.paymentMethod,
+        Status: s.status,
+      };
+    });
     exportToCSV(`Sales_History_${getStoreTodayDateStr()}`, rows);
   };
 
@@ -175,7 +192,10 @@ export const SalesHistory: React.FC = () => {
           <h4 className="text-xl font-black text-slate-900 mt-1 tabular-nums">
             {formatPKR(totalVolume)}
           </h4>
-          <span className="text-[11px] text-slate-400">{filteredSales.length} invoices in view</span>
+          <span className="text-[11px] text-slate-400">
+            {filteredSales.length} invoices in view
+            {totalAdditionalCharges > 0 ? ` · Services: ${formatPKR(totalAdditionalCharges)}` : ''}
+          </span>
         </div>
 
         <div className="p-4 pro-card">
@@ -297,16 +317,23 @@ export const SalesHistory: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
                 <div className="text-slate-600">
                   <span className="font-semibold text-slate-800">{sale.items.length}</span> items ·{' '}
                   <span className="font-semibold text-slate-800">{sale.paymentMethod}</span>
                 </div>
-                {sale.discountTotal > 0 && (
-                  <span className="font-mono font-semibold text-emerald-700 tabular-nums">
-                    Disc: -{formatPKR(sale.discountTotal)}
-                  </span>
-                )}
+                <div className="flex items-center gap-2">
+                  {getSaleAdditionalChargesTotal(sale) > 0 && (
+                    <span className="px-2 py-0.5 rounded-md bg-teal-50 text-[#0F766E] border border-teal-200 font-mono font-bold text-[10px] tabular-nums">
+                      +{getSaleAdditionalCharges(sale).length} svc ({formatPKR(getSaleAdditionalChargesTotal(sale))})
+                    </span>
+                  )}
+                  {sale.discountTotal > 0 && (
+                    <span className="font-mono font-semibold text-emerald-700 tabular-nums">
+                      Disc: -{formatPKR(sale.discountTotal)}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center gap-2">
@@ -381,6 +408,16 @@ export const SalesHistory: React.FC = () => {
                       <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold">
                         {sale.items.length} item{sale.items.length !== 1 ? 's' : ''}
                       </span>
+                      {getSaleAdditionalCharges(sale).length > 0 && (
+                        <span
+                          title={getSaleAdditionalCharges(sale)
+                            .map(c => `${c.chargeName}: ${formatPKR(c.amount)}`)
+                            .join(', ')}
+                          className="block mt-1 px-1.5 py-0.5 rounded bg-teal-50 text-[#0F766E] border border-teal-200/80 text-[10px] font-mono font-bold tabular-nums"
+                        >
+                          +{getSaleAdditionalCharges(sale).length} svc ({formatPKR(getSaleAdditionalChargesTotal(sale))})
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-3">
                       <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">

@@ -86,11 +86,43 @@ export function normalizeSale(raw: any): Sale | null {
       };
     });
 
+  const rawAdditionalCharges = Array.isArray(raw.additionalCharges) ? raw.additionalCharges : [];
+  const additionalCharges = rawAdditionalCharges
+    .filter((c: any) => c && typeof c === 'object' && Number(c.amount || 0) > 0)
+    .map((c: any, idx: number) => {
+      const chargeName = String(c.chargeName || c.name || c.category || 'Other Charges').trim() || 'Other Charges';
+      const category = String(c.category || chargeName).trim() || chargeName;
+      return {
+        id: String(c.id || `${raw.id}-chg-${idx + 1}`),
+        saleId: String(c.saleId || raw.id),
+        invoiceNumber: String(c.invoiceNumber || raw.invoiceNumber || raw.id),
+        storeId: c.storeId ? String(c.storeId) : undefined,
+        chargeName,
+        category,
+        isCustom: Boolean(c.isCustom),
+        amount: Number(Number(c.amount || 0).toFixed(2)),
+        date: String(c.date || raw.date || ''),
+        time: String(c.time || raw.time || ''),
+        staffId: String(c.staffId || raw.staffId || raw.createdBy || OWNER_ACCOUNT.id),
+        staffName: String(c.staffName || raw.staffName || 'Store Staff'),
+      };
+    });
+
+  const computedAdditionalTotal = Number(
+    additionalCharges.reduce((sum: number, c: any) => sum + Number(c.amount || 0), 0).toFixed(2)
+  );
+  const additionalChargesTotal =
+    additionalCharges.length > 0
+      ? computedAdditionalTotal
+      : Number(Number(raw.additionalChargesTotal || 0).toFixed(2));
+
   const computedSubtotal = items.reduce((sum, i) => sum + i.quantity * i.unitPrice, 0);
   const subtotal = Number(raw.subtotal ?? computedSubtotal);
   const discountTotal = Number(raw.discountTotal || 0);
   const taxTotal = Number(raw.taxTotal || 0);
-  const grandTotal = Number(raw.grandTotal ?? Math.max(0, subtotal - discountTotal + taxTotal));
+  const grandTotal = Number(
+    raw.grandTotal ?? Math.max(0, subtotal - discountTotal + taxTotal + additionalChargesTotal)
+  );
   const totalCost = Number(raw.totalCost ?? items.reduce((s, i) => s + i.quantity * i.purchaseCost, 0));
 
   return {
@@ -103,6 +135,8 @@ export function normalizeSale(raw: any): Sale | null {
     staffId: String(raw.staffId || raw.createdBy || OWNER_ACCOUNT.id),
     staffName: String(raw.staffName || 'Store Staff'),
     items,
+    additionalCharges,
+    additionalChargesTotal,
     subtotal,
     discountTotal,
     taxTotal,

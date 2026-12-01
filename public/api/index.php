@@ -310,6 +310,7 @@ function getInitialDatabase(): array {
         'purchaseItems' => [],
         'sales' => [],
         'saleItems' => [],
+        'saleAdditionalCharges' => [],
         'saleReturns' => [],
         'stockTransactions' => [],
         'adjustments' => [],
@@ -424,8 +425,9 @@ function sanitizeDatabaseState(array $data): array {
     }
 
     $saleItems = [];
+    $saleAdditionalCharges = [];
     $cashMemos = [];
-    foreach ($cleanSales as $sale) {
+    foreach ($cleanSales as &$sale) {
         $items = is_array($sale['items'] ?? null) ? $sale['items'] : [];
         foreach ($items as $sIdx => $item) {
             if (!is_array($item)) continue;
@@ -435,6 +437,46 @@ function sanitizeDatabaseState(array $data): array {
                 'storeId' => DEFAULT_STORE_ID,
             ]);
         }
+
+        $rawCharges = is_array($sale['additionalCharges'] ?? null) ? $sale['additionalCharges'] : [];
+        $normalizedCharges = [];
+        $additionalTotal = 0.0;
+        foreach ($rawCharges as $cIdx => $chg) {
+            if (!is_array($chg)) continue;
+            $amt = round((float)($chg['amount'] ?? 0), 2);
+            if (!is_finite($amt) || $amt <= 0) continue;
+            $cName = trim((string)($chg['chargeName'] ?? ($chg['name'] ?? ($chg['category'] ?? 'Other Charges'))));
+            if ($cName === '') $cName = 'Other Charges';
+            if (function_exists('mb_substr')) {
+                $cName = mb_substr($cName, 0, 80);
+            } else {
+                $cName = substr($cName, 0, 80);
+            }
+            $cCat = trim((string)($chg['category'] ?? $cName));
+            if ($cCat === '') $cCat = $cName;
+            $normalizedRow = [
+                'id' => (string)($chg['id'] ?? ($sale['id'] . '-chg-' . ($cIdx + 1))),
+                'storeId' => DEFAULT_STORE_ID,
+                'saleId' => $sale['id'],
+                'invoiceNumber' => (string)($chg['invoiceNumber'] ?? ($sale['invoiceNumber'] ?? $sale['id'])),
+                'chargeName' => $cName,
+                'category' => $cCat,
+                'isCustom' => !empty($chg['isCustom']),
+                'amount' => $amt,
+                'date' => (string)($chg['date'] ?? ($sale['date'] ?? gmdate('Y-m-d'))),
+                'time' => (string)($chg['time'] ?? ($sale['time'] ?? '12:00:00')),
+                'staffId' => (string)($chg['staffId'] ?? ($sale['staffId'] ?? ($sale['createdBy'] ?? 'usr-owner-1'))),
+                'staffName' => (string)($chg['staffName'] ?? ($sale['staffName'] ?? 'Store Dispenser')),
+            ];
+            $normalizedCharges[] = $normalizedRow;
+            $saleAdditionalCharges[] = $normalizedRow;
+            $additionalTotal = round($additionalTotal + $amt, 2);
+        }
+        $sale['additionalCharges'] = $normalizedCharges;
+        $sale['additionalChargesTotal'] = count($normalizedCharges) > 0
+            ? $additionalTotal
+            : round((float)($sale['additionalChargesTotal'] ?? 0), 2);
+
         $cashMemos[] = [
             'id' => 'memo-' . $sale['id'],
             'storeId' => DEFAULT_STORE_ID,
@@ -450,6 +492,7 @@ function sanitizeDatabaseState(array $data): array {
             'subtotal' => (float)($sale['subtotal'] ?? 0),
             'discountTotal' => (float)($sale['discountTotal'] ?? 0),
             'taxTotal' => (float)($sale['taxTotal'] ?? 0),
+            'additionalChargesTotal' => (float)($sale['additionalChargesTotal'] ?? 0),
             'grandTotal' => (float)($sale['grandTotal'] ?? 0),
             'amountPaid' => (float)($sale['amountPaid'] ?? ($sale['grandTotal'] ?? 0)),
             'changeGiven' => (float)($sale['changeGiven'] ?? 0),
@@ -458,6 +501,7 @@ function sanitizeDatabaseState(array $data): array {
             'status' => $sale['status'] ?? 'completed',
         ];
     }
+    unset($sale);
 
     $purchaseItems = [];
     foreach ($cleanPurchases as $po) {
@@ -510,6 +554,7 @@ function sanitizeDatabaseState(array $data): array {
         'purchaseItems' => $purchaseItems,
         'sales' => $cleanSales,
         'saleItems' => $saleItems,
+        'saleAdditionalCharges' => $saleAdditionalCharges,
         'saleReturns' => is_array($data['saleReturns'] ?? null) ? $data['saleReturns'] : [],
         'stockTransactions' => is_array($data['stockTransactions'] ?? null) ? $data['stockTransactions'] : [],
         'adjustments' => $cleanAdjustments,
@@ -702,6 +747,21 @@ function getDatabaseConnection(string $sqliteFile): PDO {
             purchase_cost REAL DEFAULT 0,
             total_amount REAL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS sale_additional_charges (
+            id TEXT PRIMARY KEY,
+            sale_id TEXT NOT NULL,
+            store_id TEXT NOT NULL,
+            invoice_number TEXT,
+            charge_name TEXT NOT NULL,
+            category TEXT,
+            is_custom INTEGER DEFAULT 0,
+            amount REAL DEFAULT 0,
+            date TEXT,
+            time TEXT,
+            staff_id TEXT,
+            staff_name TEXT,
+            created_at TEXT
+        );
         CREATE TABLE IF NOT EXISTS stock_transactions (
             id TEXT PRIMARY KEY,
             store_id TEXT NOT NULL,
@@ -890,12 +950,14 @@ function syncNormalizedTables(PDO $pdo, array $clean): void {
         ]);
     }
 
-    // Sales, Sale Items, Cash Memos
+    // Sales, Sale Items, Sale Additional Charges, Cash Memos
     $pdo->exec('DELETE FROM sales');
     $pdo->exec('DELETE FROM sale_items');
+    $pdo->exec('DELETE FROM sale_additional_charges');
     $pdo->exec('DELETE FROM cash_memos');
     $stmtSale = $pdo->prepare('INSERT OR REPLACE INTO sales (id, store_id, invoice_number, date, time, staff_id, staff_name, customer_id, customer_name, subtotal, discount_total, tax_total, grand_total, amount_paid, payment_method, status, items_json, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     $stmtSItem = $pdo->prepare('INSERT OR REPLACE INTO sale_items (id, sale_id, store_id, medicine_id, medicine_name, batch_id, batch_number, quantity, unit_price, purchase_cost, total_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $stmtSCharge = $pdo->prepare('INSERT OR REPLACE INTO sale_additional_charges (id, sale_id, store_id, invoice_number, charge_name, category, is_custom, amount, date, time, staff_id, staff_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     $stmtMemo = $pdo->prepare('INSERT OR REPLACE INTO cash_memos (id, store_id, sale_id, invoice_number, date, customer_name, grand_total, payment_method, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     foreach (($clean['sales'] ?? []) as $s) {
         $stmtSale->execute([
@@ -913,6 +975,15 @@ function syncNormalizedTables(PDO $pdo, array $clean): void {
             (string)($si['medicineName'] ?? ''), (string)($si['batchId'] ?? ''), (string)($si['batchNumber'] ?? ''),
             (float)($si['quantity'] ?? 0), (float)($si['unitPrice'] ?? 0), (float)($si['purchaseCost'] ?? 0),
             (float)($si['totalAmount'] ?? 0),
+        ]);
+    }
+    foreach (($clean['saleAdditionalCharges'] ?? []) as $sc) {
+        $stmtSCharge->execute([
+            (string)$sc['id'], (string)$sc['saleId'], DEFAULT_STORE_ID, (string)($sc['invoiceNumber'] ?? ''),
+            (string)($sc['chargeName'] ?? 'Other Charges'), (string)($sc['category'] ?? 'Other Charges'),
+            !empty($sc['isCustom']) ? 1 : 0, (float)($sc['amount'] ?? 0), (string)($sc['date'] ?? ''),
+            (string)($sc['time'] ?? ''), (string)($sc['staffId'] ?? 'usr-owner-1'),
+            (string)($sc['staffName'] ?? 'Store Dispenser'), $now,
         ]);
     }
     foreach (($clean['cashMemos'] ?? []) as $cm) {
@@ -1069,26 +1140,60 @@ function reconstructFromRelationalTables(PDO $pdo): ?array {
         'createdAt' => $c['created_at'] ?? '',
     ], $custRows);
 
-    $base['sales'] = array_map(fn($s) => [
-        'id' => $s['id'],
-        'storeId' => $s['store_id'] ?? DEFAULT_STORE_ID,
-        'invoiceNumber' => $s['invoice_number'] ?? '',
-        'date' => $s['date'] ?? '',
-        'time' => $s['time'] ?? '',
-        'staffId' => $s['staff_id'] ?? '',
-        'staffName' => $s['staff_name'] ?? '',
-        'customerId' => $s['customer_id'] ?? '',
-        'customerName' => $s['customer_name'] ?? 'Walk-in Customer',
-        'subtotal' => (float)($s['subtotal'] ?? 0),
-        'discountTotal' => (float)($s['discount_total'] ?? 0),
-        'taxTotal' => (float)($s['tax_total'] ?? 0),
-        'grandTotal' => (float)($s['grand_total'] ?? 0),
-        'amountPaid' => (float)($s['amount_paid'] ?? 0),
-        'paymentMethod' => $s['payment_method'] ?? 'Cash',
-        'status' => $s['status'] ?? 'completed',
-        'items' => json_decode((string)($s['items_json'] ?? '[]'), true) ?: [],
-        'createdBy' => $s['created_by'] ?? 'usr-owner-1',
-    ], $salesRows);
+    $chargesBySaleId = [];
+    try {
+        $chargeRows = $pdo->query('SELECT * FROM sale_additional_charges')->fetchAll() ?: [];
+        foreach ($chargeRows as $cr) {
+            $sid = (string)($cr['sale_id'] ?? '');
+            if ($sid === '') continue;
+            if (!isset($chargesBySaleId[$sid])) $chargesBySaleId[$sid] = [];
+            $chargesBySaleId[$sid][] = [
+                'id' => $cr['id'],
+                'saleId' => $sid,
+                'storeId' => $cr['store_id'] ?? DEFAULT_STORE_ID,
+                'invoiceNumber' => $cr['invoice_number'] ?? '',
+                'chargeName' => $cr['charge_name'] ?? 'Other Charges',
+                'category' => $cr['category'] ?? ($cr['charge_name'] ?? 'Other Charges'),
+                'isCustom' => !empty($cr['is_custom']),
+                'amount' => (float)($cr['amount'] ?? 0),
+                'date' => $cr['date'] ?? '',
+                'time' => $cr['time'] ?? '',
+                'staffId' => $cr['staff_id'] ?? '',
+                'staffName' => $cr['staff_name'] ?? '',
+            ];
+        }
+    } catch (Throwable $e) {
+        $chargesBySaleId = [];
+    }
+
+    $base['sales'] = array_map(function ($s) use ($chargesBySaleId) {
+        $sid = (string)($s['id'] ?? '');
+        $saleCharges = $chargesBySaleId[$sid] ?? [];
+        $chargesTotal = 0.0;
+        foreach ($saleCharges as $sc) $chargesTotal += (float)($sc['amount'] ?? 0);
+        return [
+            'id' => $s['id'],
+            'storeId' => $s['store_id'] ?? DEFAULT_STORE_ID,
+            'invoiceNumber' => $s['invoice_number'] ?? '',
+            'date' => $s['date'] ?? '',
+            'time' => $s['time'] ?? '',
+            'staffId' => $s['staff_id'] ?? '',
+            'staffName' => $s['staff_name'] ?? '',
+            'customerId' => $s['customer_id'] ?? '',
+            'customerName' => $s['customer_name'] ?? 'Walk-in Customer',
+            'subtotal' => (float)($s['subtotal'] ?? 0),
+            'discountTotal' => (float)($s['discount_total'] ?? 0),
+            'taxTotal' => (float)($s['tax_total'] ?? 0),
+            'additionalCharges' => $saleCharges,
+            'additionalChargesTotal' => round($chargesTotal, 2),
+            'grandTotal' => (float)($s['grand_total'] ?? 0),
+            'amountPaid' => (float)($s['amount_paid'] ?? 0),
+            'paymentMethod' => $s['payment_method'] ?? 'Cash',
+            'status' => $s['status'] ?? 'completed',
+            'items' => json_decode((string)($s['items_json'] ?? '[]'), true) ?: [],
+            'createdBy' => $s['created_by'] ?? 'usr-owner-1',
+        ];
+    }, $salesRows);
 
     $base['purchases'] = array_map(fn($p) => [
         'id' => $p['id'],
@@ -1306,12 +1411,13 @@ try {
             ['id' => 16, 'name' => 'Activity Logs', 'key' => 'auditLogs', 'count' => count($db['auditLogs'])],
             ['id' => 17, 'name' => 'Store Settings', 'key' => 'settings', 'count' => 1],
             ['id' => 18, 'name' => 'Staff Permissions', 'key' => 'staffPermissions', 'count' => count($db['staffPermissions'])],
+            ['id' => 19, 'name' => 'Sale Additional Charges', 'key' => 'saleAdditionalCharges', 'count' => count($db['saleAdditionalCharges'] ?? [])],
         ];
         sendJson([
             'success' => true,
             'storageEngine' => 'hostinger_sqlite',
             'storeId' => DEFAULT_STORE_ID,
-            'totalTablesVerified' => 18,
+            'totalTablesVerified' => count($tables),
             'tables' => $tables,
         ]);
     }
@@ -1331,6 +1437,7 @@ try {
                 'categories' => count($db['categories']),
                 'sales' => count($db['sales']),
                 'saleItems' => count($db['saleItems']),
+                'saleAdditionalCharges' => count($db['saleAdditionalCharges'] ?? []),
                 'purchases' => count($db['purchases']),
                 'purchaseItems' => count($db['purchaseItems']),
                 'suppliers' => count($db['suppliers']),
@@ -1522,20 +1629,65 @@ try {
     // 6. Sales & Sale Returns
     if ($method === 'POST' && $route === '/sale') {
         $sale = readJsonBody();
-        if (empty($sale['items']) || !is_array($sale['items'])) {
-            sendJson(['success' => false, 'error' => 'Cart items cannot be empty'], 400);
-        }
-        $db = readDatabase($sqliteFile);
-        $todayStr = gmdate('Y-m-d');
+        $incomingItems = is_array($sale['items'] ?? null) ? $sale['items'] : [];
+        $incomingCharges = is_array($sale['additionalCharges'] ?? null) ? $sale['additionalCharges'] : [];
+        $validCharges = [];
+        $chargesTotal = 0.0;
         $saleId = (string)($sale['id'] ?? ('sal-' . round(microtime(true) * 1000)));
+        $todayStr = gmdate('Y-m-d');
+        $saleDate = (string)($sale['date'] ?? $todayStr);
+        $saleTime = (string)($sale['time'] ?? gmdate('H:i:s'));
+        $staffId = (string)($sale['staffId'] ?? 'usr-owner-1');
+        $staffName = (string)($sale['staffName'] ?? 'Store Dispenser');
+        $invNumber = (string)($sale['invoiceNumber'] ?? $saleId);
+
+        foreach ($incomingCharges as $cIdx => $chg) {
+            if (!is_array($chg)) continue;
+            $amt = round((float)($chg['amount'] ?? 0), 2);
+            if (!is_finite($amt) || $amt <= 0) {
+                sendJson(['success' => false, 'error' => 'Additional charge amount must be greater than zero'], 400);
+            }
+            $cName = trim((string)($chg['chargeName'] ?? ($chg['name'] ?? ($chg['category'] ?? ''))));
+            if ($cName === '') {
+                sendJson(['success' => false, 'error' => 'Additional charge name is required'], 400);
+            }
+            if (function_exists('mb_substr')) {
+                $cName = mb_substr($cName, 0, 80);
+            } else {
+                $cName = substr($cName, 0, 80);
+            }
+            $cCat = trim((string)($chg['category'] ?? $cName));
+            if ($cCat === '') $cCat = $cName;
+            $validCharges[] = [
+                'id' => (string)($chg['id'] ?? ($saleId . '-chg-' . ($cIdx + 1))),
+                'storeId' => DEFAULT_STORE_ID,
+                'saleId' => $saleId,
+                'invoiceNumber' => $invNumber,
+                'chargeName' => $cName,
+                'category' => $cCat,
+                'isCustom' => !empty($chg['isCustom']),
+                'amount' => $amt,
+                'date' => (string)($chg['date'] ?? $saleDate),
+                'time' => (string)($chg['time'] ?? $saleTime),
+                'staffId' => (string)($chg['staffId'] ?? $staffId),
+                'staffName' => (string)($chg['staffName'] ?? $staffName),
+            ];
+            $chargesTotal = round($chargesTotal + $amt, 2);
+        }
+
+        if (count($incomingItems) === 0 && count($validCharges) === 0) {
+            sendJson(['success' => false, 'error' => 'Cart items or additional charges cannot both be empty'], 400);
+        }
+
+        $db = readDatabase($sqliteFile);
         foreach ($db['sales'] as $s) {
             if (($s['id'] ?? '') === $saleId || (!empty($sale['invoiceNumber']) && ($s['invoiceNumber'] ?? '') === $sale['invoiceNumber'])) {
                 sendJson(['success' => false, 'error' => 'Duplicate invoice or sale ID'], 409);
             }
         }
 
-        // Validate quantities and deduct stock atomically inside DB
-        foreach ($sale['items'] as $sItem) {
+        // Validate quantities and deduct stock atomically inside DB (ONLY for medicine items, never for additional charges)
+        foreach ($incomingItems as $sItem) {
             $qty = (float)($sItem['quantity'] ?? 0);
             if ($qty <= 0) continue;
             foreach ($db['medicines'] as &$med) {
@@ -1557,8 +1709,8 @@ try {
                             'previousQuantity' => $prevQty,
                             'newQuantity' => $b['quantity'],
                             'referenceId' => $saleId,
-                            'createdBy' => $sale['staffId'] ?? 'usr-owner-1',
-                            'createdByName' => $sale['staffName'] ?? 'Store Dispenser',
+                            'createdBy' => $staffId,
+                            'createdByName' => $staffName,
                             'timestamp' => gmdate('c'),
                         ]);
                     }
@@ -1572,7 +1724,10 @@ try {
         $saleRecord = array_merge($sale, [
             'id' => $saleId,
             'storeId' => DEFAULT_STORE_ID,
-            'createdBy' => $sale['staffId'] ?? 'usr-owner-1',
+            'createdBy' => $staffId,
+            'items' => $incomingItems,
+            'additionalCharges' => $validCharges,
+            'additionalChargesTotal' => $chargesTotal,
             'status' => $sale['status'] ?? 'completed',
         ]);
         array_unshift($db['sales'], $saleRecord);

@@ -11,6 +11,7 @@ import {
   Customer,
   Sale,
   SaleItem,
+  SaleAdditionalCharge,
   SaleReturn,
   SaleReturnItem,
   Purchase,
@@ -120,6 +121,13 @@ interface StoreContextType {
       quantity: number;
       unitPrice: number;
       discountAmount?: number;
+    }[];
+    additionalCharges?: {
+      id?: string;
+      chargeName: string;
+      category: string;
+      isCustom?: boolean;
+      amount: number;
     }[];
     discountTotal: number;
     paymentMethod: PaymentMethod;
@@ -1625,19 +1633,40 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       unitPrice: number;
       discountAmount?: number;
     }[];
+    additionalCharges?: {
+      id?: string;
+      chargeName: string;
+      category: string;
+      isCustom?: boolean;
+      amount: number;
+    }[];
     discountTotal: number;
     paymentMethod: PaymentMethod;
     amountPaid: number;
     notes?: string;
   }): { success: boolean; sale?: Sale; error?: string } => {
-    if (!saleInput.items || saleInput.items.length === 0) {
-      return { success: false, error: 'Cart is empty. Add at least one medicine.' };
+    const incomingItems = Array.isArray(saleInput.items) ? saleInput.items : [];
+    const incomingCharges = Array.isArray(saleInput.additionalCharges) ? saleInput.additionalCharges : [];
+
+    // Validate additional charges if any
+    for (const chg of incomingCharges) {
+      const amt = Number(chg.amount);
+      if (!Number.isFinite(amt) || amt <= 0) {
+        return { success: false, error: 'Additional charge amount must be greater than zero.' };
+      }
+      if (!String(chg.chargeName || chg.category || '').trim()) {
+        return { success: false, error: 'Each additional charge must have a valid name.' };
+      }
+    }
+
+    if (incomingItems.length === 0 && incomingCharges.length === 0) {
+      return { success: false, error: 'Cart is empty. Add at least one medicine or additional service charge.' };
     }
 
     const currentMeds = medicinesRef.current.length > 0 ? medicinesRef.current : medicines;
 
-    // Step 1: Strict validation of stock availability and expiry
-    for (const item of saleInput.items) {
+    // Step 1: Strict validation of stock availability and expiry (medicine items only)
+    for (const item of incomingItems) {
       const med = currentMeds.find(m => m.id === item.medicineId);
       if (!med) {
         return { success: false, error: `Medicine not found for ID: ${item.medicineId}` };
@@ -1668,7 +1697,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const processedSaleItems: SaleItem[] = [];
     let calculatedSubtotal = 0;
 
-    for (const item of saleInput.items) {
+    for (const item of incomingItems) {
       const med = currentMeds.find(m => m.id === item.medicineId)!;
       const batch = med.batches.find(b => b.id === item.batchId)!;
 
@@ -1691,30 +1720,64 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
     }
 
-    const discountTotal = saleInput.discountTotal || 0;
-    const subtotalAfterDiscounts = Math.max(0, calculatedSubtotal - discountTotal);
-    const taxRate = settings.taxRatePercentage || 0;
-    const taxTotal = Number(((subtotalAfterDiscounts * taxRate) / 100).toFixed(2));
-    const grandTotal = Number((subtotalAfterDiscounts + taxTotal).toFixed(2));
-    const amountPaid = saleInput.amountPaid || grandTotal;
-    const changeGiven = Math.max(0, amountPaid - grandTotal);
-
     const now = new Date();
     const dateStr = getStoreTodayDateStr();
     const timeStr = now.toLocaleTimeString('en-PK', { timeZone: 'Asia/Karachi', hour12: false });
     const invoiceNumber = generateInvoiceNumber(sales.length);
+    const saleId = `sal-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const staffId = currentUser?.id || 'usr-staff-1';
+    const staffName = currentUser?.fullName || 'Cashier Attendant';
+
+    // Step 2B: Build enriched SaleAdditionalCharges
+    const processedAdditionalCharges: SaleAdditionalCharge[] = incomingCharges.map((chg, idx) => {
+      const cleanName = String(chg.chargeName || chg.category || 'Other Charges').trim().slice(0, 80);
+      const cleanCategory = String(chg.category || cleanName).trim().slice(0, 60);
+      return {
+        id: chg.id || `${saleId}-chg-${idx + 1}`,
+        saleId,
+        invoiceNumber,
+        chargeName: cleanName,
+        category: cleanCategory,
+        isCustom: Boolean(chg.isCustom),
+        amount: Number(Number(chg.amount).toFixed(2)),
+        date: dateStr,
+        time: timeStr,
+        staffId,
+        staffName,
+      };
+    });
+
+    const additionalChargesTotal = Number(
+      processedAdditionalCharges.reduce((sum, c) => sum + c.amount, 0).toFixed(2)
+    );
+
+    const discountTotal = saleInput.discountTotal || 0;
+    const subtotalAfterDiscounts = Math.max(0, calculatedSubtotal - discountTotal);
+    const taxRate = settings.taxRatePercentage || 0;
+    const taxTotal = Number(((subtotalAfterDiscounts * taxRate) / 100).toFixed(2));
+    // Final Payable = Existing Medicine Subtotal - Existing Medicine Discount (+ Tax) + Total Additional Charges
+    const grandTotal = Number((subtotalAfterDiscounts + taxTotal + additionalChargesTotal).toFixed(2));
+    const amountPaid =
+      saleInput.paymentMethod === 'Credit'
+        ? Number(saleInput.amountPaid ?? 0)
+        : saleInput.amountPaid !== undefined && saleInput.amountPaid !== null
+        ? Number(saleInput.amountPaid)
+        : grandTotal;
+    const changeGiven = Math.max(0, Number((amountPaid - grandTotal).toFixed(2)));
 
     const newSale: Sale = {
-      id: `sal-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      id: saleId,
       invoiceNumber,
       date: dateStr,
       time: timeStr,
-      staffId: currentUser?.id || 'usr-staff-1',
-      staffName: currentUser?.fullName || 'Cashier Attendant',
+      staffId,
+      staffName,
       customerId: saleInput.customerId,
       customerName: saleInput.customerName || 'Walk-in Customer',
       customerPhone: saleInput.customerPhone,
       items: processedSaleItems,
+      additionalCharges: processedAdditionalCharges,
+      additionalChargesTotal,
       subtotal: calculatedSubtotal,
       discountTotal,
       taxTotal,
@@ -1726,40 +1789,42 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       status: 'completed',
     };
 
-    // Step 3: Deduct sold quantities from batches atomically
-    const nextMedicinesAfterSale = currentMeds.map(med => {
-      const itemsForThisMed = saleInput.items.filter(i => i.medicineId === med.id);
-      if (itemsForThisMed.length === 0) return med;
+    // Step 3: Deduct sold quantities from batches atomically (medicine items only; additional charges NEVER affect stock)
+    if (incomingItems.length > 0) {
+      const nextMedicinesAfterSale = currentMeds.map(med => {
+        const itemsForThisMed = incomingItems.filter(i => i.medicineId === med.id);
+        if (itemsForThisMed.length === 0) return med;
 
-      const updatedBatches = med.batches.map(batch => {
-        const matchedItem = itemsForThisMed.find(i => i.batchId === batch.id);
-        if (!matchedItem) return batch;
-        const newQty = Math.max(0, batch.quantity - matchedItem.quantity);
+        const updatedBatches = med.batches.map(batch => {
+          const matchedItem = itemsForThisMed.find(i => i.batchId === batch.id);
+          if (!matchedItem) return batch;
+          const newQty = Math.max(0, batch.quantity - matchedItem.quantity);
+          return {
+            ...batch,
+            quantity: newQty,
+          };
+        });
+
+        const newTotalQty = updatedBatches.reduce((acc, b) => acc + b.quantity, 0);
+
+        if (newTotalQty === 0) {
+          addNotification('out_of_stock', `Out of Stock: ${med.name}`, `${med.name} stock has reached 0 units.`, 'danger', med.id);
+        } else if (newTotalQty <= med.minStockLevel) {
+          addNotification('low_stock', `Low Stock Alert: ${med.name}`, `${med.name} quantity (${newTotalQty}) is at or below minimum threshold (${med.minStockLevel}).`, 'warning', med.id);
+        }
+
         return {
-          ...batch,
-          quantity: newQty,
+          ...med,
+          batches: updatedBatches,
+          totalQuantity: newTotalQty,
         };
       });
-
-      const newTotalQty = updatedBatches.reduce((acc, b) => acc + b.quantity, 0);
-
-      if (newTotalQty === 0) {
-        addNotification('out_of_stock', `Out of Stock: ${med.name}`, `${med.name} stock has reached 0 units.`, 'danger', med.id);
-      } else if (newTotalQty <= med.minStockLevel) {
-        addNotification('low_stock', `Low Stock Alert: ${med.name}`, `${med.name} quantity (${newTotalQty}) is at or below minimum threshold (${med.minStockLevel}).`, 'warning', med.id);
-      }
-
-      return {
-        ...med,
-        batches: updatedBatches,
-        totalQuantity: newTotalQty,
-      };
-    });
-    medicinesRef.current = nextMedicinesAfterSale;
-    setMedicines(nextMedicinesAfterSale);
-    try {
-      localStorage.setItem('pharmacare_medicines', JSON.stringify(nextMedicinesAfterSale));
-    } catch {}
+      medicinesRef.current = nextMedicinesAfterSale;
+      setMedicines(nextMedicinesAfterSale);
+      try {
+        localStorage.setItem('pharmacare_medicines', JSON.stringify(nextMedicinesAfterSale));
+      } catch {}
+    }
 
     // Step 4: Record customer purchase stats if customer exists
     if (saleInput.customerId) {

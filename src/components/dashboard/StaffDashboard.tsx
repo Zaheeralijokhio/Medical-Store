@@ -17,13 +17,17 @@ import {
   Eye,
   Users,
   MapPin,
+  Stethoscope,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useStore } from '../../context/StoreContext';
 import { Sale } from '../../types/pharmacy';
 import {
+  aggregateAdditionalChargesByCategory,
   formatPKR,
   getMedicineStockStatus,
+  getSaleAdditionalChargesTotal,
+  getSaleMedicineRevenue,
   getStoreTodayDateStr,
 } from '../../utils/helpers';
 import { NavTab } from '../layout/Sidebar';
@@ -65,12 +69,27 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) =>
   );
 
   const storeTotalRevenueToday = useMemo(
-    () => storeTodaySales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0),
+    () => Number(storeTodaySales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0).toFixed(2)),
+    [storeTodaySales]
+  );
+
+  const storeMedicineSalesToday = useMemo(
+    () => Number(storeTodaySales.reduce((sum, s) => sum + getSaleMedicineRevenue(s), 0).toFixed(2)),
+    [storeTodaySales]
+  );
+
+  const storeAdditionalChargesToday = useMemo(
+    () => Number(storeTodaySales.reduce((sum, s) => sum + getSaleAdditionalChargesTotal(s), 0).toFixed(2)),
+    [storeTodaySales]
+  );
+
+  const todayAdditionalBreakdown = useMemo(
+    () => aggregateAdditionalChargesByCategory(storeTodaySales, true),
     [storeTodaySales]
   );
 
   const myTotalRevenueToday = useMemo(
-    () => myTodaySales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0),
+    () => Number(myTodaySales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0).toFixed(2)),
     [myTodaySales]
   );
 
@@ -239,6 +258,63 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) =>
           <p className="text-[11px] sm:text-xs text-slate-500 group-hover:text-amber-100 mt-1.5 tabular-nums transition-colors">
             {customers.length} customers · {outOfStockCount} out
           </p>
+        </div>
+      </div>
+
+      {/* Today's Earnings Breakdown: Medicine Sales vs Additional Services */}
+      <div className="pro-card p-4 sm:p-5 rounded-2xl space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+              <Stethoscope className="w-4 h-4 sm:w-5 sm:h-5 text-[#0F766E]" />
+              Today&apos;s Earnings Breakdown ({todayStr})
+            </h3>
+            <p className="text-xs text-slate-500">
+              Separate summary of today&apos;s medicine sales and additional service charges
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">
+              Medicines: <strong className="font-mono text-slate-900">{formatPKR(storeMedicineSalesToday)}</strong>
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-teal-50 text-[#0F766E] border border-teal-200 font-semibold">
+              Services: <strong className="font-mono">{formatPKR(storeAdditionalChargesToday)}</strong>
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-[#0B191E] text-emerald-300 font-bold">
+              Grand Total: <strong className="font-mono text-white">{formatPKR(storeTotalRevenueToday)}</strong>
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          {todayAdditionalBreakdown.categories.map(cat => (
+            <div
+              key={cat.name}
+              className={`p-2.5 rounded-xl border ${
+                cat.total > 0
+                  ? 'bg-emerald-50/50 border-emerald-200/90'
+                  : 'bg-slate-50/70 border-slate-200/70'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-bold text-slate-800 truncate" title={cat.name}>
+                  {cat.name}
+                </span>
+                {!cat.isDefault && (
+                  <span className="px-1 py-0.5 rounded bg-teal-100 text-[#0F766E] text-[9px] font-bold shrink-0">
+                    Custom
+                  </span>
+                )}
+              </div>
+              <p
+                className={`font-mono font-extrabold text-xs sm:text-sm mt-1 tabular-nums ${
+                  cat.total > 0 ? 'text-[#0F766E]' : 'text-slate-400'
+                }`}
+              >
+                {formatPKR(cat.total)}
+              </p>
+            </div>
+          ))}
         </div>
       </div>
 

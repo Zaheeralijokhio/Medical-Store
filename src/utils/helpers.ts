@@ -3,7 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Medicine, MedicineBatch, StockStatusType } from '../types/pharmacy';
+import {
+  DEFAULT_ADDITIONAL_CHARGE_OPTIONS,
+  Medicine,
+  MedicineBatch,
+  Sale,
+  SaleAdditionalCharge,
+  StockStatusType,
+} from '../types/pharmacy';
 
 // Returns current store date in YYYY-MM-DD using Asia/Karachi timezone
 export function getStoreTodayDateStr(): string {
@@ -234,3 +241,121 @@ export function exportToCSV(filename: string, rows: Record<string, any>[]): void
     document.body.removeChild(link);
   }
 }
+
+// Safely extract additional charges list from a Sale (backward-compatible)
+export function getSaleAdditionalCharges(sale?: Sale | null): SaleAdditionalCharge[] {
+  if (!sale || !Array.isArray(sale.additionalCharges)) return [];
+  return sale.additionalCharges.filter(c => c && Number(c.amount || 0) > 0);
+}
+
+// Safely compute total additional charges for a Sale
+export function getSaleAdditionalChargesTotal(sale?: Sale | null): number {
+  if (!sale) return 0;
+  const charges = getSaleAdditionalCharges(sale);
+  if (charges.length > 0) {
+    return Number(charges.reduce((sum, c) => sum + Number(c.amount || 0), 0).toFixed(2));
+  }
+  return Number(Number(sale.additionalChargesTotal || 0).toFixed(2));
+}
+
+// Safely compute medicine-only portion of a Sale's grandTotal so medicine + additional === grandTotal
+export function getSaleMedicineRevenue(sale?: Sale | null): number {
+  if (!sale) return 0;
+  const grand = Number(sale.grandTotal || 0);
+  const additional = getSaleAdditionalChargesTotal(sale);
+  return Number(Math.max(0, grand - additional).toFixed(2));
+}
+
+export interface AdditionalChargeCategorySummary {
+  name: string;
+  isDefault: boolean;
+  total: number;
+  count: number;
+}
+
+// Aggregate additional charges by category/custom name across a list of non-returned sales
+export function aggregateAdditionalChargesByCategory(
+  salesList: Sale[],
+  includeZeroDefaults = true
+): {
+  categories: AdditionalChargeCategorySummary[];
+  totalAdditionalCharges: number;
+  totalEntries: number;
+} {
+  const defaultLowerMap = new Map<string, string>();
+  DEFAULT_ADDITIONAL_CHARGE_OPTIONS.forEach(opt => {
+    defaultLowerMap.set(opt.toLowerCase(), opt);
+  });
+
+  const bucketMap = new Map<string, AdditionalChargeCategorySummary>();
+
+  if (includeZeroDefaults) {
+    DEFAULT_ADDITIONAL_CHARGE_OPTIONS.forEach(opt => {
+      bucketMap.set(opt.toLowerCase(), {
+        name: opt,
+        isDefault: true,
+        total: 0,
+        count: 0,
+      });
+    });
+  }
+
+  let totalAdditionalCharges = 0;
+  let totalEntries = 0;
+
+  (salesList || []).forEach(sale => {
+    if (!sale || sale.status === 'returned') return;
+    const charges = getSaleAdditionalCharges(sale);
+    charges.forEach(charge => {
+      const amount = Number(charge.amount || 0);
+      if (!Number.isFinite(amount) || amount <= 0) return;
+      const rawName = String(charge.chargeName || charge.category || 'Other Charges').trim() || 'Other Charges';
+      const key = rawName.toLowerCase();
+      const canonicalDefault = defaultLowerMap.get(key);
+      const displayName = canonicalDefault || rawName;
+      const isDefault = Boolean(canonicalDefault);
+
+      const existing = bucketMap.get(key);
+      if (existing) {
+        existing.total = Number((existing.total + amount).toFixed(2));
+        existing.count += 1;
+      } else {
+        bucketMap.set(key, {
+          name: displayName,
+          isDefault,
+          total: Number(amount.toFixed(2)),
+          count: 1,
+        });
+      }
+
+      totalAdditionalCharges = Number((totalAdditionalCharges + amount).toFixed(2));
+      totalEntries += 1;
+    });
+  });
+
+  // Preserve default category order first, followed by custom service names sorted by total desc
+  const defaults: AdditionalChargeCategorySummary[] = [];
+  const customs: AdditionalChargeCategorySummary[] = [];
+
+  DEFAULT_ADDITIONAL_CHARGE_OPTIONS.forEach(opt => {
+    const entry = bucketMap.get(opt.toLowerCase());
+    if (entry && (includeZeroDefaults || entry.total > 0)) {
+      defaults.push(entry);
+    }
+  });
+
+  bucketMap.forEach(entry => {
+    if (!entry.isDefault && entry.total > 0) {
+      customs.push(entry);
+    }
+  });
+
+  customs.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+
+  return {
+    categories: [...defaults, ...customs],
+    totalAdditionalCharges,
+    totalEntries,
+  };
+}
+

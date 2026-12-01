@@ -33,7 +33,9 @@
       "customerName": "E2E Walk-in Patient",
       "discountTotal": 0,
       "invoiceNumber": "INV-E2E-4998",
-      "paymentMethod": "Credit"
+      "paymentMethod": "Credit",
+      "additionalCharges": [],
+      "additionalChargesTotal": 0
     },
     {
       "id": "sal-test-dup",
@@ -69,7 +71,9 @@
       "customerName": "Walk-in Customer",
       "discountTotal": 0,
       "invoiceNumber": "INV-2026-9001",
-      "paymentMethod": "Cash"
+      "paymentMethod": "Cash",
+      "additionalCharges": [],
+      "additionalChargesTotal": 0
     }
   ],
   "users": [
@@ -96,8 +100,8 @@
       },
       "storeId": "store-1",
       "createdBy": "usr-owner-1",
-      "passwordHash": "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918",
-      "lastLogin": "2026-11-13T04:06:57.338Z"
+      "lastLogin": "2026-11-13T04:06:57.338Z",
+      "passwordHash": "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918"
     },
     {
       "id": "usr-staff-1794402296131",
@@ -319,13 +323,22 @@
   },
   "auditLogs": [
     {
+      "id": "log-1794668145104",
+      "action": "MEDICINE_CREATED",
+      "userId": "usr-owner-1",
+      "userName": "Dr. Abdul Rehman (Owner)",
+      "userRole": "admin",
+      "timestamp": "2026-11-14T14:55:45.104Z",
+      "description": "Registered formulation Panadol 500mg () with 0 units"
+    },
+    {
       "id": "log-1794634028487",
       "action": "MEDICINE_CREATED",
-      "description": "Saved medicine Augmentin 625mg (Qty: 50)",
       "userId": "usr-staff-1794402296131",
       "userName": "shafique",
       "userRole": "staff",
-      "timestamp": "2026-11-14T05:27:08+00:00"
+      "timestamp": "2026-11-14T05:27:08+00:00",
+      "description": "Saved medicine Augmentin 625mg (Qty: 50)"
     },
     {
       "id": "log-1794630435119",
@@ -481,6 +494,7 @@
       "subtotal": 600,
       "discountTotal": 0,
       "taxTotal": 0,
+      "additionalChargesTotal": 0,
       "grandTotal": 600,
       "amountPaid": 400,
       "changeGiven": 0,
@@ -501,6 +515,7 @@
       "subtotal": 350,
       "discountTotal": 0,
       "taxTotal": 0,
+      "additionalChargesTotal": 0,
       "grandTotal": 350,
       "amountPaid": 350,
       "changeGiven": 0,
@@ -511,6 +526,29 @@
   ],
   "customers": [],
   "medicines": [
+    {
+      "id": "med-test",
+      "code": "med-test",
+      "name": "Panadol 500mg",
+      "status": "active",
+      "barcode": "med-test",
+      "batches": [],
+      "storeId": "store-1",
+      "category": "General",
+      "strength": "",
+      "brandName": "Panadol",
+      "createdBy": "usr-owner-1",
+      "genericName": "Panadol 500mg",
+      "packingSize": "Pack",
+      "manufacturer": "Standard Pharma",
+      "medicineType": "Tablet",
+      "minStockLevel": 15,
+      "totalQuantity": 0,
+      "fixedSalePrice": 0,
+      "storageLocation": "General Shelf",
+      "fixedPurchasePrice": 0,
+      "requiresPrescription": false
+    },
     {
       "id": "med-1794403881382",
       "code": "MED-944",
@@ -622,63 +660,70 @@
       "storeId": "store-1",
       "name": "Analgesics & Antipyretics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-11-14T05:37:31.631Z"
+      "createdAt": "2026-12-01T04:46:05.354Z"
     },
     {
       "id": "cat-2",
       "storeId": "store-1",
       "name": "Antibiotics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-11-14T05:37:31.631Z"
+      "createdAt": "2026-12-01T04:46:05.354Z"
     },
     {
       "id": "cat-3",
       "storeId": "store-1",
       "name": "Gastrointestinal",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-11-14T05:37:31.631Z"
+      "createdAt": "2026-12-01T04:46:05.354Z"
     },
     {
       "id": "cat-4",
       "storeId": "store-1",
       "name": "Antihistamines & Respiratory",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-11-14T05:37:31.631Z"
+      "createdAt": "2026-12-01T04:46:05.354Z"
     },
     {
       "id": "cat-5",
       "storeId": "store-1",
       "name": "Cardiovascular & Hypertension",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-11-14T05:37:31.631Z"
+      "createdAt": "2026-12-01T04:46:05.354Z"
     },
     {
       "id": "cat-6",
       "storeId": "store-1",
       "name": "Antidiabetics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-11-14T05:37:31.631Z"
+      "createdAt": "2026-12-01T04:46:05.354Z"
     },
     {
       "id": "cat-7",
       "storeId": "store-1",
       "name": "Vitamins & Supplements",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-11-14T05:37:31.631Z"
+      "createdAt": "2026-12-01T04:46:05.354Z"
     },
     {
       "id": "cat-8",
       "storeId": "store-1",
       "name": "Dermatological",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-11-14T05:37:31.631Z"
+      "createdAt": "2026-12-01T04:46:05.354Z"
     },
     {
       "id": "cat-9",
       "storeId": "store-1",
       "name": "Surgical & First Aid",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-11-14T05:37:31.631Z"
+      "createdAt": "2026-12-01T04:46:05.354Z"
+    },
+    {
+      "id": "cat-10",
+      "storeId": "store-1",
+      "name": "General",
+      "createdBy": "usr-owner-1",
+      "createdAt": "2026-12-01T04:46:05.354Z"
     }
   ],
   "deletedIds": [],
@@ -701,7 +746,7 @@
       "previousQuantity": 185
     }
   ],
-  "lastUpdated": "2026-11-14T05:37:31.631Z",
+  "lastUpdated": "2026-12-01T04:46:05.355Z",
   "saleReturns": [
     {
       "id": "ret-e2e-1794630434998",
@@ -753,8 +798,8 @@
       },
       "storeId": "store-1",
       "createdBy": "usr-owner-1",
-      "passwordHash": "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918",
-      "lastLogin": "2026-11-13T04:06:57.338Z"
+      "lastLogin": "2026-11-13T04:06:57.338Z",
+      "passwordHash": "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918"
     },
     {
       "id": "usr-staff-1794402296131",
@@ -1113,5 +1158,6 @@
       "previousQuantity": 0
     }
   ],
-  "forceMedicineReplace": true
+  "forceMedicineReplace": true,
+  "saleAdditionalCharges": []
 }

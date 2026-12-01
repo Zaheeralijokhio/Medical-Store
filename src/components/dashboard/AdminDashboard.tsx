@@ -24,9 +24,18 @@ import {
   Layers,
   ChevronRight,
   ShieldAlert,
+  Stethoscope,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { formatPKR, getStoreTodayDateStr, isExpired, isNearExpiry } from '../../utils/helpers';
+import {
+  aggregateAdditionalChargesByCategory,
+  formatPKR,
+  getSaleAdditionalChargesTotal,
+  getSaleMedicineRevenue,
+  getStoreTodayDateStr,
+  isExpired,
+  isNearExpiry,
+} from '../../utils/helpers';
 import { NavTab } from '../layout/Sidebar';
 
 interface AdminDashboardProps {
@@ -105,34 +114,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
   // Financial & Sales Aggregations (Part 4 Strict Definitions)
   const salesStats = useMemo(() => {
     let todaySales = 0;
+    let todayMedicineSales = 0;
+    let todayAdditionalChargesTotal = 0;
     let todayNetSales = 0;
     let todayCost = 0;
     let monthSales = 0;
+    let monthAdditionalChargesTotal = 0;
     let monthNetSales = 0;
     let monthCost = 0;
     let totalRevenue = 0;
+    let totalAdditionalCharges = 0;
     let totalNetSales = 0;
     let totalCOGS = 0;
 
     // Exclude returned/cancelled sales from Revenue & Profit calculations
     const activeSales = sales.filter(s => s && s.status !== 'returned');
+    const todayActiveSales = activeSales.filter(s => String(s.date || '') === todayStr);
 
     activeSales.forEach(sale => {
       const saleDate = String(sale.date || '');
       const isToday = saleDate === todayStr;
       const isThisMonth = saleDate.startsWith(currentMonthStr);
 
-      // Net sales excluding discounts (subtotal - discountTotal)
-      const lineDiscounts = (sale.items || []).reduce((sum, i) => sum + Number(i?.discountAmount || 0), 0);
-      const netSaleExclDiscount = Math.max(
-        0,
-        Number(sale.subtotal || sale.grandTotal || 0) - Number(sale.discountTotal || 0) - lineDiscounts
-      );
+      const saleGrand = Number(sale.grandTotal || 0);
+      const saleAdditional = getSaleAdditionalChargesTotal(sale);
+      const saleMedicineRev = getSaleMedicineRevenue(sale);
 
-      totalRevenue += Number(sale.grandTotal || 0);
+      // Net sales excluding discounts (medicine net + additional service revenue)
+      const lineDiscounts = (sale.items || []).reduce((sum, i) => sum + Number(i?.discountAmount || 0), 0);
+      const medicineNetExclDiscount = Math.max(
+        0,
+        Number(sale.subtotal ?? saleMedicineRev) - Number(sale.discountTotal || 0) - lineDiscounts
+      );
+      const netSaleExclDiscount = medicineNetExclDiscount + saleAdditional;
+
+      totalRevenue += saleGrand;
+      totalAdditionalCharges += saleAdditional;
       totalNetSales += netSaleExclDiscount;
 
-      // Exact COGS based on batch unit purchase cost
+      // Exact COGS based on batch unit purchase cost (medicine items only)
       const saleCogs = (sale.items || []).reduce(
         (sum, item) => sum + Number(item?.quantity || 0) * Number(item?.purchaseCost || 0),
         0
@@ -140,16 +160,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       totalCOGS += saleCogs;
 
       if (isToday) {
-        todaySales += Number(sale.grandTotal || 0);
+        todaySales += saleGrand;
+        todayMedicineSales += saleMedicineRev;
+        todayAdditionalChargesTotal += saleAdditional;
         todayNetSales += netSaleExclDiscount;
         todayCost += saleCogs;
       }
       if (isThisMonth) {
-        monthSales += Number(sale.grandTotal || 0);
+        monthSales += saleGrand;
+        monthAdditionalChargesTotal += saleAdditional;
         monthNetSales += netSaleExclDiscount;
         monthCost += saleCogs;
       }
     });
+
+    const todayAdditionalBreakdown = aggregateAdditionalChargesByCategory(todayActiveSales, true);
 
     // Today & Month Purchases
     let todayPurchases = 0;
@@ -179,14 +204,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
     const totalNetProfit = totalGrossProfit - totalExpenses;
 
     return {
-      todaySales,
+      todaySales: Number(todaySales.toFixed(2)),
+      todayMedicineSales: Number(todayMedicineSales.toFixed(2)),
+      todayAdditionalChargesTotal: Number(todayAdditionalChargesTotal.toFixed(2)),
+      todayAdditionalBreakdown,
+      todayBillsCount: todayActiveSales.length,
       todayPurchases,
       todayGrossProfit,
       monthSales,
+      monthAdditionalChargesTotal: Number(monthAdditionalChargesTotal.toFixed(2)),
       monthPurchases,
       monthlyGrossProfit,
       monthlyNetProfit,
       totalRevenue,
+      totalAdditionalCharges: Number(totalAdditionalCharges.toFixed(2)),
       totalCOGS,
       totalExpenses,
       totalGrossProfit,
@@ -571,6 +602,103 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
                 {formatPKR(inventoryStats.saleVal)}
               </span>
             </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Today's Earnings Breakdown: Medicine Sales vs Additional Charges by Category */}
+      <div className="pro-card p-4 sm:p-5 rounded-2xl space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+              <Stethoscope className="w-4 h-4 sm:w-5 sm:h-5 text-[#0F766E]" />
+              Today&apos;s Earnings &amp; Additional Charges Breakdown
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Separate reconciliation of medicine revenue and service charges for {todayStr} ({salesStats.todayBillsCount} completed bill{salesStats.todayBillsCount !== 1 ? 's' : ''})
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('reports')}
+            className="text-xs font-bold text-[#0F766E] hover:text-teal-800 flex items-center gap-1 self-start sm:self-auto shrink-0"
+          >
+            Additional Charges Report <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* 3 Reconciled Totals */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+              Today&apos;s Medicine Sales
+            </span>
+            <p className="text-lg sm:text-xl font-black font-mono text-slate-900 mt-1 tabular-nums">
+              {formatPKR(salesStats.todayMedicineSales)}
+            </p>
+            <span className="text-[10px] text-slate-500">Dispensed medicines (excl. service charges)</span>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200/80">
+            <span className="text-[10px] font-bold text-[#0F766E] uppercase tracking-wider block">
+              Today&apos;s Additional Charges Total
+            </span>
+            <p className="text-lg sm:text-xl font-black font-mono text-[#0F766E] mt-1 tabular-nums">
+              {formatPKR(salesStats.todayAdditionalChargesTotal)}
+            </p>
+            <span className="text-[10px] text-teal-700">
+              {salesStats.todayAdditionalBreakdown.totalEntries} service charge{salesStats.todayAdditionalBreakdown.totalEntries !== 1 ? 's' : ''} billed today
+            </span>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-gradient-to-r from-[#0B191E] to-[#114842] text-white border border-emerald-500/20">
+            <span className="text-[10px] font-bold text-emerald-300 uppercase tracking-wider block">
+              Today&apos;s Grand Total Earnings
+            </span>
+            <p className="text-lg sm:text-xl font-black font-mono text-white mt-1 tabular-nums">
+              {formatPKR(salesStats.todaySales)}
+            </p>
+            <span className="text-[10px] text-emerald-200">Medicine Sales + Additional Charges</span>
+          </div>
+        </div>
+
+        {/* Category-Wise Additional Charges Breakdown */}
+        <div>
+          <p className="text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-2">
+            Today&apos;s Additional Charges by Category
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+            {salesStats.todayAdditionalBreakdown.categories.map(cat => (
+              <div
+                key={cat.name}
+                className={`p-3 rounded-xl border transition-colors ${
+                  cat.total > 0
+                    ? 'bg-emerald-50/50 border-emerald-200/90'
+                    : 'bg-slate-50/70 border-slate-200/70'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-bold text-slate-800 truncate" title={cat.name}>
+                    {cat.name}
+                  </span>
+                  {!cat.isDefault && (
+                    <span className="px-1.5 py-0.5 rounded bg-teal-100 text-[#0F766E] text-[9px] font-bold shrink-0">
+                      Custom
+                    </span>
+                  )}
+                </div>
+                <p
+                  className={`font-mono font-extrabold text-sm mt-1 tabular-nums ${
+                    cat.total > 0 ? 'text-[#0F766E]' : 'text-slate-400'
+                  }`}
+                >
+                  {formatPKR(cat.total)}
+                </p>
+                <span className="text-[10px] text-slate-500">
+                  {cat.count} {cat.count === 1 ? 'bill' : 'bills'}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       </div>

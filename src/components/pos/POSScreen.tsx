@@ -22,10 +22,19 @@ import {
   Square,
   Lock,
   Layers,
+  Stethoscope,
+  Pencil,
+  Check,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useStore } from '../../context/StoreContext';
-import { Medicine, MedicineBatch, PaymentMethod, Sale } from '../../types/pharmacy';
+import {
+  DEFAULT_ADDITIONAL_CHARGE_OPTIONS,
+  Medicine,
+  MedicineBatch,
+  PaymentMethod,
+  Sale,
+} from '../../types/pharmacy';
 import { formatPKR, isExpired, getFefoBatches } from '../../utils/helpers';
 import { InvoiceModal } from './InvoiceModal';
 import { SaleReturnModal } from './SaleReturnModal';
@@ -36,6 +45,14 @@ interface CartItem {
   quantity: number;
   unitPrice: number;
   discountAmount: number;
+}
+
+interface DraftAdditionalCharge {
+  id: string;
+  chargeName: string;
+  category: string;
+  isCustom: boolean;
+  amount: number;
 }
 
 export const POSScreen: React.FC = () => {
@@ -62,6 +79,16 @@ export const POSScreen: React.FC = () => {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [orderDiscount, setOrderDiscount] = useState<number>(0);
   const [discountPercent, setDiscountPercent] = useState<number>(0);
+
+  // Additional Charges state
+  const [additionalCharges, setAdditionalCharges] = useState<DraftAdditionalCharge[]>([]);
+  const [selectedChargeOption, setSelectedChargeOption] = useState<string>('Doctor Fees');
+  const [customChargeName, setCustomChargeName] = useState<string>('');
+  const [chargeAmountInput, setChargeAmountInput] = useState<string>('');
+  const [chargeInputError, setChargeInputError] = useState<string>('');
+  const [editingChargeId, setEditingChargeId] = useState<string | null>(null);
+  const [editChargeName, setEditChargeName] = useState<string>('');
+  const [editChargeAmount, setEditChargeAmount] = useState<string>('');
 
   // Customer state
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('');
@@ -344,10 +371,94 @@ export const POSScreen: React.FC = () => {
 
   const clearCart = () => {
     setCart([]);
+    setAdditionalCharges([]);
+    setSelectedChargeOption('Doctor Fees');
+    setCustomChargeName('');
+    setChargeAmountInput('');
+    setChargeInputError('');
+    setEditingChargeId(null);
     setOrderDiscount(0);
     setDiscountPercent(0);
     setCashTendered('');
     setErrorMessage('');
+  };
+
+  // Additional Charges Handlers
+  const handleAddAdditionalCharge = () => {
+    setChargeInputError('');
+    const isCustomMode = selectedChargeOption === '__custom__';
+    const resolvedName = isCustomMode ? customChargeName.trim() : selectedChargeOption;
+    if (!resolvedName) {
+      setChargeInputError('Please enter a custom charge name (e.g. ECG or IV Drip).');
+      return;
+    }
+    const amt = parseFloat(chargeAmountInput);
+    if (isNaN(amt) || amt <= 0) {
+      setChargeInputError('Please enter a valid charge amount greater than 0.');
+      return;
+    }
+
+    const newCharge: DraftAdditionalCharge = {
+      id: `chg-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      chargeName: resolvedName.slice(0, 80),
+      category: isCustomMode ? 'Custom' : selectedChargeOption,
+      isCustom: isCustomMode,
+      amount: Number(amt.toFixed(2)),
+    };
+
+    setAdditionalCharges(prev => [...prev, newCharge]);
+    setChargeAmountInput('');
+    if (isCustomMode) {
+      setCustomChargeName('');
+    }
+  };
+
+  const handleStartEditCharge = (chg: DraftAdditionalCharge) => {
+    setChargeInputError('');
+    setEditingChargeId(chg.id);
+    setEditChargeName(chg.chargeName);
+    setEditChargeAmount(String(chg.amount));
+  };
+
+  const handleSaveEditCharge = () => {
+    if (!editingChargeId) return;
+    const cleanName = editChargeName.trim();
+    const amt = parseFloat(editChargeAmount);
+    if (!cleanName) {
+      setChargeInputError('Charge name cannot be empty.');
+      return;
+    }
+    if (isNaN(amt) || amt <= 0) {
+      setChargeInputError('Charge amount must be greater than 0.');
+      return;
+    }
+    const isDefaultMatch = (DEFAULT_ADDITIONAL_CHARGE_OPTIONS as readonly string[]).some(
+      opt => opt.toLowerCase() === cleanName.toLowerCase()
+    );
+    setAdditionalCharges(prev =>
+      prev.map(c =>
+        c.id === editingChargeId
+          ? {
+              ...c,
+              chargeName: cleanName.slice(0, 80),
+              category: isDefaultMatch ? cleanName : 'Custom',
+              isCustom: !isDefaultMatch,
+              amount: Number(amt.toFixed(2)),
+            }
+          : c
+      )
+    );
+    setEditingChargeId(null);
+    setEditChargeName('');
+    setEditChargeAmount('');
+    setChargeInputError('');
+  };
+
+  const handleRemoveAdditionalCharge = (id: string) => {
+    setAdditionalCharges(prev => prev.filter(c => c.id !== id));
+    if (editingChargeId === id) {
+      setEditingChargeId(null);
+    }
   };
 
   // Calculate Subtotals & Grand Totals
@@ -355,7 +466,11 @@ export const POSScreen: React.FC = () => {
     return cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   }, [cart]);
 
-  // Apply discount percent
+  const additionalChargesTotal = useMemo(() => {
+    return Number(additionalCharges.reduce((sum, c) => sum + c.amount, 0).toFixed(2));
+  }, [additionalCharges]);
+
+  // Apply discount percent (strictly on medicine subtotal)
   const handleDiscountPercentChange = (pct: number) => {
     if (!isAdmin && settings.allowStaffDiscounts && pct > settings.maxStaffDiscountPercentage) {
       setErrorMessage(
@@ -373,22 +488,23 @@ export const POSScreen: React.FC = () => {
     return (afterDiscount * (settings.taxRatePercentage || 0)) / 100;
   }, [subtotal, orderDiscount, settings.taxRatePercentage]);
 
+  // Final Payable = Existing Medicine Subtotal - Existing Medicine Discount (+ Tax) + Total Additional Charges
   const grandTotal = useMemo(() => {
-    return Math.max(0, subtotal - orderDiscount + taxAmount);
-  }, [subtotal, orderDiscount, taxAmount]);
+    return Number((Math.max(0, subtotal - orderDiscount + taxAmount) + additionalChargesTotal).toFixed(2));
+  }, [subtotal, orderDiscount, taxAmount, additionalChargesTotal]);
 
   const changeDue = useMemo(() => {
     const tendered = parseFloat(cashTendered);
     if (isNaN(tendered) || tendered < grandTotal) return 0;
-    return tendered - grandTotal;
+    return Number((tendered - grandTotal).toFixed(2));
   }, [cashTendered, grandTotal]);
 
   // Complete Sale
   const handleCompleteSale = () => {
     setErrorMessage('');
 
-    if (cart.length === 0) {
-      setErrorMessage('Cart is empty. Please select medicines to proceed.');
+    if (cart.length === 0 && additionalCharges.length === 0) {
+      setErrorMessage('Cart is empty. Please select medicines or add an additional charge to proceed.');
       return;
     }
 
@@ -418,7 +534,7 @@ export const POSScreen: React.FC = () => {
     const actualAmountPaid =
       paymentMethod === 'Credit'
         ? 0
-        : paymentMethod === 'Cash' && tenderedNum
+        : paymentMethod === 'Cash' && !isNaN(tenderedNum) && cashTendered.trim() !== ''
         ? tenderedNum
         : grandTotal;
 
@@ -427,6 +543,13 @@ export const POSScreen: React.FC = () => {
       customerName: customerName || 'Walk-in Customer',
       customerPhone: customerPhone || undefined,
       items: saleItems,
+      additionalCharges: additionalCharges.map(c => ({
+        id: c.id,
+        chargeName: c.chargeName,
+        category: c.category,
+        isCustom: c.isCustom,
+        amount: c.amount,
+      })),
       discountTotal: orderDiscount,
       paymentMethod,
       amountPaid: actualAmountPaid,
@@ -975,6 +1098,189 @@ export const POSScreen: React.FC = () => {
               )}
             </div>
 
+            {/* Additional Charges / Services Section */}
+            <div className="px-4 py-3 bg-teal-50/40 border-t border-slate-200 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Stethoscope className="w-3.5 h-3.5 text-[#0F766E]" />
+                  <span className="font-bold text-slate-800 uppercase tracking-wider text-[11px]">
+                    Additional Charges
+                  </span>
+                </div>
+                {additionalCharges.length > 0 && (
+                  <span className="px-2 py-0.5 rounded-md bg-teal-100 text-[#0F766E] font-mono font-bold text-[10px] tabular-nums">
+                    {additionalCharges.length} service{additionalCharges.length !== 1 ? 's' : ''} · {formatPKR(additionalChargesTotal)}
+                  </span>
+                )}
+              </div>
+
+              {/* Add Charge Controls */}
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5">
+                  <select
+                    value={selectedChargeOption}
+                    onChange={e => {
+                      setSelectedChargeOption(e.target.value);
+                      setChargeInputError('');
+                    }}
+                    aria-label="Additional charge category"
+                    className="sm:col-span-6 p-2 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-teal-500 min-h-[34px]"
+                  >
+                    {DEFAULT_ADDITIONAL_CHARGE_OPTIONS.map(opt => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                    <option value="__custom__">+ Custom Charge Name...</option>
+                  </select>
+
+                  <div className="sm:col-span-4 flex items-center bg-white border border-slate-200 rounded-lg px-2 focus-within:ring-2 focus-within:ring-teal-500 min-h-[34px]">
+                    <span className="text-[10px] text-slate-400 mr-1">Rs.</span>
+                    <input
+                      type="number"
+                      min="1"
+                      step="any"
+                      value={chargeAmountInput}
+                      onChange={e => {
+                        setChargeAmountInput(e.target.value);
+                        setChargeInputError('');
+                      }}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddAdditionalCharge();
+                        }
+                      }}
+                      placeholder="Amount"
+                      className="w-full text-right text-xs font-mono font-bold text-slate-800 focus:outline-hidden bg-transparent"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleAddAdditionalCharge}
+                    className="sm:col-span-2 px-2.5 py-1.5 rounded-lg bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-xs flex items-center justify-center gap-1 transition-colors min-h-[34px]"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add</span>
+                  </button>
+                </div>
+
+                {selectedChargeOption === '__custom__' && (
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={customChargeName}
+                    onChange={e => {
+                      setCustomChargeName(e.target.value);
+                      setChargeInputError('');
+                    }}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddAdditionalCharge();
+                      }
+                    }}
+                    placeholder="Enter custom service name (e.g. ECG, IV Drip, BP Check)"
+                    className="w-full p-2 bg-white border border-teal-300 rounded-lg text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-teal-500"
+                  />
+                )}
+
+                {chargeInputError && (
+                  <p className="text-[11px] font-semibold text-rose-600">{chargeInputError}</p>
+                )}
+              </div>
+
+              {/* Added Additional Charges List */}
+              {additionalCharges.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  {additionalCharges.map(chg => {
+                    const isEditing = editingChargeId === chg.id;
+                    return (
+                      <div
+                        key={chg.id}
+                        className="p-2 rounded-lg bg-white border border-teal-200/80 flex items-center justify-between gap-2"
+                      >
+                        {isEditing ? (
+                          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 w-full">
+                            <input
+                              type="text"
+                              maxLength={80}
+                              value={editChargeName}
+                              onChange={e => setEditChargeName(e.target.value)}
+                              className="flex-1 min-w-[110px] px-2 py-1 border border-teal-300 rounded text-xs font-semibold text-slate-800"
+                            />
+                            <div className="flex items-center border border-teal-300 rounded px-1.5 py-1 w-24 bg-slate-50">
+                              <span className="text-[10px] text-slate-400 mr-1">Rs.</span>
+                              <input
+                                type="number"
+                                min="1"
+                                step="any"
+                                value={editChargeAmount}
+                                onChange={e => setEditChargeAmount(e.target.value)}
+                                className="w-full text-right text-xs font-mono font-bold bg-transparent focus:outline-hidden"
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={handleSaveEditCharge}
+                              title="Save charge"
+                              className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingChargeId(null);
+                                setChargeInputError('');
+                              }}
+                              title="Cancel edit"
+                              className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="min-w-0 flex-1">
+                              <span className="font-bold text-slate-800 truncate block leading-tight">
+                                {chg.chargeName}
+                              </span>
+                              {chg.isCustom && (
+                                <span className="text-[10px] text-teal-700 font-medium">Custom Service</span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <span className="font-mono font-bold text-[#0F766E] tabular-nums mr-1">
+                                {formatPKR(chg.amount)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditCharge(chg)}
+                                title="Edit charge"
+                                className="p-1 rounded-md text-slate-400 hover:text-teal-700 hover:bg-teal-50"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveAdditionalCharge(chg.id)}
+                                title="Remove charge"
+                                className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             {/* Calculations & Discounts */}
             <div className="p-4 bg-slate-50 border-t border-slate-200 space-y-2.5 text-xs">
               <div className="flex justify-between text-slate-600">
@@ -1024,6 +1330,15 @@ export const POSScreen: React.FC = () => {
                 </div>
               )}
 
+              {additionalChargesTotal > 0 && (
+                <div className="flex justify-between text-[#0F766E] font-semibold pt-1 border-t border-slate-200">
+                  <span>
+                    Additional Charges ({additionalCharges.length} service{additionalCharges.length !== 1 ? 's' : ''}):
+                  </span>
+                  <span className="font-mono font-bold tabular-nums">+{formatPKR(additionalChargesTotal)}</span>
+                </div>
+              )}
+
               {/* Grand Total Bar */}
               <div className="p-3.5 rounded-xl bg-gradient-to-r from-[#0B191E] to-[#114842] text-white flex items-center justify-between shadow-sm">
                 <div>
@@ -1036,6 +1351,11 @@ export const POSScreen: React.FC = () => {
                 </div>
                 <div className="text-right text-[11px] text-emerald-200 font-mono tabular-nums">
                   {cart.length} item(s)
+                  {additionalCharges.length > 0 && (
+                    <span className="block text-[10px] text-teal-200">
+                      + {additionalCharges.length} service(s)
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1109,7 +1429,7 @@ export const POSScreen: React.FC = () => {
               {/* Complete Checkout Button */}
               <button
                 type="button"
-                disabled={cart.length === 0}
+                disabled={cart.length === 0 && additionalCharges.length === 0}
                 onClick={handleCompleteSale}
                 className="w-full py-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 text-white font-bold text-sm shadow-md shadow-teal-700/20 transition-all hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2 mt-2"
               >
@@ -1219,18 +1539,19 @@ export const POSScreen: React.FC = () => {
       )}
 
       {/* Mobile Floating Cart Summary Bar (<1024px) positioned above bottom nav */}
-      {cart.length > 0 && (
+      {(cart.length > 0 || additionalCharges.length > 0) && (
         <div className="lg:hidden fixed bottom-[62px] left-2 right-2 z-30 p-2.5 bg-[#0B191E]/95 backdrop-blur-md border border-emerald-500/40 rounded-2xl shadow-2xl flex items-center justify-between gap-2 animate-in slide-in-from-bottom-2">
           <div className="flex items-center gap-2.5 pl-1.5">
             <span className="w-8 h-8 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs flex items-center justify-center tabular-nums">
-              {cart.length}
+              {cart.length + additionalCharges.length}
             </span>
             <div>
               <p className="text-white text-xs font-bold leading-tight font-mono tabular-nums">
                 {formatPKR(grandTotal)}
               </p>
               <p className="text-[10px] text-emerald-300">
-                {cart.reduce((s, i) => s + i.quantity, 0)} units in cart
+                {cart.reduce((s, i) => s + i.quantity, 0)} units
+                {additionalCharges.length > 0 ? ` · ${additionalCharges.length} service(s)` : ' in cart'}
               </p>
             </div>
           </div>

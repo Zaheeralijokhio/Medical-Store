@@ -112,6 +112,31 @@ export interface SaleItem {
   expiryDate: string;
 }
 
+export const DEFAULT_ADDITIONAL_CHARGE_OPTIONS = [
+  'Doctor Fees',
+  'Nebulization',
+  'Injection Charges',
+  'Dressing Charges',
+  'Other Charges',
+] as const;
+
+export type DefaultAdditionalChargeCategory = (typeof DEFAULT_ADDITIONAL_CHARGE_OPTIONS)[number];
+
+export interface SaleAdditionalCharge {
+  id: string;
+  saleId?: string;
+  invoiceNumber?: string;
+  storeId?: string;
+  chargeName: string;      // Display name (e.g. "Doctor Fees", "ECG", "IV Drip")
+  category: string;        // Default category or "Custom" / exact custom name
+  isCustom?: boolean;
+  amount: number;
+  date?: string;           // YYYY-MM-DD
+  time?: string;           // HH:mm:ss
+  staffId?: string;
+  staffName?: string;
+}
+
 export type PaymentMethod = 'Cash' | 'Card' | 'Bank Transfer' | 'EasyPaisa' | 'JazzCash' | 'Credit';
 
 export interface Sale {
@@ -127,6 +152,8 @@ export interface Sale {
   customerName: string;
   customerPhone?: string;
   items: SaleItem[];
+  additionalCharges?: SaleAdditionalCharge[];
+  additionalChargesTotal?: number;
   subtotal: number;
   discountTotal: number;
   taxTotal: number;
@@ -407,6 +434,7 @@ export interface CashMemo {
   subtotal: number;
   discountTotal: number;
   taxTotal: number;
+  additionalChargesTotal?: number;
   grandTotal: number;
   amountPaid: number;
   changeGiven: number;

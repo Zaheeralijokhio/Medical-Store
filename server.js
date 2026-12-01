@@ -994,6 +994,7 @@ function getInitialDatabase() {
     purchaseItems: [],
     sales: INITIAL_SALES,
     saleItems: [],
+    saleAdditionalCharges: [],
     saleReturns: [],
     stockTransactions: [],
     adjustments: INITIAL_ADJUSTMENTS,
@@ -1105,6 +1106,7 @@ function sanitizeDatabaseState(data) {
     createdAt: now
   }));
   const saleItems2 = [];
+  const saleAdditionalCharges = [];
   const cashMemos2 = [];
   cleanSales.forEach((sale) => {
     if (Array.isArray(sale.items)) {
@@ -1117,6 +1119,35 @@ function sanitizeDatabaseState(data) {
         });
       });
     }
+    const rawCharges = Array.isArray(sale.additionalCharges) ? sale.additionalCharges : [];
+    const normalizedCharges = [];
+    let chargesTotal = 0;
+    rawCharges.forEach((chg, idx) => {
+      if (!chg || typeof chg !== "object") return;
+      const amt = Number(Number(chg.amount || 0).toFixed(2));
+      if (!Number.isFinite(amt) || amt <= 0) return;
+      const cName = String(chg.chargeName || chg.name || chg.category || "Other Charges").trim().slice(0, 80) || "Other Charges";
+      const cCat = String(chg.category || cName).trim().slice(0, 60) || cName;
+      const row = {
+        id: String(chg.id || `${sale.id}-chg-${idx + 1}`),
+        storeId: DEFAULT_STORE_ID2,
+        saleId: sale.id,
+        invoiceNumber: String(chg.invoiceNumber || sale.invoiceNumber || sale.id),
+        chargeName: cName,
+        category: cCat,
+        isCustom: Boolean(chg.isCustom),
+        amount: amt,
+        date: String(chg.date || sale.date || ""),
+        time: String(chg.time || sale.time || ""),
+        staffId: String(chg.staffId || sale.staffId || "usr-owner-1"),
+        staffName: String(chg.staffName || sale.staffName || "Store Dispenser")
+      };
+      normalizedCharges.push(row);
+      saleAdditionalCharges.push(row);
+      chargesTotal = Number((chargesTotal + amt).toFixed(2));
+    });
+    sale.additionalCharges = normalizedCharges;
+    sale.additionalChargesTotal = normalizedCharges.length > 0 ? chargesTotal : Number(Number(sale.additionalChargesTotal || 0).toFixed(2));
     cashMemos2.push({
       id: `memo-${sale.id}`,
       storeId: DEFAULT_STORE_ID2,
@@ -1132,6 +1163,7 @@ function sanitizeDatabaseState(data) {
       subtotal: sale.subtotal,
       discountTotal: sale.discountTotal,
       taxTotal: sale.taxTotal,
+      additionalChargesTotal: sale.additionalChargesTotal,
       grandTotal: sale.grandTotal,
       amountPaid: sale.amountPaid,
       changeGiven: sale.changeGiven,
@@ -1190,6 +1222,7 @@ function sanitizeDatabaseState(data) {
     purchaseItems: purchaseItems2,
     sales: cleanSales,
     saleItems: saleItems2,
+    saleAdditionalCharges,
     saleReturns: Array.isArray(data.saleReturns) ? data.saleReturns : [],
     stockTransactions: Array.isArray(data.stockTransactions) ? data.stockTransactions : [],
     adjustments: cleanAdjustments,
@@ -1491,7 +1524,8 @@ async function startServer() {
         { id: 15, name: "Cash Memos / Invoices", key: "cashMemos", pk: "id", fk: ["storeId", "saleId", "invoiceNumber", "createdBy"], count: db2.cashMemos.length },
         { id: 16, name: "Activity Logs", key: "auditLogs", pk: "id", fk: ["userId"], count: db2.auditLogs.length },
         { id: 17, name: "Store Settings", key: "settings", pk: "storeName", fk: ["storeId"], count: 1 },
-        { id: 18, name: "Staff Permissions", key: "staffPermissions", pk: "id", fk: ["storeId", "userId"], count: db2.staffPermissions.length }
+        { id: 18, name: "Staff Permissions", key: "staffPermissions", pk: "id", fk: ["storeId", "userId"], count: db2.staffPermissions.length },
+        { id: 19, name: "Sale Additional Charges", key: "saleAdditionalCharges", pk: "id", fk: ["saleId", "storeId", "staffId"], count: (db2.saleAdditionalCharges || []).length }
       ];
       res.json({
         success: true,
@@ -1525,6 +1559,7 @@ async function startServer() {
           categories: db2.categories.length,
           sales: db2.sales.length,
           saleItems: db2.saleItems.length,
+          saleAdditionalCharges: (db2.saleAdditionalCharges || []).length,
           purchases: db2.purchases.length,
           purchaseItems: db2.purchaseItems.length,
           suppliers: db2.suppliers.length,
@@ -1834,15 +1869,48 @@ async function startServer() {
   app.post("/api/sale", (req, res) => {
     try {
       const sale = req.body;
-      if (!sale || !Array.isArray(sale.items) || sale.items.length === 0) {
-        return res.status(400).json({ success: false, error: "Cart items cannot be empty" });
+      const incomingItems = Array.isArray(sale?.items) ? sale.items : [];
+      const incomingCharges = Array.isArray(sale?.additionalCharges) ? sale.additionalCharges : [];
+      const validCharges = [];
+      let chargesTotal = 0;
+      const todayStr = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
+      const saleId = String(sale?.id || `sal-${Date.now()}`);
+      for (let idx = 0; idx < incomingCharges.length; idx++) {
+        const chg = incomingCharges[idx];
+        if (!chg || typeof chg !== "object") continue;
+        const amt = Number(Number(chg.amount || 0).toFixed(2));
+        if (!Number.isFinite(amt) || amt <= 0) {
+          return res.status(400).json({ success: false, error: "Additional charge amount must be greater than zero" });
+        }
+        const cName = String(chg.chargeName || chg.name || chg.category || "").trim().slice(0, 80);
+        if (!cName) {
+          return res.status(400).json({ success: false, error: "Additional charge name is required" });
+        }
+        const cCat = String(chg.category || cName).trim().slice(0, 60) || cName;
+        validCharges.push({
+          id: String(chg.id || `${saleId}-chg-${idx + 1}`),
+          storeId: DEFAULT_STORE_ID2,
+          saleId,
+          invoiceNumber: String(chg.invoiceNumber || sale.invoiceNumber || saleId),
+          chargeName: cName,
+          category: cCat,
+          isCustom: Boolean(chg.isCustom),
+          amount: amt,
+          date: String(chg.date || sale.date || todayStr),
+          time: String(chg.time || sale.time || ""),
+          staffId: String(chg.staffId || sale.staffId || "usr-owner-1"),
+          staffName: String(chg.staffName || sale.staffName || "Store Dispenser")
+        });
+        chargesTotal = Number((chargesTotal + amt).toFixed(2));
+      }
+      if (!sale || incomingItems.length === 0 && validCharges.length === 0) {
+        return res.status(400).json({ success: false, error: "Cart items or additional charges cannot both be empty" });
       }
       const db2 = readDatabase();
-      const todayStr = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
-      if (db2.sales.some((s) => s.id === sale.id || s.invoiceNumber === sale.invoiceNumber)) {
+      if (db2.sales.some((s) => s.id === saleId || sale.invoiceNumber && s.invoiceNumber === sale.invoiceNumber)) {
         return res.status(409).json({ success: false, error: `Duplicate invoice number: ${sale.invoiceNumber}` });
       }
-      for (const item of sale.items) {
+      for (const item of incomingItems) {
         if (!item.quantity || Number(item.quantity) <= 0) {
           return res.status(400).json({ success: false, error: "Sale item quantity must be greater than zero" });
         }
@@ -1867,7 +1935,7 @@ async function startServer() {
           });
         }
       }
-      for (const item of sale.items) {
+      for (const item of incomingItems) {
         const med = db2.medicines.find((m) => m.id === item.medicineId);
         const batch = med.batches.find((b) => b.id === item.batchId || b.batchNumber === item.batchNumber);
         const prevQty = batch.quantity;
@@ -1884,7 +1952,7 @@ async function startServer() {
           quantityChange: -Number(item.quantity),
           previousQuantity: prevQty,
           newQuantity: batch.quantity,
-          referenceId: sale.id,
+          referenceId: saleId,
           createdBy: sale.staffId || "usr-owner-1",
           createdByName: sale.staffName || "Store Dispenser",
           timestamp: (/* @__PURE__ */ new Date()).toISOString()
@@ -1892,8 +1960,12 @@ async function startServer() {
       }
       const saleRecord = {
         ...sale,
+        id: saleId,
         storeId: DEFAULT_STORE_ID2,
         createdBy: sale.staffId || "usr-owner-1",
+        items: incomingItems,
+        additionalCharges: validCharges,
+        additionalChargesTotal: chargesTotal,
         status: sale.status || "completed"
       };
       db2.sales.unshift(saleRecord);
@@ -2848,6 +2920,18 @@ async function startServer() {
     }
   });
   const distPath = path.join(__dirname, "dist");
+  const publicSwPath = path.join(__dirname, "public", "sw.js");
+  const distSwPath = path.join(distPath, "sw.js");
+  app.get("/sw.js", (_req, res) => {
+    const swFile = fs.existsSync(publicSwPath) ? publicSwPath : distSwPath;
+    if (fs.existsSync(swFile)) {
+      res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+      res.setHeader("Service-Worker-Allowed", "/");
+      return res.sendFile(swFile);
+    }
+    return res.status(404).type("application/javascript").send("// sw not found");
+  });
   const isProdMode = process.env.NODE_ENV === "production" || process.env.VITE_DEV !== "true" && fs.existsSync(path.join(distPath, "index.html"));
   if (!isProdMode) {
     const { createServer: createViteServer } = await import("vite");

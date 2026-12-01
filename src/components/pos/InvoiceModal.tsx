@@ -13,7 +13,11 @@ import {
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { Sale, StoreSettings } from '../../types/pharmacy';
-import { formatPKR } from '../../utils/helpers';
+import {
+  formatPKR,
+  getSaleAdditionalCharges,
+  getSaleAdditionalChargesTotal,
+} from '../../utils/helpers';
 
 interface InvoiceModalProps {
   sale: Sale | null;
@@ -49,6 +53,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   ].filter(Boolean);
 
   const saleItems = Array.isArray(sale.items) ? sale.items : [];
+  const saleAdditionalCharges = getSaleAdditionalCharges(sale);
+  const additionalChargesTotal = getSaleAdditionalChargesTotal(sale);
   const invoiceHeaderLabel = String(settings?.invoiceHeader || 'COMPUTERIZED PHARMACY CASH MEMO').trim();
   const invoiceFooterText = String(
     settings?.invoiceFooter ||
@@ -293,6 +299,43 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         y += isA4 ? 3.8 : 2.8;
       });
 
+      // Separate Additional Services / Charges Table in PDF (if any)
+      if (saleAdditionalCharges.length > 0) {
+        y += isA4 ? 2.5 : 1.8;
+
+        const svcHeaderH = isA4 ? 6.5 : 5.2;
+        doc.setFillColor(15, 118, 110); // #0F766E
+        doc.rect(margin, y, contentWidth, svcHeaderH, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(isA4 ? 8.2 : isThermal58 ? 5.8 : 6.6);
+        doc.setTextColor(255, 255, 255);
+        const svcHeaderTextY = y + svcHeaderH / 2 + 1.2;
+        doc.text('ADDITIONAL SERVICES / CHARGES', margin + 1.8, svcHeaderTextY);
+        doc.text('AMOUNT', colTotalX, svcHeaderTextY, { align: 'right' });
+        y += svcHeaderH + (isA4 ? 4 : 3.2);
+
+        const svcNameMaxW = contentWidth - (isA4 ? 38 : isThermal58 ? 16 : 22);
+        saleAdditionalCharges.forEach((chg, cIdx) => {
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(isA4 ? 8.8 : isThermal58 ? 6.2 : 7.1);
+          doc.setTextColor(15, 23, 42);
+          const labelText = `${cIdx + 1}. ${chg.chargeName || chg.category || 'Additional Service'}`;
+          const wrappedSvc: string[] = doc.splitTextToSize(labelText, svcNameMaxW);
+          doc.text(formatMoneyPlain(Number(chg.amount || 0)), colTotalX, y, { align: 'right' });
+
+          const stepY = isA4 ? 3.8 : 3.0;
+          wrappedSvc.forEach(line => {
+            doc.text(line, margin + 1.8, y);
+            y += stepY;
+          });
+
+          doc.setDrawColor(226, 232, 240);
+          doc.setLineWidth(0.2);
+          doc.line(margin, y, pageWidth - margin, y);
+          y += isA4 ? 3.4 : 2.5;
+        });
+      }
+
       y += 1.5;
 
       // Summary Totals Section
@@ -303,7 +346,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(isA4 ? 9 : isThermal58 ? 6.5 : 7.5);
       doc.setTextColor(30, 41, 59);
-      doc.text('Subtotal:', sumLeftX, y);
+      doc.text(saleAdditionalCharges.length > 0 ? 'Medicine Subtotal:' : 'Subtotal:', sumLeftX, y);
       doc.text(formatPKR(sale.subtotal), sumRightX, y, { align: 'right' });
       y += sumStep;
 
@@ -318,6 +361,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         doc.setTextColor(30, 41, 59);
         doc.text(`Tax (${settings.taxRatePercentage}%):`, sumLeftX, y);
         doc.text(formatPKR(sale.taxTotal), sumRightX, y, { align: 'right' });
+        y += sumStep;
+      }
+
+      if (additionalChargesTotal > 0) {
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(15, 118, 110);
+        doc.text('Additional Charges:', sumLeftX, y);
+        doc.text(`+${formatPKR(additionalChargesTotal)}`, sumRightX, y, { align: 'right' });
         y += sumStep;
       }
 
@@ -618,56 +669,94 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               </div>
 
               {/* Items Table (High Contrast, Full Visible Details) */}
-              <div className="my-3 overflow-x-auto">
-                <table className="w-full text-[11px] text-left border-collapse">
-                  <thead>
-                    <tr className="bg-[#0B191E] text-white text-[10px] font-bold uppercase tracking-wider">
-                      <th className="py-1.5 px-2 rounded-tl-md">Item / Batch</th>
-                      <th className="py-1.5 px-1.5 text-center">Qty</th>
-                      <th className="py-1.5 px-1.5 text-right">Rate</th>
-                      <th className="py-1.5 px-2 text-right rounded-tr-md">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 tabular-nums">
-                    {saleItems.map((item, idx) => (
-                      <tr key={idx} className="align-top">
-                        <td className="py-2 px-1.5 pr-2">
-                          <span className="font-bold text-slate-950 block break-words">
-                            {idx + 1}. {item.medicineName || 'Medicine'}
-                          </span>
-                          {item.genericName && (
-                            <span className="text-[10px] text-slate-700 block break-words">
-                              {item.genericName}
-                            </span>
-                          )}
-                          <span className="text-[9.5px] font-mono text-slate-700 block mt-0.5">
-                            Batch: <strong className="text-slate-900">{item.batchNumber || '-'}</strong>
-                            {item.expiryDate ? ` • Exp: ${item.expiryDate}` : ''}
-                            {Number(item.discountAmount || 0) > 0
-                              ? ` • Disc: -Rs.${formatMoneyPlain(item.discountAmount)}`
-                              : ''}
-                          </span>
-                        </td>
-                        <td className="py-2 px-1.5 text-center font-bold text-slate-950">
-                          {Number(item.quantity || 0)}
-                        </td>
-                        <td className="py-2 px-1.5 text-right font-mono text-slate-800">
-                          {formatMoneyPlain(Number(item.unitPrice || 0))}
-                        </td>
-                        <td className="py-2 px-1.5 text-right font-mono font-bold text-slate-950">
-                          {formatMoneyPlain(Number(item.totalAmount || 0))}
-                        </td>
+              {saleItems.length > 0 && (
+                <div className="my-3 overflow-x-auto">
+                  {saleAdditionalCharges.length > 0 && (
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 mb-1">
+                      Medicines Dispensed
+                    </p>
+                  )}
+                  <table className="w-full text-[11px] text-left border-collapse">
+                    <thead>
+                      <tr className="bg-[#0B191E] text-white text-[10px] font-bold uppercase tracking-wider">
+                        <th className="py-1.5 px-2 rounded-tl-md">Item / Batch</th>
+                        <th className="py-1.5 px-1.5 text-center">Qty</th>
+                        <th className="py-1.5 px-1.5 text-right">Rate</th>
+                        <th className="py-1.5 px-2 text-right rounded-tr-md">Total</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 tabular-nums">
+                      {saleItems.map((item, idx) => (
+                        <tr key={idx} className="align-top">
+                          <td className="py-2 px-1.5 pr-2">
+                            <span className="font-bold text-slate-950 block break-words">
+                              {idx + 1}. {item.medicineName || 'Medicine'}
+                            </span>
+                            {item.genericName && (
+                              <span className="text-[10px] text-slate-700 block break-words">
+                                {item.genericName}
+                              </span>
+                            )}
+                            <span className="text-[9.5px] font-mono text-slate-700 block mt-0.5">
+                              Batch: <strong className="text-slate-900">{item.batchNumber || '-'}</strong>
+                              {item.expiryDate ? ` • Exp: ${item.expiryDate}` : ''}
+                              {Number(item.discountAmount || 0) > 0
+                                ? ` • Disc: -Rs.${formatMoneyPlain(item.discountAmount)}`
+                                : ''}
+                            </span>
+                          </td>
+                          <td className="py-2 px-1.5 text-center font-bold text-slate-950">
+                            {Number(item.quantity || 0)}
+                          </td>
+                          <td className="py-2 px-1.5 text-right font-mono text-slate-800">
+                            {formatMoneyPlain(Number(item.unitPrice || 0))}
+                          </td>
+                          <td className="py-2 px-1.5 text-right font-mono font-bold text-slate-950">
+                            {formatMoneyPlain(Number(item.totalAmount || 0))}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Separate Additional Services / Charges Table */}
+              {saleAdditionalCharges.length > 0 && (
+                <div className="my-3 overflow-x-auto">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#0F766E] mb-1">
+                    Additional Services / Charges
+                  </p>
+                  <table className="w-full text-[11px] text-left border-collapse">
+                    <thead>
+                      <tr className="bg-[#0F766E] text-white text-[10px] font-bold uppercase tracking-wider">
+                        <th className="py-1.5 px-2 rounded-tl-md">Service / Charge</th>
+                        <th className="py-1.5 px-2 text-right rounded-tr-md">Amount (PKR)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 tabular-nums">
+                      {saleAdditionalCharges.map((chg, idx) => (
+                        <tr key={chg.id || idx}>
+                          <td className="py-1.5 px-2 font-bold text-slate-900 break-words">
+                            {idx + 1}. {chg.chargeName}
+                          </td>
+                          <td className="py-1.5 px-2 text-right font-mono font-bold text-slate-950 whitespace-nowrap">
+                            {formatMoneyPlain(Number(chg.amount || 0))}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
 
               {/* Totals & Settlement Block */}
               <div className="border-t-2 border-slate-900 pt-2.5 flex justify-end">
                 <div className={`${printFormat === '58mm' ? 'w-full' : 'w-full sm:w-64'} space-y-1.5 text-[11px] text-slate-900 tabular-nums`}>
                   <div className="flex justify-between">
-                    <span className="font-semibold text-slate-700">Subtotal:</span>
+                    <span className="font-semibold text-slate-700">
+                      {saleAdditionalCharges.length > 0 ? 'Medicine Subtotal:' : 'Subtotal:'}
+                    </span>
                     <span className="font-mono font-semibold text-slate-950">{formatPKR(sale.subtotal)}</span>
                   </div>
 
@@ -682,6 +771,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     <div className="flex justify-between">
                       <span className="font-semibold text-slate-700">Tax ({settings.taxRatePercentage}%):</span>
                       <span className="font-mono font-semibold text-slate-950">{formatPKR(sale.taxTotal)}</span>
+                    </div>
+                  )}
+
+                  {additionalChargesTotal > 0 && (
+                    <div className="flex justify-between text-[#0F766E] font-bold">
+                      <span>Additional Charges:</span>
+                      <span className="font-mono">+{formatPKR(additionalChargesTotal)}</span>
                     </div>
                   )}
 
