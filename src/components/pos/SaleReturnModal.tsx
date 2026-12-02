@@ -13,7 +13,7 @@ import {
   Package,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { formatPKR } from '../../utils/helpers';
+import { formatPKR, getSaleReturnedQtyMap } from '../../utils/helpers';
 import { Sale } from '../../types/pharmacy';
 
 interface SaleReturnModalProps {
@@ -25,7 +25,7 @@ export const SaleReturnModal: React.FC<SaleReturnModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { sales, processSaleReturn } = useStore();
+  const { sales, saleReturns, processSaleReturn } = useStore();
 
   const [searchInvoice, setSearchInvoice] = useState('');
   const [matchedSale, setMatchedSale] = useState<Sale | null>(null);
@@ -42,12 +42,14 @@ export const SaleReturnModal: React.FC<SaleReturnModalProps> = ({
   const [returnReasonGlobal, setReturnReasonGlobal] = useState('Doctor changed prescription');
   const [notes, setNotes] = useState('');
   const [statusMessage, setStatusMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
   const handleSearchSale = (e: React.FormEvent) => {
     e.preventDefault();
     setStatusMessage(null);
+    setIsSubmitting(false);
     const query = searchInvoice.trim().toUpperCase();
     if (!query) return;
 
@@ -59,23 +61,30 @@ export const SaleReturnModal: React.FC<SaleReturnModalProps> = ({
       return;
     }
 
-    if (found.status === 'returned') {
-      setStatusMessage({ type: 'error', text: `Invoice "${query}" has already been returned.` });
-    }
-
-    setMatchedSale(found);
-    setReturnItems(
-      (found.items || []).map(i => ({
+    const returnedQtyMap = getSaleReturnedQtyMap(found.id, saleReturns);
+    const computedItems = (found.items || []).map(i => {
+      const origQty = Number(i.quantity || 0);
+      const prevReturned = returnedQtyMap.get(`${i.medicineId}::${i.batchId || ''}`) || 0;
+      const remainingQty = found.status === 'returned' ? 0 : Math.max(0, origQty - prevReturned);
+      return {
         medicineId: i.medicineId,
         batchId: i.batchId,
         medicineName: i.medicineName || 'Medicine',
         batchNumber: i.batchNumber || 'Batch',
         unitPrice: Number(i.unitPrice || 0),
-        maxQty: Number(i.quantity || 0),
+        maxQty: remainingQty,
         quantity: 0,
         reason: 'Doctor changed prescription',
-      }))
-    );
+      };
+    });
+
+    const totalRemaining = computedItems.reduce((sum, item) => sum + item.maxQty, 0);
+    if (found.status === 'returned' || totalRemaining <= 0) {
+      setStatusMessage({ type: 'error', text: `Invoice "${query}" has already been fully returned.` });
+    }
+
+    setMatchedSale(found);
+    setReturnItems(computedItems);
   };
 
   const handleQtyChange = (index: number, qty: number) => {
@@ -91,7 +100,11 @@ export const SaleReturnModal: React.FC<SaleReturnModalProps> = ({
   );
 
   const handleSubmitReturn = () => {
-    if (!matchedSale) return;
+    if (!matchedSale || isSubmitting) return;
+    if (matchedSale.status === 'returned') {
+      setStatusMessage({ type: 'error', text: `Invoice "${matchedSale.invoiceNumber}" has already been fully returned.` });
+      return;
+    }
     const itemsToReturn = returnItems
       .filter(i => i.quantity > 0)
       .map(i => ({
@@ -107,6 +120,7 @@ export const SaleReturnModal: React.FC<SaleReturnModalProps> = ({
       return;
     }
 
+    setIsSubmitting(true);
     const res = processSaleReturn(matchedSale.id, itemsToReturn, notes);
     if (res.success) {
       setStatusMessage({
@@ -114,9 +128,11 @@ export const SaleReturnModal: React.FC<SaleReturnModalProps> = ({
         text: `Return processed! Refunded ${formatPKR(totalRefundAmount)} and restored stock to inventory.`,
       });
       setTimeout(() => {
+        setIsSubmitting(false);
         onClose();
-      }, 2000);
+      }, 1500);
     } else {
+      setIsSubmitting(false);
       setStatusMessage({ type: 'error', text: res.error || 'Failed to process return.' });
     }
   };
@@ -271,11 +287,11 @@ export const SaleReturnModal: React.FC<SaleReturnModalProps> = ({
             </button>
             <button
               type="button"
-              disabled={!matchedSale || totalRefundAmount === 0}
+              disabled={!matchedSale || matchedSale.status === 'returned' || totalRefundAmount === 0 || isSubmitting}
               onClick={handleSubmitReturn}
               className="flex-1 min-h-[42px] py-2.5 px-3 bg-[#0F766E] hover:bg-[#0D655E] disabled:bg-slate-200 text-white disabled:text-slate-400 font-bold rounded-xl transition-colors shadow-xs"
             >
-              Confirm Refund &amp; Restore Stock
+              {isSubmitting ? 'Processing Return...' : 'Confirm Refund & Restore Stock'}
             </button>
           </div>
         </div>

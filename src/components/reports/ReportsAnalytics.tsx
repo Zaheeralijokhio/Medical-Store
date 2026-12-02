@@ -25,6 +25,7 @@ import {
   aggregateAdditionalChargesByCategory,
   formatPKR,
   exportToCSV,
+  getEffectiveSaleReturns,
   getSaleAdditionalCharges,
   getSaleAdditionalChargesTotal,
   getSaleMedicineRevenue,
@@ -80,9 +81,15 @@ export const ReportsAnalytics: React.FC = () => {
     return true;
   };
 
-  // Filtered datasets (exclude returned/cancelled sales from active revenue to prevent double counting)
+  // Effective returns computed safely (prevents double deduction & handles cross-day / partial returns)
+  const effectiveReturns = useMemo(
+    () => getEffectiveSaleReturns(sales || [], saleReturns || []),
+    [sales, saleReturns]
+  );
+
+  // Filtered datasets for the selected date range
   const filteredSales = useMemo(
-    () => (sales || []).filter(s => s && s.status !== 'returned' && filterByDate(s.date)),
+    () => (sales || []).filter(s => s && filterByDate(s.date)),
     [sales, dateRange, customStartDate, customEndDate, todayStr, weekStartStr]
   );
   const filteredPurchases = useMemo(
@@ -93,12 +100,12 @@ export const ReportsAnalytics: React.FC = () => {
     () => (expenses || []).filter(e => e && filterByDate(e.date)),
     [expenses, dateRange, customStartDate, customEndDate, todayStr, weekStartStr]
   );
-  const filteredReturns = useMemo(
-    () => (saleReturns || []).filter(r => r && filterByDate(r.returnDate)),
-    [saleReturns, dateRange, customStartDate, customEndDate, todayStr, weekStartStr]
+  const filteredEffectiveReturns = useMemo(
+    () => effectiveReturns.filter(er => filterByDate(er.returnDate)),
+    [effectiveReturns, dateRange, customStartDate, customEndDate, todayStr, weekStartStr]
   );
 
-  // Accurate COGS & Profit Calculations using exact batch purchase prices + Additional Service Charges
+  // Accurate COGS & Profit Calculations using exact batch purchase prices + Additional Service Charges - Returns
   const financialMetrics = useMemo(() => {
     let grossSales = 0;
     let totalDiscount = 0;
@@ -123,10 +130,16 @@ export const ReportsAnalytics: React.FC = () => {
     });
 
     const totalExpenseAmount = filteredExpenses.reduce((acc, e) => acc + Number(e.amount || 0), 0);
-    const totalReturnsAmount = filteredReturns.reduce((acc, r) => acc + Number(r.totalRefund || 0), 0);
+    const totalReturnsAmount = filteredEffectiveReturns.reduce((acc, er) => acc + er.effectiveRefund, 0);
+    const totalReturnsCogs = filteredEffectiveReturns.reduce((acc, er) => acc + er.effectiveCogs, 0);
 
-    const grossProfit = Math.max(0, netSales - totalCOGS);
-    const netProfit = grossProfit - totalExpenseAmount - totalReturnsAmount;
+    // Automatically deduct returned medicine amounts from medicine sales, net sales, and COGS
+    medicineNetSales = Number((medicineNetSales - totalReturnsAmount).toFixed(2));
+    netSales = Number((netSales - totalReturnsAmount).toFixed(2));
+    totalCOGS = Number(Math.max(0, totalCOGS - totalReturnsCogs).toFixed(2));
+
+    const grossProfit = Number((netSales - totalCOGS).toFixed(2));
+    const netProfit = Number((grossProfit - totalExpenseAmount).toFixed(2));
     const grossMarginPercent = netSales > 0 ? ((grossProfit / netSales) * 100).toFixed(1) : '0';
     const netMarginPercent = netSales > 0 ? ((netProfit / netSales) * 100).toFixed(1) : '0';
 
@@ -147,14 +160,14 @@ export const ReportsAnalytics: React.FC = () => {
     return {
       grossSales: Number(grossSales.toFixed(2)),
       totalDiscount: Number(totalDiscount.toFixed(2)),
-      medicineNetSales: Number(medicineNetSales.toFixed(2)),
+      medicineNetSales,
       additionalChargesRevenue: Number(additionalChargesRevenue.toFixed(2)),
-      netSales: Number(netSales.toFixed(2)),
-      totalCOGS: Number(totalCOGS.toFixed(2)),
-      grossProfit: Number(grossProfit.toFixed(2)),
+      netSales,
+      totalCOGS,
+      grossProfit,
       totalExpenseAmount: Number(totalExpenseAmount.toFixed(2)),
       totalReturnsAmount: Number(totalReturnsAmount.toFixed(2)),
-      netProfit: Number(netProfit.toFixed(2)),
+      netProfit,
       grossMarginPercent,
       netMarginPercent,
       supplierPayable,
@@ -163,7 +176,7 @@ export const ReportsAnalytics: React.FC = () => {
       inventoryRetail,
       potentialProfitInStock: Math.max(0, inventoryRetail - inventoryCost),
     };
-  }, [filteredSales, filteredExpenses, filteredReturns, suppliers, customers, medicines]);
+  }, [filteredSales, filteredExpenses, filteredEffectiveReturns, suppliers, customers, medicines]);
 
   // Additional Charges Category Breakdown & Detailed Entries for the Selected Period
   const additionalChargesReport = useMemo(() => {

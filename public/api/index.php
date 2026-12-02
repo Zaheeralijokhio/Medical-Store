@@ -1787,11 +1787,25 @@ try {
                 sendJson(['success' => true, 'data' => $db]);
             }
         }
-        array_unshift($db['saleReturns'], $ret);
-        foreach ($db['sales'] as &$s) {
-            if (($s['id'] ?? '') === ($ret['saleId'] ?? '')) $s['status'] = 'returned';
+        $targetSaleIdx = -1;
+        foreach ($db['sales'] as $idx => $s) {
+            if (($s['id'] ?? '') === ($ret['saleId'] ?? '')) {
+                $targetSaleIdx = $idx;
+                break;
+            }
         }
-        unset($s);
+        if ($targetSaleIdx < 0) {
+            sendJson(['success' => false, 'error' => 'Original sale not found'], 404);
+        }
+        if (($db['sales'][$targetSaleIdx]['status'] ?? '') === 'returned') {
+            sendJson(['success' => false, 'error' => 'Sale has already been fully returned'], 409);
+        }
+        $nextStatus = in_array(($ret['saleStatus'] ?? ''), ['partially_returned', 'partial_return'], true)
+            ? 'partially_returned'
+            : 'returned';
+        unset($ret['saleStatus']);
+        array_unshift($db['saleReturns'], $ret);
+        $db['sales'][$targetSaleIdx]['status'] = $nextStatus;
         foreach (($ret['items'] ?? []) as $rItem) {
             $qty = (float)($rItem['quantity'] ?? 0);
             foreach ($db['medicines'] as &$med) {

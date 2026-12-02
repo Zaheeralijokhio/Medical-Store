@@ -146,7 +146,12 @@ export function normalizeSale(raw: any): Sale | null {
     paymentMethod: raw.paymentMethod || 'Cash',
     amountPaid: Number(raw.amountPaid ?? grandTotal),
     changeGiven: Number(raw.changeGiven || 0),
-    status: raw.status === 'returned' || raw.status === 'partial_return' ? raw.status : 'completed',
+    status:
+      raw.status === 'returned'
+        ? 'returned'
+        : raw.status === 'partially_returned' || raw.status === 'partial_return'
+        ? 'partially_returned'
+        : 'completed',
   };
 }
 

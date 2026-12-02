@@ -26,6 +26,7 @@ import { Sale } from '../../types/pharmacy';
 import {
   formatPKR,
   exportToCSV,
+  getEffectiveSaleReturns,
   getStoreTodayDateStr,
   getSaleAdditionalCharges,
   getSaleAdditionalChargesTotal,
@@ -94,12 +95,35 @@ export const SalesHistory: React.FC = () => {
     });
   }, [effectiveStaffSales, searchQuery, selectedStaff, selectedPayment, dateFilter, todayStr]);
 
-  // Aggregate totals
-  const totalVolume = filteredSales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0);
+  // Effective returns computed safely (prevents double-deduction & handles cross-day returns)
+  const effectiveReturns = useMemo(
+    () => getEffectiveSaleReturns(sales || [], saleReturns || []),
+    [sales, saleReturns]
+  );
+
+  const filteredEffectiveReturns = useMemo(() => {
+    return effectiveReturns.filter(er => {
+      if (er.effectiveRefund <= 0) return false;
+      if (dateFilter === 'today' && er.returnDate !== todayStr) return false;
+      if (dateFilter === 'month' && !er.returnDate.startsWith(todayStr.substring(0, 7))) return false;
+      if (scopeFilter === 'mine' && currentUser?.id && er.returnRecord.staffId !== currentUser.id) return false;
+      if (selectedStaff !== 'All' && er.returnRecord.staffId !== selectedStaff) return false;
+      if (selectedPayment !== 'All' && er.sale.paymentMethod !== selectedPayment) return false;
+      return true;
+    });
+  }, [effectiveReturns, dateFilter, todayStr, scopeFilter, currentUser?.id, selectedStaff, selectedPayment]);
+
+  const filteredReturnsTotal = filteredEffectiveReturns.reduce((sum, er) => sum + er.effectiveRefund, 0);
+  const totalEffectiveRefundedAll = effectiveReturns.reduce((sum, er) => sum + er.effectiveRefund, 0);
+
+  // Aggregate totals (net after returns for the selected period)
+  const grossVolume = filteredSales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0);
+  const totalVolume = Number((grossVolume - (searchQuery.trim() ? 0 : filteredReturnsTotal)).toFixed(2));
   const totalDiscounts = filteredSales.reduce((sum, s) => sum + Number(s.discountTotal || 0), 0);
-  const totalAdditionalCharges = filteredSales
-    .filter(s => s.status !== 'returned')
-    .reduce((sum, s) => sum + getSaleAdditionalChargesTotal(s), 0);
+  const totalAdditionalCharges = filteredSales.reduce(
+    (sum, s) => sum + getSaleAdditionalChargesTotal(s),
+    0
+  );
 
   const handleExportCSV = () => {
     const rows = filteredSales.map(s => {
@@ -213,10 +237,10 @@ export const SalesHistory: React.FC = () => {
             Returns Processed
           </span>
           <h4 className="text-xl font-black text-amber-700 mt-1 tabular-nums">
-            {saleReturns.length} memo{saleReturns.length !== 1 ? 's' : ''}
+            {filteredEffectiveReturns.length} memo{filteredEffectiveReturns.length !== 1 ? 's' : ''}
           </h4>
           <span className="text-[11px] text-slate-400 tabular-nums">
-            Total refunded: {formatPKR(saleReturns.reduce((sum, r) => sum + r.totalRefund, 0))}
+            Total refunded: {formatPKR(dateFilter === 'all' ? totalEffectiveRefundedAll : filteredReturnsTotal)}
           </span>
         </div>
       </div>

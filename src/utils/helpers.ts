@@ -9,6 +9,7 @@ import {
   MedicineBatch,
   Sale,
   SaleAdditionalCharge,
+  SaleReturn,
   StockStatusType,
 } from '../types/pharmacy';
 
@@ -304,7 +305,7 @@ export function aggregateAdditionalChargesByCategory(
   let totalEntries = 0;
 
   (salesList || []).forEach(sale => {
-    if (!sale || sale.status === 'returned') return;
+    if (!sale) return;
     const charges = getSaleAdditionalCharges(sale);
     charges.forEach(charge => {
       const amount = Number(charge.amount || 0);
@@ -358,4 +359,106 @@ export function aggregateAdditionalChargesByCategory(
     totalEntries,
   };
 }
+
+export interface EffectiveSaleReturn {
+  returnRecord: SaleReturn;
+  sale: Sale;
+  returnDate: string;
+  effectiveRefund: number;
+  effectiveCogs: number;
+}
+
+// Compute effective per-return refund and COGS deductions capped by each invoice's net medicine revenue
+// (prevents over-deduction from historical duplicate return clicks or discounts, and supports cross-day & partial returns)
+export function getEffectiveSaleReturns(
+  salesList: Sale[],
+  saleReturnsList: SaleReturn[]
+): EffectiveSaleReturn[] {
+  const saleById = new Map<string, Sale>();
+  const remainingRefundCap = new Map<string, number>();
+  const remainingItemQty = new Map<string, number>();
+
+  (salesList || []).forEach(sale => {
+    if (!sale || !sale.id) return;
+    saleById.set(sale.id, sale);
+    remainingRefundCap.set(sale.id, getSaleMedicineRevenue(sale));
+    (sale.items || []).forEach(item => {
+      if (!item) return;
+      const key = `${sale.id}::${item.medicineId}::${item.batchId || ''}`;
+      remainingItemQty.set(key, (remainingItemQty.get(key) || 0) + Number(item.quantity || 0));
+    });
+  });
+
+  // Process chronologically (oldest first) so the original return claims the invoice cap and duplicates resolve to 0
+  const sortedReturns = [...(saleReturnsList || [])]
+    .filter(r => r && r.saleId)
+    .sort((a, b) => {
+      const dateCmp = String(a.returnDate || '').localeCompare(String(b.returnDate || ''));
+      if (dateCmp !== 0) return dateCmp;
+      const timeCmp = String(a.returnTime || '').localeCompare(String(b.returnTime || ''));
+      if (timeCmp !== 0) return timeCmp;
+      return String(a.id || '').localeCompare(String(b.id || ''));
+    });
+
+  const results: EffectiveSaleReturn[] = [];
+
+  sortedReturns.forEach(ret => {
+    const sale = saleById.get(ret.saleId);
+    if (!sale) return;
+
+    const cap = remainingRefundCap.get(ret.saleId) ?? 0;
+    const rawRefund = Math.max(0, Number(ret.totalRefund || 0));
+    const effectiveRefund = Number(Math.min(rawRefund, cap).toFixed(2));
+    remainingRefundCap.set(ret.saleId, Number(Math.max(0, cap - effectiveRefund).toFixed(2)));
+
+    let effectiveCogs = 0;
+    if (effectiveRefund > 0) {
+      (ret.items || []).forEach(rItem => {
+        if (!rItem) return;
+        const requestedQty = Math.max(0, Number(rItem.quantity || 0));
+        if (requestedQty <= 0) return;
+
+        const exactKey = `${sale.id}::${rItem.medicineId}::${rItem.batchId || ''}`;
+        const availQty = remainingItemQty.get(exactKey) ?? 0;
+        const effectiveQty = Math.min(requestedQty, availQty);
+        if (effectiveQty > 0) {
+          remainingItemQty.set(exactKey, Math.max(0, availQty - effectiveQty));
+          const origItem =
+            (sale.items || []).find(
+              si => si && si.medicineId === rItem.medicineId && (!rItem.batchId || si.batchId === rItem.batchId)
+            ) || (sale.items || []).find(si => si && si.medicineId === rItem.medicineId);
+          effectiveCogs += effectiveQty * Number(origItem?.purchaseCost || 0);
+        }
+      });
+    }
+
+    results.push({
+      returnRecord: ret,
+      sale,
+      returnDate: String(ret.returnDate || '').slice(0, 10),
+      effectiveRefund,
+      effectiveCogs: Number(effectiveCogs.toFixed(2)),
+    });
+  });
+
+  return results;
+}
+
+// Compute already-returned quantities per medicine+batch for a specific invoice
+export function getSaleReturnedQtyMap(
+  saleId: string,
+  saleReturnsList: SaleReturn[]
+): Map<string, number> {
+  const map = new Map<string, number>();
+  (saleReturnsList || []).forEach(ret => {
+    if (!ret || ret.saleId !== saleId) return;
+    (ret.items || []).forEach(item => {
+      if (!item) return;
+      const key = `${item.medicineId}::${item.batchId || ''}`;
+      map.set(key, (map.get(key) || 0) + Math.max(0, Number(item.quantity || 0)));
+    });
+  });
+  return map;
+}
+
 

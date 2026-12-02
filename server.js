@@ -2025,7 +2025,7 @@ async function startServer() {
       if (targetSale.status === "returned") {
         return res.status(409).json({ success: false, error: "Sale has already been returned" });
       }
-      targetSale.status = "returned";
+      targetSale.status = saleReturn.saleStatus === "partially_returned" || saleReturn.saleStatus === "partial_return" ? "partially_returned" : "returned";
       for (const rItem of saleReturn.items) {
         const med = db2.medicines.find((m) => m.id === rItem.medicineId);
         if (med) {

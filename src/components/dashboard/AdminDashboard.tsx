@@ -30,6 +30,7 @@ import { useStore } from '../../context/StoreContext';
 import {
   aggregateAdditionalChargesByCategory,
   formatPKR,
+  getEffectiveSaleReturns,
   getSaleAdditionalChargesTotal,
   getSaleMedicineRevenue,
   getStoreTodayDateStr,
@@ -46,6 +47,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
   const {
     medicines,
     sales,
+    saleReturns,
     purchases,
     suppliers,
     customers,
@@ -111,6 +113,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
     };
   }, [medicines, settings?.expiryAlertDays]);
 
+  // Effective returns computed safely (deducted on returnDate, supports cross-day & partial returns without double-deduction)
+  const effectiveReturns = useMemo(
+    () => getEffectiveSaleReturns(sales || [], saleReturns || []),
+    [sales, saleReturns]
+  );
+
   // Financial & Sales Aggregations (Part 4 Strict Definitions)
   const salesStats = useMemo(() => {
     let todaySales = 0;
@@ -127,11 +135,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
     let totalNetSales = 0;
     let totalCOGS = 0;
 
-    // Exclude returned/cancelled sales from Revenue & Profit calculations
-    const activeSales = sales.filter(s => s && s.status !== 'returned');
-    const todayActiveSales = activeSales.filter(s => String(s.date || '') === todayStr);
+    const allSales = (sales || []).filter(Boolean);
+    const todayAllSales = allSales.filter(s => String(s.date || '') === todayStr);
 
-    activeSales.forEach(sale => {
+    allSales.forEach(sale => {
       const saleDate = String(sale.date || '');
       const isToday = saleDate === todayStr;
       const isThisMonth = saleDate.startsWith(currentMonthStr);
@@ -174,7 +181,42 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       }
     });
 
-    const todayAdditionalBreakdown = aggregateAdditionalChargesByCategory(todayActiveSales, true);
+    // Automatically deduct returned medicine amounts (and restored COGS) on the return date
+    let todayReturnsAmount = 0;
+    let todayReturnsCogs = 0;
+    let monthReturnsAmount = 0;
+    let monthReturnsCogs = 0;
+    let totalReturnsAmount = 0;
+    let totalReturnsCogs = 0;
+
+    effectiveReturns.forEach(er => {
+      if (er.effectiveRefund <= 0) return;
+      totalReturnsAmount += er.effectiveRefund;
+      totalReturnsCogs += er.effectiveCogs;
+      if (er.returnDate === todayStr) {
+        todayReturnsAmount += er.effectiveRefund;
+        todayReturnsCogs += er.effectiveCogs;
+      }
+      if (er.returnDate.startsWith(currentMonthStr)) {
+        monthReturnsAmount += er.effectiveRefund;
+        monthReturnsCogs += er.effectiveCogs;
+      }
+    });
+
+    todaySales -= todayReturnsAmount;
+    todayMedicineSales -= todayReturnsAmount;
+    todayNetSales -= todayReturnsAmount;
+    todayCost = Math.max(0, todayCost - todayReturnsCogs);
+
+    monthSales -= monthReturnsAmount;
+    monthNetSales -= monthReturnsAmount;
+    monthCost = Math.max(0, monthCost - monthReturnsCogs);
+
+    totalRevenue -= totalReturnsAmount;
+    totalNetSales -= totalReturnsAmount;
+    totalCOGS = Math.max(0, totalCOGS - totalReturnsCogs);
+
+    const todayAdditionalBreakdown = aggregateAdditionalChargesByCategory(todayAllSales, true);
 
     // Today & Month Purchases
     let todayPurchases = 0;
@@ -206,24 +248,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
     return {
       todaySales: Number(todaySales.toFixed(2)),
       todayMedicineSales: Number(todayMedicineSales.toFixed(2)),
+      todayReturnsAmount: Number(todayReturnsAmount.toFixed(2)),
       todayAdditionalChargesTotal: Number(todayAdditionalChargesTotal.toFixed(2)),
       todayAdditionalBreakdown,
-      todayBillsCount: todayActiveSales.length,
+      todayBillsCount: todayAllSales.filter(s => s.status !== 'returned').length,
       todayPurchases,
-      todayGrossProfit,
-      monthSales,
+      todayGrossProfit: Number(todayGrossProfit.toFixed(2)),
+      monthSales: Number(monthSales.toFixed(2)),
       monthAdditionalChargesTotal: Number(monthAdditionalChargesTotal.toFixed(2)),
       monthPurchases,
-      monthlyGrossProfit,
-      monthlyNetProfit,
-      totalRevenue,
+      monthlyGrossProfit: Number(monthlyGrossProfit.toFixed(2)),
+      monthlyNetProfit: Number(monthlyNetProfit.toFixed(2)),
+      totalRevenue: Number(totalRevenue.toFixed(2)),
       totalAdditionalCharges: Number(totalAdditionalCharges.toFixed(2)),
-      totalCOGS,
+      totalCOGS: Number(totalCOGS.toFixed(2)),
       totalExpenses,
-      totalGrossProfit,
-      totalNetProfit,
+      totalGrossProfit: Number(totalGrossProfit.toFixed(2)),
+      totalNetProfit: Number(totalNetProfit.toFixed(2)),
     };
-  }, [sales, purchases, expenses, todayStr, currentMonthStr]);
+  }, [sales, effectiveReturns, purchases, expenses, todayStr, currentMonthStr]);
 
   // Top Best-Selling Medicines (excluding returned sales)
   const topSellingMedicines = useMemo(() => {
@@ -284,17 +327,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       };
     });
 
-    (sales || [])
-      .filter(s => s && s.status !== 'returned')
-      .forEach(s => {
-        if (s.staffId && staffMap[s.staffId]) {
-          staffMap[s.staffId].totalSales += Number(s.grandTotal || 0);
-          staffMap[s.staffId].count += 1;
-        }
-      });
+    (sales || []).forEach(s => {
+      if (s && s.staffId && staffMap[s.staffId]) {
+        staffMap[s.staffId].totalSales += Number(s.grandTotal || 0);
+        if (s.status !== 'returned') staffMap[s.staffId].count += 1;
+      }
+    });
+
+    effectiveReturns.forEach(er => {
+      const sid = er.sale?.staffId;
+      if (sid && staffMap[sid] && er.effectiveRefund > 0) {
+        staffMap[sid].totalSales = Number((staffMap[sid].totalSales - er.effectiveRefund).toFixed(2));
+      }
+    });
 
     return Object.values(staffMap).sort((a, b) => b.totalSales - a.totalSales);
-  }, [staffMembers, sales]);
+  }, [staffMembers, sales, effectiveReturns]);
 
   // 7-day Sales Trend Data for visual SVG chart
   const last7DaysTrend = useMemo(() => {
@@ -310,9 +358,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       }).format(d);
       const label = d.toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric' });
 
-      const daySales = (sales || [])
-        .filter(s => s && s.date === dateStr && s.status !== 'returned')
+      const grossDaySales = (sales || [])
+        .filter(s => s && s.date === dateStr)
         .reduce((sum, s) => sum + Number(s.grandTotal || 0), 0);
+      const dayReturns = effectiveReturns
+        .filter(er => er.returnDate === dateStr)
+        .reduce((sum, er) => sum + er.effectiveRefund, 0);
+      const daySales = Number(Math.max(0, grossDaySales - dayReturns).toFixed(2));
 
       const dayPurchases = (purchases || [])
         .filter(p => p && p.purchaseDate === dateStr)
@@ -321,7 +373,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       days.push({ date: dateStr, label, sales: daySales, purchases: dayPurchases });
     }
     return days;
-  }, [sales, purchases]);
+  }, [sales, effectiveReturns, purchases]);
 
   const maxTrendVal = Math.max(
     ...last7DaysTrend.map(d => Math.max(Number(d.sales || 0), Number(d.purchases || 0))),
@@ -636,7 +688,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
             <p className="text-lg sm:text-xl font-black font-mono text-slate-900 mt-1 tabular-nums">
               {formatPKR(salesStats.todayMedicineSales)}
             </p>
-            <span className="text-[10px] text-slate-500">Dispensed medicines (excl. service charges)</span>
+            <span className="text-[10px] text-slate-500">
+              {salesStats.todayReturnsAmount > 0
+                ? `Net after ${formatPKR(salesStats.todayReturnsAmount)} return`
+                : 'Dispensed medicines (excl. service charges)'}
+            </span>
           </div>
 
           <div className="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200/80">

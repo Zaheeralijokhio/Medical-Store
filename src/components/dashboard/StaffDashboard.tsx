@@ -25,6 +25,7 @@ import { Sale } from '../../types/pharmacy';
 import {
   aggregateAdditionalChargesByCategory,
   formatPKR,
+  getEffectiveSaleReturns,
   getMedicineStockStatus,
   getSaleAdditionalChargesTotal,
   getSaleMedicineRevenue,
@@ -40,7 +41,7 @@ interface StaffDashboardProps {
 
 export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) => {
   const { currentUser } = useAuth();
-  const { sales, medicines, customers, settings, isHydrating, refreshData } = useStore();
+  const { sales, saleReturns, medicines, customers, settings, isHydrating, refreshData } = useStore();
 
   const [invoiceScope, setInvoiceScope] = useState<'all' | 'mine'>('all');
   const [medSearch, setMedSearch] = useState('');
@@ -48,14 +49,40 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) =>
 
   const todayStr = useMemo(() => getStoreTodayDateStr(), []);
 
-  const activeSales = useMemo(
-    () => (sales || []).filter(s => s && s.status !== 'returned'),
-    [sales]
+  const effectiveReturns = useMemo(
+    () => getEffectiveSaleReturns(sales || [], saleReturns || []),
+    [sales, saleReturns]
+  );
+
+  const todayEffectiveReturns = useMemo(
+    () => effectiveReturns.filter(er => er.returnDate === todayStr),
+    [effectiveReturns, todayStr]
+  );
+
+  const todayReturnsTotal = useMemo(
+    () => Number(todayEffectiveReturns.reduce((sum, er) => sum + er.effectiveRefund, 0).toFixed(2)),
+    [todayEffectiveReturns]
+  );
+
+  const myTodayReturnsTotal = useMemo(
+    () =>
+      Number(
+        todayEffectiveReturns
+          .filter(er => er.returnRecord.staffId === currentUser?.id)
+          .reduce((sum, er) => sum + er.effectiveRefund, 0)
+          .toFixed(2)
+      ),
+    [todayEffectiveReturns, currentUser?.id]
+  );
+
+  const storeTodayAllSales = useMemo(
+    () => (sales || []).filter(s => s && s.date === todayStr),
+    [sales, todayStr]
   );
 
   const storeTodaySales = useMemo(
-    () => activeSales.filter(s => s.date === todayStr),
-    [activeSales, todayStr]
+    () => storeTodayAllSales.filter(s => s.status !== 'returned'),
+    [storeTodayAllSales]
   );
 
   const myAllSales = useMemo(
@@ -64,33 +91,51 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) =>
   );
 
   const myTodaySales = useMemo(
-    () => storeTodaySales.filter(s => s.staffId === currentUser?.id),
-    [storeTodaySales, currentUser?.id]
+    () => storeTodayAllSales.filter(s => s.staffId === currentUser?.id),
+    [storeTodayAllSales, currentUser?.id]
   );
 
   const storeTotalRevenueToday = useMemo(
-    () => Number(storeTodaySales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0).toFixed(2)),
-    [storeTodaySales]
+    () =>
+      Number(
+        (
+          storeTodayAllSales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0) -
+          todayReturnsTotal
+        ).toFixed(2)
+      ),
+    [storeTodayAllSales, todayReturnsTotal]
   );
 
   const storeMedicineSalesToday = useMemo(
-    () => Number(storeTodaySales.reduce((sum, s) => sum + getSaleMedicineRevenue(s), 0).toFixed(2)),
-    [storeTodaySales]
+    () =>
+      Number(
+        (
+          storeTodayAllSales.reduce((sum, s) => sum + getSaleMedicineRevenue(s), 0) -
+          todayReturnsTotal
+        ).toFixed(2)
+      ),
+    [storeTodayAllSales, todayReturnsTotal]
   );
 
   const storeAdditionalChargesToday = useMemo(
-    () => Number(storeTodaySales.reduce((sum, s) => sum + getSaleAdditionalChargesTotal(s), 0).toFixed(2)),
-    [storeTodaySales]
+    () => Number(storeTodayAllSales.reduce((sum, s) => sum + getSaleAdditionalChargesTotal(s), 0).toFixed(2)),
+    [storeTodayAllSales]
   );
 
   const todayAdditionalBreakdown = useMemo(
-    () => aggregateAdditionalChargesByCategory(storeTodaySales, true),
-    [storeTodaySales]
+    () => aggregateAdditionalChargesByCategory(storeTodayAllSales, true),
+    [storeTodayAllSales]
   );
 
   const myTotalRevenueToday = useMemo(
-    () => Number(myTodaySales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0).toFixed(2)),
-    [myTodaySales]
+    () =>
+      Number(
+        (
+          myTodaySales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0) -
+          myTodayReturnsTotal
+        ).toFixed(2)
+      ),
+    [myTodaySales, myTodayReturnsTotal]
   );
 
   const displayedInvoices = useMemo(() => {

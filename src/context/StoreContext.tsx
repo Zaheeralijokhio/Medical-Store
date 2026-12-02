@@ -43,6 +43,7 @@ import {
 import {
   generateInvoiceNumber,
   generatePurchaseNumber,
+  getSaleReturnedQtyMap,
   getStoreTodayDateStr,
   isExpired,
   isNearExpiry,
@@ -1901,8 +1902,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   ): { success: boolean; returnRecord?: SaleReturn; error?: string } => {
     const sale = sales.find(s => s.id === saleId);
     if (!sale) return { success: false, error: 'Sale record not found' };
+    if (sale.status === 'returned') {
+      return { success: false, error: `Invoice ${sale.invoiceNumber} has already been fully returned.` };
+    }
 
-    const totalRefund = returnItems.reduce((sum, item) => sum + item.refundAmount, 0);
+    const prevReturnedMap = getSaleReturnedQtyMap(sale.id, saleReturns);
+    const totalRefund = Number(
+      returnItems.reduce((sum, item) => sum + Number(item.refundAmount || 0), 0).toFixed(2)
+    );
     const now = new Date();
 
     const currentMeds = medicinesRef.current.length > 0 ? medicinesRef.current : medicines;
@@ -1932,6 +1939,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       totalRefund,
       notes,
     };
+
+    // Determine whether all medicine items on the invoice are now returned
+    const cumulativeReturnedMap = new Map<string, number>(prevReturnedMap);
+    returnItems.forEach(ri => {
+      const key = `${ri.medicineId}::${ri.batchId || ''}`;
+      cumulativeReturnedMap.set(key, (cumulativeReturnedMap.get(key) || 0) + Number(ri.quantity || 0));
+    });
+    const allItemsReturned = (sale.items || []).every(si => {
+      const key = `${si.medicineId}::${si.batchId || ''}`;
+      return (cumulativeReturnedMap.get(key) || 0) >= Number(si.quantity || 0);
+    });
+    const nextSaleStatus: Sale['status'] = allItemsReturned ? 'returned' : 'partially_returned';
 
     // Restore stock to batches
     const nextMedicinesAfterReturn = currentMeds.map(med => {
@@ -1966,7 +1985,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (s.id !== saleId) return s;
         return {
           ...s,
-          status: 'returned',
+          status: nextSaleStatus,
         };
       })
     );
@@ -1977,7 +1996,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     fetch('/api/sale-return', {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify(returnRecord),
+      body: JSON.stringify({ ...returnRecord, saleStatus: nextSaleStatus }),
     })
       .then(res => {
         if (res.ok) {
