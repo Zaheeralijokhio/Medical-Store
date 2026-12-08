@@ -4,9 +4,14 @@
  */
 
 import {
+  BillPaymentStatus,
+  Customer,
   DEFAULT_ADDITIONAL_CHARGE_OPTIONS,
   Medicine,
   MedicineBatch,
+  PaymentMethod,
+  PaymentRecord,
+  PaymentSplit,
   Sale,
   SaleAdditionalCharge,
   SaleReturn,
@@ -460,5 +465,523 @@ export function getSaleReturnedQtyMap(
   });
   return map;
 }
+
+// =========================================================================
+// CUSTOMER CREDIT, PARTIAL PAYMENT & LEDGER FINANCIAL HELPERS
+// =========================================================================
+
+// Actual money received at POS for a sale (never counts unpaid Credit portion or cash change)
+export function getSaleAppliedPaid(sale?: Sale | null): number {
+  if (!sale) return 0;
+  const grandTotal = Math.max(0, Number(sale.grandTotal || 0));
+  if (grandTotal <= 0) return 0;
+  const rawPaid =
+    sale.amountPaid !== undefined && sale.amountPaid !== null
+      ? Number(sale.amountPaid)
+      : sale.paymentMethod === 'Credit'
+      ? 0
+      : grandTotal;
+  if (!Number.isFinite(rawPaid) || rawPaid <= 0) return 0;
+  return Number(Math.min(grandTotal, rawPaid).toFixed(2));
+}
+
+// Outstanding balance created on a specific sale (accounts for credit adjustments on returns)
+export function getSaleOutstandingBalance(sale?: Sale | null): number {
+  if (!sale) return 0;
+  const grandTotal = Math.max(0, Number(sale.grandTotal || 0));
+  if (sale.outstandingBalance !== undefined && sale.outstandingBalance !== null) {
+    return Number(Math.max(0, Number(sale.outstandingBalance)).toFixed(2));
+  }
+  const applied = getSaleAppliedPaid(sale);
+  return Number(Math.max(0, grandTotal - applied).toFixed(2));
+}
+
+export function getSalePaymentStatus(sale?: Sale | null): BillPaymentStatus {
+  if (!sale) return 'Paid';
+  const outstanding = getSaleOutstandingBalance(sale);
+  const applied = getSaleAppliedPaid(sale);
+  if (outstanding <= 0.01 || Number(sale.grandTotal || 0) <= 0) {
+    return 'Paid';
+  }
+  if (applied > 0.01) {
+    return 'Partial Paid';
+  }
+  return 'Unpaid';
+}
+
+export function getSalePaymentMethodDisplay(sale?: Sale | null): string {
+  if (!sale) return 'Cash';
+  if (Array.isArray(sale.paymentSplits) && sale.paymentSplits.length > 1) {
+    return sale.paymentSplits
+      .filter(s => Number(s.amount || 0) > 0)
+      .map(s => `${s.method} (${formatPKR(s.amount, false)})`)
+      .join(' + ');
+  }
+  if (Array.isArray(sale.paymentSplits) && sale.paymentSplits.length === 1) {
+    return sale.paymentSplits[0].method;
+  }
+  return sale.paymentMethod || 'Cash';
+}
+
+export interface CustomerAccountSummary {
+  totalPurchases: number;
+  totalPaymentsReceived: number;
+  outstandingBalance: number;
+  lastTransactionDate: string;
+  accountStatus: BillPaymentStatus;
+  billsCount: number;
+  partialBillsCount: number;
+  unpaidBillsCount: number;
+}
+
+export function getCustomerAccountSummary(
+  customer: Customer,
+  salesList: Sale[],
+  paymentsList: PaymentRecord[]
+): CustomerAccountSummary {
+  const custSales = (salesList || []).filter(s => s && s.customerId === customer.id);
+  const custRecoveryPayments = (paymentsList || []).filter(
+    p =>
+      p &&
+      p.type === 'customer_payment' &&
+      (p.partyId === customer.id) &&
+      !p.isInitialSalePayment &&
+      !custSales.some(s => s.id === p.referenceId)
+  );
+
+  const outstandingBalance = Number(Math.max(0, Number(customer.outstandingBalance || 0)).toFixed(2));
+  const rawSalesSum = custSales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0);
+  const totalPurchases = Number(
+    Math.max(
+      0,
+      customer.totalPurchases !== undefined && customer.totalPurchases !== null
+        ? Number(customer.totalPurchases)
+        : rawSalesSum
+    ).toFixed(2)
+  );
+
+  const computedPaidFromRecords =
+    custSales.reduce((sum, s) => sum + getSaleAppliedPaid(s), 0) +
+    custRecoveryPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+  const totalPaymentsReceived =
+    customer.totalPaid !== undefined && customer.totalPaid !== null
+      ? Number(Math.max(0, Number(customer.totalPaid)).toFixed(2))
+      : Number(
+          Math.max(
+            computedPaidFromRecords,
+            Number(customer.openingBalance || 0) + totalPurchases - outstandingBalance
+          ).toFixed(2)
+        );
+
+  let accountStatus: BillPaymentStatus = 'Paid';
+  if (outstandingBalance > 0.01) {
+    accountStatus = totalPaymentsReceived > 0.01 ? 'Partial Paid' : 'Unpaid';
+  }
+
+  const dates = [
+    customer.lastPurchaseDate || '',
+    customer.lastPaymentDate || '',
+    ...custSales.map(s => String(s.date || '').slice(0, 10)),
+    ...custRecoveryPayments.map(p => String(p.date || '').slice(0, 10)),
+  ].filter(Boolean);
+  dates.sort((a, b) => b.localeCompare(a));
+
+  const partialBillsCount = custSales.filter(
+    s => s.status !== 'returned' && getSalePaymentStatus(s) === 'Partial Paid'
+  ).length;
+  const unpaidBillsCount = custSales.filter(
+    s => s.status !== 'returned' && getSalePaymentStatus(s) === 'Unpaid'
+  ).length;
+
+  return {
+    totalPurchases,
+    totalPaymentsReceived,
+    outstandingBalance,
+    lastTransactionDate: dates[0] || String(customer.createdAt || '').slice(0, 10),
+    accountStatus,
+    billsCount: custSales.length,
+    partialBillsCount,
+    unpaidBillsCount,
+  };
+}
+
+export interface CustomerLedgerEntry {
+  id: string;
+  date: string;
+  time: string;
+  referenceNumber: string;
+  description: string;
+  debit: number; // New Credit / Purchase charge
+  credit: number; // Payment Received or Return Credit Adjustment
+  runningBalance: number;
+  entryType: 'opening' | 'purchase' | 'initial_payment' | 'recovery_payment' | 'sale_return';
+  paymentMethod?: string;
+  staffName?: string;
+  remarks?: string;
+}
+
+export interface CustomerLedgerResult {
+  openingBalance: number;
+  totalDebits: number;
+  totalCredits: number;
+  closingBalance: number;
+  entries: CustomerLedgerEntry[];
+}
+
+export function buildCustomerLedger(
+  customer: Customer,
+  salesList: Sale[],
+  paymentsList: PaymentRecord[],
+  saleReturnsList: SaleReturn[]
+): CustomerLedgerResult {
+  const custSales = (salesList || []).filter(s => s && s.customerId === customer.id);
+  const custSaleIds = new Set(custSales.map(s => s.id));
+
+  const recoveryPayments = (paymentsList || []).filter(
+    p =>
+      p &&
+      p.type === 'customer_payment' &&
+      p.partyId === customer.id &&
+      !p.isInitialSalePayment &&
+      !custSaleIds.has(p.referenceId)
+  );
+
+  const custReturns = (saleReturnsList || []).filter(
+    r => r && custSaleIds.has(r.saleId) && Number(r.creditAdjusted || 0) > 0.009
+  );
+
+  interface RawEvent {
+    id: string;
+    date: string;
+    time: string;
+    orderWeight: number;
+    referenceNumber: string;
+    description: string;
+    debit: number;
+    credit: number;
+    entryType: CustomerLedgerEntry['entryType'];
+    paymentMethod?: string;
+    staffName?: string;
+    remarks?: string;
+  }
+
+  const events: RawEvent[] = [];
+
+  custSales.forEach(sale => {
+    const d = String(sale.date || '').slice(0, 10);
+    const t = String(sale.time || '00:00:00');
+    const grand = Number(Math.max(0, Number(sale.grandTotal || 0)).toFixed(2));
+    const applied = getSaleAppliedPaid(sale);
+    const itemCount = (sale.items || []).reduce((sum, i) => sum + Number(i.quantity || 0), 0);
+    const svcTotal = getSaleAdditionalChargesTotal(sale);
+    const descParts = [`Invoice Bill (${itemCount} item${itemCount === 1 ? '' : 's'}`];
+    if (svcTotal > 0) descParts[0] += ` + Services ${formatPKR(svcTotal, false)}`;
+    descParts[0] += ')';
+
+    events.push({
+      id: `sale-debit-${sale.id}`,
+      date: d,
+      time: t,
+      orderWeight: 1,
+      referenceNumber: sale.invoiceNumber,
+      description: descParts[0],
+      debit: grand,
+      credit: 0,
+      entryType: 'purchase',
+      paymentMethod: getSalePaymentMethodDisplay(sale),
+      staffName: sale.staffName,
+      remarks: sale.notes || undefined,
+    });
+
+    if (applied > 0.009) {
+      events.push({
+        id: `sale-pay-${sale.id}`,
+        date: d,
+        time: t,
+        orderWeight: 2,
+        referenceNumber: sale.invoiceNumber,
+        description: `Payment at Billing (${getSalePaymentMethodDisplay(sale)})`,
+        debit: 0,
+        credit: applied,
+        entryType: 'initial_payment',
+        paymentMethod: getSalePaymentMethodDisplay(sale),
+        staffName: sale.staffName,
+      });
+    }
+  });
+
+  custReturns.forEach(ret => {
+    const creditAdj = Number(Math.max(0, Number(ret.creditAdjusted || 0)).toFixed(2));
+    if (creditAdj <= 0.009) return;
+    events.push({
+      id: `ret-credit-${ret.id}`,
+      date: String(ret.returnDate || '').slice(0, 10),
+      time: String(ret.returnTime || '23:59:59'),
+      orderWeight: 3,
+      referenceNumber: ret.invoiceNumber,
+      description: `Sale Return Credit Adjustment (${(ret.items || []).length} item${(ret.items || []).length === 1 ? '' : 's'})`,
+      debit: 0,
+      credit: creditAdj,
+      entryType: 'sale_return',
+      staffName: ret.staffName,
+      remarks: ret.notes || undefined,
+    });
+  });
+
+  recoveryPayments.forEach(pay => {
+    events.push({
+      id: `rec-pay-${pay.id}`,
+      date: String(pay.date || '').slice(0, 10),
+      time: String(pay.time || '12:00:00'),
+      orderWeight: 4,
+      referenceNumber: pay.receiptNumber || `RCP-${pay.id.slice(-6).toUpperCase()}`,
+      description: `Udhaar Payment Received (${pay.paymentMethod})`,
+      debit: 0,
+      credit: Number(Math.max(0, Number(pay.amount || 0)).toFixed(2)),
+      entryType: 'recovery_payment',
+      paymentMethod: pay.paymentMethod,
+      staffName: pay.createdByName,
+      remarks: pay.remarks || pay.notes || undefined,
+    });
+  });
+
+  events.sort((a, b) => {
+    const dc = a.date.localeCompare(b.date);
+    if (dc !== 0) return dc;
+    const tc = a.time.localeCompare(b.time);
+    if (tc !== 0) return tc;
+    return a.orderWeight - b.orderWeight;
+  });
+
+  const netFromEvents = Number(
+    events.reduce((acc, e) => acc + e.debit - e.credit, 0).toFixed(2)
+  );
+  const storedOutstanding = Number(Math.max(0, Number(customer.outstandingBalance || 0)).toFixed(2));
+  const explicitOpening = Number(Math.max(0, Number(customer.openingBalance || 0)).toFixed(2));
+  const openingBalance =
+    explicitOpening > 0
+      ? explicitOpening
+      : Number(Math.max(0, storedOutstanding - netFromEvents).toFixed(2));
+
+  let runningBalance = openingBalance;
+  const entries: CustomerLedgerEntry[] = [];
+
+  if (openingBalance > 0.009) {
+    entries.push({
+      id: `opening-${customer.id}`,
+      date: String(customer.createdAt || '').slice(0, 10),
+      time: '00:00:00',
+      referenceNumber: 'OPENING',
+      description: 'Opening Balance Carried Forward',
+      debit: openingBalance,
+      credit: 0,
+      runningBalance: openingBalance,
+      entryType: 'opening',
+    });
+  }
+
+  let totalDebits = openingBalance;
+  let totalCredits = 0;
+
+  events.forEach(ev => {
+    runningBalance = Number((runningBalance + ev.debit - ev.credit).toFixed(2));
+    totalDebits = Number((totalDebits + ev.debit).toFixed(2));
+    totalCredits = Number((totalCredits + ev.credit).toFixed(2));
+    entries.push({
+      id: ev.id,
+      date: ev.date,
+      time: ev.time,
+      referenceNumber: ev.referenceNumber,
+      description: ev.description,
+      debit: ev.debit,
+      credit: ev.credit,
+      runningBalance,
+      entryType: ev.entryType,
+      paymentMethod: ev.paymentMethod,
+      staffName: ev.staffName,
+      remarks: ev.remarks,
+    });
+  });
+
+  return {
+    openingBalance,
+    totalDebits,
+    totalCredits,
+    closingBalance: runningBalance,
+    entries,
+  };
+}
+
+export interface DashboardCreditCollectionStats {
+  totalOutstandingAmount: number;
+  customersWithOutstandingCount: number;
+  paymentsReceivedToday: number;
+  posPaymentsToday: number;
+  recoveryPaymentsToday: number;
+  partialPaidBillsCount: number;
+  unpaidBillsCount: number;
+  totalCreditSalesAmount: number;
+  totalCreditSalesCount: number;
+}
+
+export function getDashboardCreditAndCollectionStats(
+  salesList: Sale[],
+  customersList: Customer[],
+  paymentsList: PaymentRecord[],
+  todayStr: string
+): DashboardCreditCollectionStats {
+  const safeSales = (salesList || []).filter(Boolean);
+  const safeCustomers = (customersList || []).filter(Boolean);
+  const safePayments = (paymentsList || []).filter(Boolean);
+  const saleIdSet = new Set(safeSales.map(s => s.id));
+
+  const totalOutstandingAmount = Number(
+    safeCustomers.reduce((sum, c) => sum + Math.max(0, Number(c.outstandingBalance || 0)), 0).toFixed(2)
+  );
+  const customersWithOutstandingCount = safeCustomers.filter(
+    c => Number(c.outstandingBalance || 0) > 0.01
+  ).length;
+
+  const posPaymentsToday = Number(
+    safeSales
+      .filter(s => String(s.date || '').slice(0, 10) === todayStr && s.status !== 'returned')
+      .reduce((sum, s) => sum + getSaleAppliedPaid(s), 0)
+      .toFixed(2)
+  );
+
+  // Subsequent Udhaar recovery payments dated today (not duplicate initial POS sale payment records)
+  const recoveryPaymentsToday = Number(
+    safePayments
+      .filter(
+        p =>
+          p.type === 'customer_payment' &&
+          String(p.date || '').slice(0, 10) === todayStr &&
+          !p.isInitialSalePayment &&
+          !saleIdSet.has(p.referenceId)
+      )
+      .reduce((sum, p) => sum + Math.max(0, Number(p.amount || 0)), 0)
+      .toFixed(2)
+  );
+
+  const paymentsReceivedToday = Number((posPaymentsToday + recoveryPaymentsToday).toFixed(2));
+
+  const activeSales = safeSales.filter(s => s.status !== 'returned');
+  const partialPaidBillsCount = activeSales.filter(
+    s => getSalePaymentStatus(s) === 'Partial Paid'
+  ).length;
+  const unpaidBillsCount = activeSales.filter(
+    s => getSalePaymentStatus(s) === 'Unpaid'
+  ).length;
+
+  const creditOrPartialSales = activeSales.filter(s => {
+    const st = getSalePaymentStatus(s);
+    return s.paymentMethod === 'Credit' || st === 'Partial Paid' || st === 'Unpaid';
+  });
+
+  const totalCreditSalesAmount = Number(
+    creditOrPartialSales.reduce((sum, s) => sum + Math.max(0, Number(s.grandTotal || 0)), 0).toFixed(2)
+  );
+
+  return {
+    totalOutstandingAmount,
+    customersWithOutstandingCount,
+    paymentsReceivedToday,
+    posPaymentsToday,
+    recoveryPaymentsToday,
+    partialPaidBillsCount,
+    unpaidBillsCount,
+    totalCreditSalesAmount,
+    totalCreditSalesCount: creditOrPartialSales.length,
+  };
+}
+
+// Compute real received money breakdown by PaymentMethod + unpaid credit receivable
+export function aggregatePaymentCollections(
+  salesList: Sale[],
+  paymentsList: PaymentRecord[],
+  allSaleIds?: Set<string>
+): {
+  byMethod: Record<'Cash' | 'Card' | 'Bank Transfer' | 'EasyPaisa' | 'JazzCash', number>;
+  totalCollected: number;
+  unpaidCreditReceivable: number;
+} {
+  const byMethod: Record<'Cash' | 'Card' | 'Bank Transfer' | 'EasyPaisa' | 'JazzCash', number> = {
+    Cash: 0,
+    Card: 0,
+    'Bank Transfer': 0,
+    EasyPaisa: 0,
+    JazzCash: 0,
+  };
+  let unpaidCreditReceivable = 0;
+  const knownSaleIds = allSaleIds || new Set((salesList || []).map(s => s.id));
+
+  const addMethodAmt = (method: PaymentMethod, amount: number) => {
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    if (method === 'Cash' || method === 'Card' || method === 'Bank Transfer' || method === 'EasyPaisa' || method === 'JazzCash') {
+      byMethod[method] = Number((byMethod[method] + amount).toFixed(2));
+    }
+  };
+
+  (salesList || []).forEach(sale => {
+    if (!sale || sale.status === 'returned') return;
+    const appliedPaid = getSaleAppliedPaid(sale);
+    const outstanding = getSaleOutstandingBalance(sale);
+    unpaidCreditReceivable = Number((unpaidCreditReceivable + outstanding).toFixed(2));
+
+    if (appliedPaid <= 0) return;
+
+    if (Array.isArray(sale.paymentSplits) && sale.paymentSplits.length > 0) {
+      let remaining = appliedPaid;
+      sale.paymentSplits.forEach(sp => {
+        if (sp.method === 'Credit' || remaining <= 0) return;
+        const take = Math.min(remaining, Math.max(0, Number(sp.amount || 0)));
+        addMethodAmt(sp.method, take);
+        remaining = Number((remaining - take).toFixed(2));
+      });
+      if (remaining > 0.01 && sale.paymentMethod !== 'Credit') {
+        addMethodAmt(sale.paymentMethod, remaining);
+      }
+    } else if (sale.paymentMethod !== 'Credit') {
+      addMethodAmt(sale.paymentMethod, appliedPaid);
+    } else {
+      // Partial down-payment collected on a Credit bill defaults to Cash if split wasn't specified
+      addMethodAmt('Cash', appliedPaid);
+    }
+  });
+
+  (paymentsList || []).forEach(pay => {
+    if (
+      !pay ||
+      pay.type !== 'customer_payment' ||
+      pay.isInitialSalePayment ||
+      knownSaleIds.has(pay.referenceId)
+    ) {
+      return;
+    }
+    if (Array.isArray(pay.paymentSplits) && pay.paymentSplits.length > 0) {
+      pay.paymentSplits.forEach(sp => addMethodAmt(sp.method, Number(sp.amount || 0)));
+    } else {
+      addMethodAmt(pay.paymentMethod, Number(pay.amount || 0));
+    }
+  });
+
+  const totalCollected = Number(
+    (
+      byMethod.Cash +
+      byMethod.Card +
+      byMethod['Bank Transfer'] +
+      byMethod.EasyPaisa +
+      byMethod.JazzCash
+    ).toFixed(2)
+  );
+
+  return {
+    byMethod,
+    totalCollected,
+    unpaidCreditReceivable,
+  };
+}
+
 
 

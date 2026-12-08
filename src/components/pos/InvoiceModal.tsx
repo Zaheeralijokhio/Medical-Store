@@ -17,6 +17,10 @@ import {
   formatPKR,
   getSaleAdditionalCharges,
   getSaleAdditionalChargesTotal,
+  getSaleAppliedPaid,
+  getSaleOutstandingBalance,
+  getSalePaymentMethodDisplay,
+  getSalePaymentStatus,
 } from '../../utils/helpers';
 
 interface InvoiceModalProps {
@@ -55,6 +59,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const saleItems = Array.isArray(sale.items) ? sale.items : [];
   const saleAdditionalCharges = getSaleAdditionalCharges(sale);
   const additionalChargesTotal = getSaleAdditionalChargesTotal(sale);
+  const appliedPaid = getSaleAppliedPaid(sale);
+  const outstandingDue = getSaleOutstandingBalance(sale);
+  const salePaymentStatus = getSalePaymentStatus(sale);
+  const paymentDisplay = getSalePaymentMethodDisplay(sale);
   const invoiceHeaderLabel = String(settings?.invoiceHeader || 'COMPUTERIZED PHARMACY CASH MEMO').trim();
   const invoiceFooterText = String(
     settings?.invoiceFooter ||
@@ -394,20 +402,33 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       doc.setFontSize(isA4 ? 8.5 : isThermal58 ? 6.2 : 7.1);
       doc.setTextColor(30, 41, 59);
 
-      if (sale.paymentMethod === 'Credit') {
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(180, 83, 9);
-        doc.text('Debited to Patient Credit Ledger Balance', sumRightX, y, { align: 'right' });
-        y += sumStep;
-      } else {
-        doc.text('Amount Paid:', sumLeftX, y);
-        doc.text(formatPKR(sale.amountPaid), sumRightX, y, { align: 'right' });
-        y += sumStep;
+      doc.text('Payment Method:', sumLeftX, y);
+      doc.text(paymentDisplay.slice(0, 32), sumRightX, y, { align: 'right' });
+      y += sumStep;
 
+      doc.text('Amount Received:', sumLeftX, y);
+      doc.text(formatPKR(sale.amountPaid > 0 ? sale.amountPaid : appliedPaid), sumRightX, y, { align: 'right' });
+      y += sumStep;
+
+      if (Number(sale.changeGiven || 0) > 0) {
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(15, 23, 42);
         doc.text('Change Returned:', sumLeftX, y);
         doc.text(formatPKR(sale.changeGiven), sumRightX, y, { align: 'right' });
+        y += sumStep;
+      }
+
+      if (outstandingDue > 0.01) {
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(190, 18, 60);
+        doc.text(`Balance Due (${salePaymentStatus}):`, sumLeftX, y);
+        doc.text(formatPKR(outstandingDue), sumRightX, y, { align: 'right' });
+        y += sumStep + 1;
+      } else {
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(15, 118, 110);
+        doc.text('Payment Status:', sumLeftX, y);
+        doc.text(salePaymentStatus, sumRightX, y, { align: 'right' });
         y += sumStep + 1;
       }
 
@@ -660,10 +681,24 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     {sale.customerPhone && (
                       <span className="text-slate-700 ml-1 text-[10px]">({sale.customerPhone})</span>
                     )}
+                    {sale.customerAddress && (
+                      <span className="block text-slate-600 text-[10px]">{sale.customerAddress}</span>
+                    )}
                   </div>
                   <div className="sm:text-right">
                     <span className="font-semibold text-slate-600">Payment: </span>
-                    <span className="font-bold text-slate-950">{sale.paymentMethod || 'Cash'}</span>
+                    <span className="font-bold text-slate-950">{paymentDisplay}</span>
+                    <span
+                      className={`ml-1.5 inline-block px-1.5 py-0.2 rounded text-[9px] font-bold uppercase ${
+                        salePaymentStatus === 'Paid'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : salePaymentStatus === 'Partial Paid'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-rose-100 text-rose-800'
+                      }`}
+                    >
+                      {salePaymentStatus}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -786,22 +821,26 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     <span className="font-mono text-sm text-[#0F766E]">{formatPKR(sale.grandTotal)}</span>
                   </div>
 
-                  {sale.paymentMethod === 'Credit' ? (
-                    <div className="text-[10.5px] text-amber-800 font-bold text-right pt-1">
-                      Debited to Patient Credit Ledger Balance
+                  <div className="pt-1 space-y-1 border-t border-slate-300 text-[11px]">
+                    <div className="flex justify-between text-slate-800">
+                      <span className="font-semibold">Amount Received:</span>
+                      <span className="font-mono font-bold text-slate-950">
+                        {formatPKR(sale.amountPaid > 0 ? sale.amountPaid : appliedPaid)}
+                      </span>
                     </div>
-                  ) : (
-                    <div className="pt-1 space-y-1 border-t border-slate-300 text-[11px]">
-                      <div className="flex justify-between text-slate-800">
-                        <span className="font-semibold">Amount Paid:</span>
-                        <span className="font-mono font-bold text-slate-950">{formatPKR(sale.amountPaid)}</span>
-                      </div>
+                    {Number(sale.changeGiven || 0) > 0 && (
                       <div className="flex justify-between text-slate-950 font-bold">
                         <span>Change Returned:</span>
                         <span className="font-mono">{formatPKR(sale.changeGiven)}</span>
                       </div>
-                    </div>
-                  )}
+                    )}
+                    {outstandingDue > 0.01 && (
+                      <div className="flex justify-between text-rose-700 font-black pt-0.5 border-t border-dashed border-rose-200">
+                        <span>Outstanding Balance ({salePaymentStatus}):</span>
+                        <span className="font-mono">{formatPKR(outstandingDue)}</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 

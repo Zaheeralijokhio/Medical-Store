@@ -20,6 +20,7 @@ import { SalesHistory } from './components/sales/SalesHistory';
 import { PurchaseList } from './components/purchases/PurchaseList';
 import { SupplierList } from './components/suppliers/SupplierList';
 import { CustomerList } from './components/customers/CustomerList';
+import { CustomerUdhaarView } from './components/customers/CustomerUdhaarView';
 import { ExpenseManagement } from './components/expenses/ExpenseManagement';
 import { StockAdjustmentView } from './components/stock-adjustment/StockAdjustmentView';
 import { ReportsAnalytics } from './components/reports/ReportsAnalytics';
@@ -73,6 +74,8 @@ const MainAppContent: React.FC = () => {
         return <SupplierList />;
       case 'customers':
         return <CustomerList />;
+      case 'customer-udhaar':
+        return <CustomerUdhaarView />;
       case 'expenses':
         return <ExpenseManagement />;
       case 'adjustments':

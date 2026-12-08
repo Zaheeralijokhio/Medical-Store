@@ -1,0 +1,853 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useMemo, useState } from 'react';
+import {
+  Search,
+  Plus,
+  Banknote,
+  BookOpen,
+  Eye,
+  Edit2,
+  X,
+  ArrowUpDown,
+  Wallet,
+  Users,
+  CheckCircle2,
+  AlertCircle,
+  Download,
+} from 'lucide-react';
+import { useStore } from '../../context/StoreContext';
+import { BillPaymentStatus, Customer, PaymentRecord } from '../../types/pharmacy';
+import {
+  exportToCSV,
+  formatPKR,
+  getCustomerAccountSummary,
+  getDashboardCreditAndCollectionStats,
+  getSaleAppliedPaid,
+  getSaleOutstandingBalance,
+  getSalePaymentStatus,
+  getStoreTodayDateStr,
+} from '../../utils/helpers';
+import { ReceivePaymentModal } from './ReceivePaymentModal';
+import { PaymentReceiptModal } from './PaymentReceiptModal';
+import { CustomerLedgerModal } from './CustomerLedgerModal';
+
+type FilterStatus = 'All' | BillPaymentStatus;
+type SortOption = 'highest_outstanding' | 'lowest_outstanding' | 'recent' | 'name';
+
+export const CustomerUdhaarView: React.FC = () => {
+  const {
+    customers,
+    sales,
+    payments,
+    settings,
+    addCustomer,
+    updateCustomer,
+  } = useStore();
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<FilterStatus>('All');
+  const [sortBy, setSortBy] = useState<SortOption>('highest_outstanding');
+
+  // Modals state
+  const [receivePaymentCustomer, setReceivePaymentCustomer] = useState<Customer | null>(null);
+  const [receiptData, setReceiptData] = useState<{
+    payment: PaymentRecord;
+    customer: Customer;
+  } | null>(null);
+  const [ledgerCustomer, setLedgerCustomer] = useState<Customer | null>(null);
+  const [detailCustomer, setDetailCustomer] = useState<Customer | null>(null);
+
+  // Add/Edit Customer Modal
+  const [showAddEditModal, setShowAddEditModal] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [formName, setFormName] = useState('');
+  const [formPhone, setFormPhone] = useState('');
+  const [formAddress, setFormAddress] = useState('');
+  const [formOpeningBalance, setFormOpeningBalance] = useState('');
+  const [formError, setFormError] = useState('');
+
+  const todayStr = getStoreTodayDateStr();
+
+  const dashboardStats = useMemo(
+    () => getDashboardCreditAndCollectionStats(sales, customers, payments, todayStr),
+    [sales, customers, payments, todayStr]
+  );
+
+  const enrichedAccounts = useMemo(() => {
+    return customers.map(c => ({
+      customer: c,
+      summary: getCustomerAccountSummary(c, sales, payments),
+    }));
+  }, [customers, sales, payments]);
+
+  const filteredAndSorted = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    const list = enrichedAccounts.filter(({ customer, summary }) => {
+      if (statusFilter !== 'All' && summary.accountStatus !== statusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        customer.name.toLowerCase().includes(q) ||
+        customer.id.toLowerCase().includes(q) ||
+        (customer.phone || '').toLowerCase().includes(q) ||
+        (customer.address || '').toLowerCase().includes(q)
+      );
+    });
+
+    list.sort((a, b) => {
+      if (sortBy === 'highest_outstanding') {
+        return (
+          b.summary.outstandingBalance - a.summary.outstandingBalance ||
+          a.customer.name.localeCompare(b.customer.name)
+        );
+      }
+      if (sortBy === 'lowest_outstanding') {
+        return (
+          a.summary.outstandingBalance - b.summary.outstandingBalance ||
+          a.customer.name.localeCompare(b.customer.name)
+        );
+      }
+      if (sortBy === 'recent') {
+        return b.summary.lastTransactionDate.localeCompare(a.summary.lastTransactionDate);
+      }
+      return a.customer.name.localeCompare(b.customer.name);
+    });
+
+    return list;
+  }, [enrichedAccounts, searchQuery, statusFilter, sortBy]);
+
+  const paidAccountsCount = enrichedAccounts.filter(a => a.summary.accountStatus === 'Paid').length;
+
+  const openAddModal = () => {
+    setEditingCustomer(null);
+    setFormName('');
+    setFormPhone('');
+    setFormAddress('');
+    setFormOpeningBalance('');
+    setFormError('');
+    setShowAddEditModal(true);
+  };
+
+  const openEditModal = (cust: Customer) => {
+    setEditingCustomer(cust);
+    setFormName(cust.name);
+    setFormPhone(cust.phone || '');
+    setFormAddress(cust.address || '');
+    setFormOpeningBalance('');
+    setFormError('');
+    setShowAddEditModal(true);
+  };
+
+  const handleSaveCustomer = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+    if (!formName.trim()) {
+      setFormError('Customer name is required.');
+      return;
+    }
+
+    if (editingCustomer) {
+      const res = updateCustomer(editingCustomer.id, {
+        name: formName.trim(),
+        phone: formPhone.trim(),
+        address: formAddress.trim(),
+      });
+      if (!res.success) {
+        setFormError(res.error || 'Could not update customer.');
+        return;
+      }
+    } else {
+      const opening = formOpeningBalance ? Math.max(0, Number(formOpeningBalance)) : 0;
+      const res = addCustomer({
+        name: formName.trim(),
+        phone: formPhone.trim(),
+        address: formAddress.trim(),
+        openingBalance: Number.isFinite(opening) ? opening : 0,
+      });
+      if (!res.success) {
+        setFormError(res.error || 'Could not create customer.');
+        return;
+      }
+    }
+
+    setShowAddEditModal(false);
+  };
+
+  const handleExportCSV = () => {
+    const rows = filteredAndSorted.map(({ customer, summary }) => ({
+      CustomerID: customer.id,
+      CustomerName: customer.name,
+      MobileNumber: customer.phone?.trim() || 'N/A',
+      Address: customer.address?.trim() || 'N/A',
+      TotalPurchases_PKR: summary.totalPurchases,
+      TotalPaymentsReceived_PKR: summary.totalPaymentsReceived,
+      OutstandingBalance_PKR: summary.outstandingBalance,
+      LastTransactionDate: summary.lastTransactionDate || 'N/A',
+      AccountStatus: summary.accountStatus,
+    }));
+    exportToCSV(`Customer_Udhaar_Accounts_${todayStr}`, rows);
+  };
+
+  const statusBadge = (status: BillPaymentStatus) => {
+    if (status === 'Paid') {
+      return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+    }
+    if (status === 'Partial Paid') {
+      return 'bg-amber-100 text-amber-800 border-amber-200';
+    }
+    return 'bg-rose-100 text-rose-800 border-rose-200';
+  };
+
+  const detailLiveCustomer = detailCustomer
+    ? customers.find(c => c.id === detailCustomer.id) || detailCustomer
+    : null;
+  const detailSummary = detailLiveCustomer
+    ? getCustomerAccountSummary(detailLiveCustomer, sales, payments)
+    : null;
+  const detailSales = detailLiveCustomer
+    ? sales.filter(s => s.customerId === detailLiveCustomer.id)
+    : [];
+  const detailRecoveryPayments = detailLiveCustomer
+    ? payments.filter(
+        p =>
+          p.type === 'customer_payment' &&
+          p.partyId === detailLiveCustomer.id &&
+          !p.isInitialSalePayment &&
+          !detailSales.some(s => s.id === p.referenceId)
+      )
+    : [];
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="pro-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
+            <Wallet className="w-5 h-5 text-[#0F766E]" />
+            Customer Udhaar / Outstanding Management
+          </h3>
+          <p className="text-xs text-slate-500">
+            Track credit sales, partial payments, recovery receipts, and customer-wise ledgers
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCSV}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs min-h-[40px]"
+          >
+            <Download className="w-3.5 h-3.5" /> Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-xs shadow-xs min-h-[40px]"
+          >
+            <Plus className="w-4 h-4" /> Add Customer
+          </button>
+        </div>
+      </div>
+
+      {/* 4 Summary KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
+        <div className="pro-card p-4 border-l-4 border-l-rose-500">
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            Total Outstanding Udhaar
+          </span>
+          <h4 className="text-xl font-black text-rose-700 font-mono mt-1">
+            {formatPKR(dashboardStats.totalOutstandingAmount)}
+          </h4>
+          <span className="text-[11px] text-slate-400">Net receivable across all customers</span>
+        </div>
+
+        <div className="pro-card p-4 border-l-4 border-l-amber-500">
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            Accounts with Due Balance
+          </span>
+          <h4 className="text-xl font-black text-slate-900 font-mono mt-1">
+            {dashboardStats.customersWithOutstandingCount} Customers
+          </h4>
+          <span className="text-[11px] text-slate-400">
+            {dashboardStats.partialPaidBillsCount} partial · {dashboardStats.unpaidBillsCount} unpaid bills
+          </span>
+        </div>
+
+        <div className="pro-card p-4 border-l-4 border-l-[#0F766E]">
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            Udhaar Recoveries Today
+          </span>
+          <h4 className="text-xl font-black text-[#0F766E] font-mono mt-1">
+            {formatPKR(dashboardStats.recoveryPaymentsToday)}
+          </h4>
+          <span className="text-[11px] text-slate-400">
+            Total collections today: {formatPKR(dashboardStats.paymentsReceivedToday)}
+          </span>
+        </div>
+
+        <div className="pro-card p-4 border-l-4 border-l-emerald-500">
+          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            Cleared / Paid Accounts
+          </span>
+          <h4 className="text-xl font-black text-emerald-700 font-mono mt-1">
+            {paidAccountsCount} Accounts
+          </h4>
+          <span className="text-[11px] text-slate-400">Zero outstanding balance due</span>
+        </div>
+      </div>
+
+      {/* Search, Filter & Sort Controls */}
+      <div className="pro-card p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            placeholder="Search by customer name, mobile number, address, or ID..."
+            className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500 min-h-[40px]"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center bg-slate-100 p-1 rounded-xl gap-1">
+            {(['All', 'Unpaid', 'Partial Paid', 'Paid'] as FilterStatus[]).map(tab => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setStatusFilter(tab)}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                  statusFilter === tab
+                    ? 'bg-white text-[#0F766E] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 min-h-[38px]">
+            <ArrowUpDown className="w-3.5 h-3.5 text-slate-500" />
+            <select
+              value={sortBy}
+              onChange={e => setSortBy(e.target.value as SortOption)}
+              className="text-xs font-semibold text-slate-700 bg-transparent focus:outline-hidden"
+            >
+              <option value="highest_outstanding">Highest Outstanding First</option>
+              <option value="lowest_outstanding">Lowest Outstanding First</option>
+              <option value="recent">Recent Transaction</option>
+              <option value="name">Customer Name (A-Z)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Cards (<768px) */}
+      <div className="md:hidden space-y-3">
+        {filteredAndSorted.length === 0 ? (
+          <div className="pro-card py-12 text-center text-slate-400">
+            <Users className="w-8 h-8 mx-auto mb-2 opacity-30" />
+            <p className="text-xs">No customer accounts match the selected filter.</p>
+          </div>
+        ) : (
+          filteredAndSorted.map(({ customer, summary }) => (
+            <div key={customer.id} className="pro-card p-4 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h4 className="font-bold text-sm text-slate-900">{customer.name}</h4>
+                    <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${statusBadge(summary.accountStatus)}`}>
+                      {summary.accountStatus}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-400 font-mono">ID: {customer.id}</p>
+                  <p className="text-[11px] text-slate-600 font-mono">
+                    {customer.phone?.trim() || 'No mobile number'}
+                  </p>
+                  {customer.address?.trim() && (
+                    <p className="text-[11px] text-slate-500 truncate">{customer.address}</p>
+                  )}
+                </div>
+                <div className="text-right shrink-0">
+                  <span className="text-[10px] uppercase text-slate-400 block">Outstanding</span>
+                  <span
+                    className={`font-mono font-black text-sm tabular-nums ${
+                      summary.outstandingBalance > 0.01 ? 'text-rose-700' : 'text-emerald-700'
+                    }`}
+                  >
+                    {formatPKR(summary.outstandingBalance)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-[11px] tabular-nums">
+                <div>
+                  <span className="text-[10px] text-slate-400 block">Purchases</span>
+                  <strong className="font-mono text-slate-800">{formatPKR(summary.totalPurchases, false)}</strong>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-400 block">Received</span>
+                  <strong className="font-mono text-emerald-700">{formatPKR(summary.totalPaymentsReceived, false)}</strong>
+                </div>
+                <div className="text-right">
+                  <span className="text-[10px] text-slate-400 block">Last Tx</span>
+                  <strong className="font-mono text-slate-700">{summary.lastTransactionDate || '-'}</strong>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {summary.outstandingBalance > 0.01 && (
+                  <button
+                    type="button"
+                    onClick={() => setReceivePaymentCustomer(customer)}
+                    className="flex-1 py-2 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-xs flex items-center justify-center gap-1 min-h-[40px]"
+                  >
+                    <Banknote className="w-3.5 h-3.5" /> Receive
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setLedgerCustomer(customer)}
+                  className="flex-1 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#0F766E] font-bold text-xs flex items-center justify-center gap-1 min-h-[40px]"
+                >
+                  <BookOpen className="w-3.5 h-3.5" /> Ledger
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailCustomer(customer)}
+                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 min-h-[40px] min-w-[40px] flex items-center justify-center"
+                  title="Details"
+                >
+                  <Eye className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Desktop Table (>=768px) */}
+      <div className="hidden md:block pro-card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50/90 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
+                <th className="py-3 px-3">Customer Name</th>
+                <th className="py-3 px-3">Customer ID</th>
+                <th className="py-3 px-3">Mobile Number</th>
+                <th className="py-3 px-3">Address</th>
+                <th className="py-3 px-3 text-right">Total Purchases</th>
+                <th className="py-3 px-3 text-right">Payments Received</th>
+                <th className="py-3 px-3 text-right">Outstanding Balance</th>
+                <th className="py-3 px-3">Last Transaction</th>
+                <th className="py-3 px-3 text-center">Account Status</th>
+                <th className="py-3 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 tabular-nums">
+              {filteredAndSorted.length === 0 ? (
+                <tr>
+                  <td colSpan={10} className="py-12 text-center text-slate-400">
+                    No customer accounts match your search or status filter.
+                  </td>
+                </tr>
+              ) : (
+                filteredAndSorted.map(({ customer, summary }) => (
+                  <tr
+                    key={customer.id}
+                    className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                    onClick={() => setDetailCustomer(customer)}
+                  >
+                    <td className="py-3 px-3 font-bold text-slate-900">
+                      {customer.name}
+                    </td>
+                    <td className="py-3 px-3 font-mono text-[11px] text-slate-500">
+                      {customer.id}
+                    </td>
+                    <td className="py-3 px-3 font-mono text-slate-700">
+                      {customer.phone?.trim() || <span className="text-slate-400 italic">Optional</span>}
+                    </td>
+                    <td className="py-3 px-3 text-slate-600 max-w-[160px] truncate" title={customer.address || ''}>
+                      {customer.address?.trim() || <span className="text-slate-400 italic">—</span>}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono font-semibold text-slate-800">
+                      {formatPKR(summary.totalPurchases)}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono font-semibold text-emerald-700">
+                      {formatPKR(summary.totalPaymentsReceived)}
+                    </td>
+                    <td className="py-3 px-3 text-right font-mono font-black">
+                      <span className={summary.outstandingBalance > 0.01 ? 'text-rose-700' : 'text-emerald-700'}>
+                        {formatPKR(summary.outstandingBalance)}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                      {summary.lastTransactionDate || 'N/A'}
+                    </td>
+                    <td className="py-3 px-3 text-center">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-bold whitespace-nowrap ${statusBadge(
+                          summary.accountStatus
+                        )}`}
+                      >
+                        {summary.accountStatus}
+                      </span>
+                    </td>
+                    <td
+                      className="py-3 px-3 text-right"
+                      onClick={e => e.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-end gap-1">
+                        {summary.outstandingBalance > 0.01 && (
+                          <button
+                            type="button"
+                            onClick={() => setReceivePaymentCustomer(customer)}
+                            className="px-2.5 py-1.5 rounded-lg bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-[11px] inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <Banknote className="w-3.5 h-3.5" /> Receive Payment
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setLedgerCustomer(customer)}
+                          className="px-2 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#0F766E] font-bold text-[11px] inline-flex items-center gap-1"
+                        >
+                          <BookOpen className="w-3.5 h-3.5" /> Ledger
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(customer)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-[#0F766E] hover:bg-slate-100"
+                          title="Edit Customer"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Individual Customer Details & Transaction History Modal */}
+      {detailLiveCustomer && detailSummary && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-3xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh] text-xs">
+            <div className="px-5 py-3.5 bg-[#0B191E] text-white flex items-center justify-between">
+              <div>
+                <h4 className="font-bold text-sm flex items-center gap-2">
+                  {detailLiveCustomer.name}
+                  <span className={`px-2 py-0.5 rounded text-[10px] border ${statusBadge(detailSummary.accountStatus)}`}>
+                    {detailSummary.accountStatus}
+                  </span>
+                </h4>
+                <p className="text-[11px] text-slate-400 font-mono">
+                  {detailLiveCustomer.id} · {detailLiveCustomer.phone?.trim() || 'No mobile'} ·{' '}
+                  {detailLiveCustomer.address?.trim() || 'No address'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailCustomer(null)}
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4">
+              <div className="grid grid-cols-3 gap-3 tabular-nums">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] text-slate-500 uppercase block">Total Purchases</span>
+                  <strong className="text-base font-black font-mono text-slate-900">
+                    {formatPKR(detailSummary.totalPurchases)}
+                  </strong>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <span className="text-[10px] text-emerald-700 uppercase block">Payments Received</span>
+                  <strong className="text-base font-black font-mono text-[#0F766E]">
+                    {formatPKR(detailSummary.totalPaymentsReceived)}
+                  </strong>
+                </div>
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
+                  <span className="text-[10px] text-rose-700 uppercase block">Outstanding Balance</span>
+                  <strong className="text-base font-black font-mono text-rose-700">
+                    {formatPKR(detailSummary.outstandingBalance)}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {detailSummary.outstandingBalance > 0.01 && (
+                  <button
+                    type="button"
+                    onClick={() => setReceivePaymentCustomer(detailLiveCustomer)}
+                    className="px-3.5 py-2 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold flex items-center gap-1.5"
+                  >
+                    <Banknote className="w-4 h-4" /> Receive Payment
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setLedgerCustomer(detailLiveCustomer)}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#0F766E] font-bold flex items-center gap-1.5"
+                >
+                  <BookOpen className="w-4 h-4" /> Open Printable Ledger
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openEditModal(detailLiveCustomer)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold flex items-center gap-1.5"
+                >
+                  <Edit2 className="w-4 h-4" /> Edit Customer Info
+                </button>
+              </div>
+
+              {/* Invoices History */}
+              <div>
+                <h5 className="font-bold text-slate-800 mb-2">Bills &amp; Credit Purchases ({detailSales.length})</h5>
+                <div className="border border-slate-200 rounded-xl overflow-x-auto">
+                  <table className="w-full text-[11px] text-left min-w-[460px]">
+                    <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px]">
+                      <tr>
+                        <th className="p-2.5">Invoice #</th>
+                        <th className="p-2.5">Date</th>
+                        <th className="p-2.5 text-right">Bill Total</th>
+                        <th className="p-2.5 text-right">Paid at POS</th>
+                        <th className="p-2.5 text-right">Bill Due</th>
+                        <th className="p-2.5 text-center">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 tabular-nums">
+                      {detailSales.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="p-5 text-center text-slate-400">
+                            No bills recorded yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        detailSales.map(s => {
+                          const bStatus = getSalePaymentStatus(s);
+                          return (
+                            <tr key={s.id}>
+                              <td className="p-2.5 font-mono font-bold text-[#0F766E]">{s.invoiceNumber}</td>
+                              <td className="p-2.5 font-mono">{s.date}</td>
+                              <td className="p-2.5 text-right font-mono font-semibold">{formatPKR(s.grandTotal)}</td>
+                              <td className="p-2.5 text-right font-mono text-emerald-700">{formatPKR(getSaleAppliedPaid(s))}</td>
+                              <td className="p-2.5 text-right font-mono font-bold text-rose-700">
+                                {formatPKR(getSaleOutstandingBalance(s))}
+                              </td>
+                              <td className="p-2.5 text-center">
+                                <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${statusBadge(bStatus)}`}>
+                                  {bStatus}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Recovery Payments History */}
+              <div>
+                <h5 className="font-bold text-slate-800 mb-2">
+                  Udhaar Recovery Payments ({detailRecoveryPayments.length})
+                </h5>
+                <div className="border border-slate-200 rounded-xl overflow-x-auto">
+                  <table className="w-full text-[11px] text-left min-w-[460px]">
+                    <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px]">
+                      <tr>
+                        <th className="p-2.5">Receipt #</th>
+                        <th className="p-2.5">Date</th>
+                        <th className="p-2.5">Method</th>
+                        <th className="p-2.5 text-right">Amount Received</th>
+                        <th className="p-2.5">Remarks</th>
+                        <th className="p-2.5 text-right">Receipt</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 tabular-nums">
+                      {detailRecoveryPayments.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="p-5 text-center text-slate-400">
+                            No subsequent Udhaar recovery payments recorded yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        detailRecoveryPayments.map(p => (
+                          <tr key={p.id}>
+                            <td className="p-2.5 font-mono font-bold text-slate-800">
+                              {p.receiptNumber || `RCP-${p.id.slice(-6).toUpperCase()}`}
+                            </td>
+                            <td className="p-2.5 font-mono">{p.date}</td>
+                            <td className="p-2.5 font-semibold">{p.paymentMethod}</td>
+                            <td className="p-2.5 text-right font-mono font-bold text-emerald-700">
+                              {formatPKR(p.amount)}
+                            </td>
+                            <td className="p-2.5 text-slate-600">{p.remarks || p.notes || '—'}</td>
+                            <td className="p-2.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => setReceiptData({ payment: p, customer: detailLiveCustomer })}
+                                className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[10px]"
+                              >
+                                View Receipt
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Customer Modal */}
+      {showAddEditModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+              <h4 className="font-bold text-sm text-slate-900">
+                {editingCustomer ? 'Edit Customer Details' : 'Add New Customer'}
+              </h4>
+              <button
+                type="button"
+                onClick={() => setShowAddEditModal(false)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {formError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveCustomer} className="space-y-3">
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Customer Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={formName}
+                  onChange={e => setFormName(e.target.value)}
+                  placeholder="Enter customer full name"
+                  className="w-full p-2.5 border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">
+                  Mobile Number <span className="text-slate-400 font-normal">(Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={formPhone}
+                  onChange={e => setFormPhone(e.target.value)}
+                  placeholder="03XX-XXXXXXX (not compulsory)"
+                  className="w-full p-2.5 border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">
+                  Address <span className="text-slate-400 font-normal">(Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={formAddress}
+                  onChange={e => setFormAddress(e.target.value)}
+                  placeholder="Street, Mohalla, Village or City"
+                  className="w-full p-2.5 border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              {!editingCustomer && (
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">
+                    Opening Udhaar Balance <span className="text-slate-400 font-normal">(Optional, PKR)</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={formOpeningBalance}
+                    onChange={e => setFormOpeningBalance(e.target.value)}
+                    placeholder="0.00"
+                    className="w-full p-2.5 border border-slate-300 rounded-xl font-mono"
+                  />
+                </div>
+              )}
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddEditModal(false)}
+                  className="flex-1 py-2.5 bg-slate-100 rounded-xl font-semibold text-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 bg-[#0F766E] hover:bg-[#0D655E] text-white rounded-xl font-bold flex items-center justify-center gap-1"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  {editingCustomer ? 'Save Changes' : 'Save Customer'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Receive Payment Modal */}
+      <ReceivePaymentModal
+        isOpen={Boolean(receivePaymentCustomer)}
+        onClose={() => setReceivePaymentCustomer(null)}
+        customer={receivePaymentCustomer}
+        onSuccess={(payment, updatedCustomer) => {
+          setReceiptData({ payment, customer: updatedCustomer });
+        }}
+      />
+
+      {/* Payment Receipt Modal */}
+      <PaymentReceiptModal
+        isOpen={Boolean(receiptData)}
+        onClose={() => setReceiptData(null)}
+        payment={receiptData?.payment || null}
+        customer={receiptData?.customer || null}
+        settings={settings}
+      />
+
+      {/* Customer Ledger Modal */}
+      <CustomerLedgerModal
+        isOpen={Boolean(ledgerCustomer)}
+        onClose={() => setLedgerCustomer(null)}
+        customer={ledgerCustomer}
+        settings={settings}
+        onReceivePayment={cust => {
+          setLedgerCustomer(null);
+          setReceivePaymentCustomer(cust);
+        }}
+      />
+    </div>
+  );
+};

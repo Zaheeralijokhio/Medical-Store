@@ -14,6 +14,7 @@ import {
   Users,
   UserCheck,
   WalletCards,
+  Wallet,
   SlidersHorizontal,
   BarChart3,
   Bell,
@@ -38,6 +39,7 @@ export type NavTab =
   | 'purchases'
   | 'suppliers'
   | 'customers'
+  | 'customer-udhaar'
   | 'staff'
   | 'expenses'
   | 'adjustments'
@@ -76,7 +78,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onClose,
 }) => {
   const { currentUser, isAdmin, isOwner, logout } = useAuth();
-  const { settings, notifications, medicines } = useStore();
+  const { settings, notifications, medicines, customers } = useStore();
 
   const visibleNotifs = isAdmin
     ? notifications || []
@@ -90,6 +92,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const unreadNotifs = visibleNotifs.filter(n => n && !n.read).length;
   const lowStockCount = (medicines || []).filter(
     m => m && Number(m.totalQuantity || 0) <= Number(m.minStockLevel ?? 15)
+  ).length;
+  const customersWithDueCount = (customers || []).filter(
+    c => c && Number(c.outstandingBalance || 0) > 0.01
   ).length;
 
   const perms = currentUser?.permissions;
@@ -152,6 +157,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       ...(canAddCustomer
         ? [
             {
+              id: 'customer-udhaar' as NavTab,
+              label: 'Customer Udhaar / Outstanding Management',
+              icon: <Wallet className="w-4 h-4" />,
+              badge: customersWithDueCount > 0 ? customersWithDueCount : undefined,
+              badgeTone: 'rose' as const,
+            },
+            {
               id: 'customers' as NavTab,
               label: 'Customer Directory',
               icon: <Users className="w-4 h-4" />,
@@ -165,6 +177,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         key: 'sales_group',
         label: 'Sales & Patients',
         icon: <Receipt className="w-[18px] h-[18px]" />,
+        badge: customersWithDueCount > 0 ? customersWithDueCount : undefined,
+        badgeTone: 'rose',
         items: salesItems,
       });
     }
@@ -259,6 +273,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     isOwner,
     lowStockCount,
     unreadNotifs,
+    customersWithDueCount,
   ]);
 
   const activeGroupKey = useMemo(() => {

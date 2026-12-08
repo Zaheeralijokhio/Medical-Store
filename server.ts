@@ -236,19 +236,44 @@ function sanitizeDatabaseState(data: any): DatabaseSchema {
 
   const cleanCustomers = (Array.isArray(data.customers) ? data.customers : [])
     .filter((c: any) => c && c.id && !deletedSet.has(c.id))
-    .map((c: any) => ({
-      ...c,
-      storeId: c.storeId || DEFAULT_STORE_ID,
-      createdBy: c.createdBy || 'usr-owner-1',
-    }));
+    .map((c: any) => {
+      const tp = Number(Math.max(0, Number(c.totalPurchases || 0)).toFixed(2));
+      const ob = Number(Math.max(0, Number(c.outstandingBalance || 0)).toFixed(2));
+      const op = Number(Math.max(0, Number(c.openingBalance || 0)).toFixed(2));
+      const derivedPaid = Math.max(0, op + tp - ob);
+      return {
+        ...c,
+        storeId: c.storeId || DEFAULT_STORE_ID,
+        createdBy: c.createdBy || 'usr-owner-1',
+        phone: c.phone ? String(c.phone).trim() : '',
+        address: c.address ? String(c.address).trim() : '',
+        openingBalance: op,
+        totalPurchases: tp,
+        outstandingBalance: ob,
+        totalPaid: c.totalPaid !== undefined && c.totalPaid !== null ? Number(Math.max(0, Number(c.totalPaid)).toFixed(2)) : Number(derivedPaid.toFixed(2)),
+      };
+    });
 
   const cleanSales = (Array.isArray(data.sales) ? data.sales : [])
     .filter((s: any) => s && s.id && !deletedSet.has(s.id))
-    .map((s: any) => ({
-      ...s,
-      storeId: s.storeId || DEFAULT_STORE_ID,
-      createdBy: s.createdBy || s.staffId || 'usr-owner-1',
-    }));
+    .map((s: any) => {
+      const grand = Number(Math.max(0, Number(s.grandTotal || 0)).toFixed(2));
+      const pMethod = s.paymentMethod || 'Cash';
+      const rawPaid = s.amountPaid !== undefined && s.amountPaid !== null ? Number(s.amountPaid) : pMethod === 'Credit' ? 0 : grand;
+      const paid = Number(Math.max(0, rawPaid).toFixed(2));
+      const applied = Math.min(grand, paid);
+      const calcOut = Number(Math.max(0, grand - applied).toFixed(2));
+      const saleOut = s.outstandingBalance !== undefined && s.outstandingBalance !== null ? Number(Math.max(0, Number(s.outstandingBalance)).toFixed(2)) : calcOut;
+      const statusPay = saleOut <= 0.01 || grand <= 0 ? 'Paid' : applied > 0.01 ? 'Partial Paid' : 'Unpaid';
+      return {
+        ...s,
+        storeId: s.storeId || DEFAULT_STORE_ID,
+        createdBy: s.createdBy || s.staffId || 'usr-owner-1',
+        amountPaid: paid,
+        outstandingBalance: saleOut,
+        paymentStatus: saleOut <= 0.01 || grand <= 0 ? 'Paid' : s.paymentStatus || statusPay,
+      };
+    });
 
   const cleanPurchases = (Array.isArray(data.purchases) ? data.purchases : [])
     .filter((p: any) => p && p.id && !deletedSet.has(p.id))
@@ -350,6 +375,8 @@ function sanitizeDatabaseState(data: any): DatabaseSchema {
       grandTotal: sale.grandTotal,
       amountPaid: sale.amountPaid,
       changeGiven: sale.changeGiven,
+      outstandingBalance: sale.outstandingBalance,
+      paymentStatus: sale.paymentStatus,
       paymentMethod: sale.paymentMethod,
       itemsCount: Array.isArray(sale.items) ? sale.items.length : 0,
       status: sale.status || 'completed',
@@ -1264,6 +1291,52 @@ async function startServer() {
         });
       }
 
+      const grandTotal = Number(Math.max(0, Number(sale.grandTotal || 0)).toFixed(2));
+      const rawPaid =
+        sale.amountPaid !== undefined && sale.amountPaid !== null
+          ? Number(sale.amountPaid)
+          : (sale.paymentMethod || 'Cash') === 'Credit'
+          ? 0
+          : grandTotal;
+      if (!Number.isFinite(rawPaid) || rawPaid < 0) {
+        return res.status(400).json({ success: false, error: 'Received amount cannot be negative' });
+      }
+      const paymentSplits: { method: string; amount: number }[] = [];
+      if (Array.isArray(sale.paymentSplits)) {
+        for (const sp of sale.paymentSplits) {
+          if (!sp || typeof sp !== 'object') continue;
+          const spAmt = Number(Number(sp.amount || 0).toFixed(2));
+          if (!Number.isFinite(spAmt) || spAmt < 0) {
+            return res.status(400).json({ success: false, error: 'Split payment amount cannot be negative' });
+          }
+          if (spAmt > 0) {
+            paymentSplits.push({ method: String(sp.method || 'Cash'), amount: spAmt });
+          }
+        }
+      }
+
+      const amtPaid = Number(rawPaid.toFixed(2));
+      const appliedPaid = Number(Math.min(grandTotal, amtPaid).toFixed(2));
+      const outstandingBalance = Number(Math.max(0, grandTotal - appliedPaid).toFixed(2));
+      const paymentStatus =
+        outstandingBalance <= 0.01 || grandTotal <= 0
+          ? 'Paid'
+          : appliedPaid > 0.01
+          ? 'Partial Paid'
+          : 'Unpaid';
+
+      const custId = String(sale.customerId || '').trim();
+      const custName = String(sale.customerName || 'Walk-in Customer').trim();
+      if (outstandingBalance > 0.01) {
+        const lc = custName.toLowerCase();
+        if (!custName || (!custId && (lc === 'walk-in customer' || lc === 'walk-in' || lc === 'walkin'))) {
+          return res.status(400).json({
+            success: false,
+            error: 'Customer name is required for Credit or Partial Paid bills',
+          });
+        }
+      }
+
       const saleRecord = {
         ...sale,
         id: saleId,
@@ -1272,36 +1345,52 @@ async function startServer() {
         items: incomingItems,
         additionalCharges: validCharges,
         additionalChargesTotal: chargesTotal,
+        grandTotal,
+        amountPaid: amtPaid,
+        outstandingBalance,
+        paymentStatus,
+        paymentSplits: paymentSplits.length > 0 ? paymentSplits : undefined,
         status: sale.status || 'completed',
       };
 
       db.sales.unshift(saleRecord);
 
       // Update Customer ledger if customerId is linked
-      if (saleRecord.customerId) {
-        const cust = db.customers.find(c => c.id === saleRecord.customerId);
+      if (custId) {
+        const cust: any = db.customers.find(c => c.id === custId);
         if (cust) {
-          cust.totalPurchases = Number(cust.totalPurchases || 0) + Number(saleRecord.grandTotal || 0);
-          cust.lastPurchaseDate = saleRecord.date;
-          const unpaidAmount = Math.max(0, Number(saleRecord.grandTotal || 0) - Number(saleRecord.amountPaid || 0));
-          if (saleRecord.paymentMethod === 'Credit' || unpaidAmount > 0) {
-            cust.outstandingBalance = Number(cust.outstandingBalance || 0) + unpaidAmount;
+          const prevPaid =
+            cust.totalPaid !== undefined
+              ? Number(cust.totalPaid)
+              : Math.max(0, Number(cust.totalPurchases || 0) - Number(cust.outstandingBalance || 0));
+          cust.totalPurchases = Number((Number(cust.totalPurchases || 0) + grandTotal).toFixed(2));
+          cust.totalPaid = Number((prevPaid + appliedPaid).toFixed(2));
+          cust.lastPurchaseDate = saleRecord.date || todayStr;
+          if (appliedPaid > 0) {
+            cust.lastPaymentDate = saleRecord.date || todayStr;
+          }
+          if (outstandingBalance > 0) {
+            cust.outstandingBalance = Number((Number(cust.outstandingBalance || 0) + outstandingBalance).toFixed(2));
           }
         }
       }
 
-      // Record Payment entry if amountPaid > 0
-      if (Number(saleRecord.amountPaid) > 0) {
+      // Record Payment entry ONLY for actual received money (never for unpaid credit)
+      if (appliedPaid > 0) {
         db.payments.unshift({
           id: `pay-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
           storeId: DEFAULT_STORE_ID,
           type: 'customer_payment',
+          partyType: 'customer',
           referenceId: saleRecord.id,
-          partyId: saleRecord.customerId,
-          partyName: saleRecord.customerName || 'Walk-in Customer',
-          amount: Math.min(Number(saleRecord.amountPaid), Number(saleRecord.grandTotal)),
+          partyId: custId || undefined,
+          partyName: custName || 'Walk-in Customer',
+          amount: appliedPaid,
           paymentMethod: saleRecord.paymentMethod || 'Cash',
-          date: saleRecord.date,
+          paymentSplits: paymentSplits.length > 0 ? paymentSplits : undefined,
+          date: saleRecord.date || todayStr,
+          time: saleRecord.time || new Date().toTimeString().slice(0, 8),
+          isInitialSalePayment: true,
           createdBy: saleRecord.staffId || 'usr-owner-1',
           createdByName: saleRecord.staffName || 'Store Dispenser',
           notes: `Payment for Invoice ${saleRecord.invoiceNumber}`,
@@ -1311,7 +1400,7 @@ async function startServer() {
       db.auditLogs.unshift({
         id: `log-${Date.now()}`,
         action: 'SALE_COMPLETED',
-        description: `Dispensed invoice ${saleRecord.invoiceNumber} for Rs. ${saleRecord.grandTotal} via ${saleRecord.paymentMethod}`,
+        description: `Dispensed invoice ${saleRecord.invoiceNumber} for Rs. ${saleRecord.grandTotal} (${paymentStatus}) via ${saleRecord.paymentMethod}`,
         userId: saleRecord.staffId || 'usr-owner-1',
         userName: saleRecord.staffName || 'Staff Cashier',
         userRole: 'staff',
@@ -1334,12 +1423,46 @@ async function startServer() {
       }
 
       const db = readDatabase();
-      const targetSale = db.sales.find(s => s.id === saleReturn.saleId);
+      if (saleReturn.id && db.saleReturns.some(r => r.id === saleReturn.id)) {
+        return res.json({ success: true, duplicate: true, saleReturn, data: db });
+      }
+
+      const targetSale: any = db.sales.find(s => s.id === saleReturn.saleId);
       if (!targetSale) {
         return res.status(404).json({ success: false, error: 'Original sale not found' });
       }
       if (targetSale.status === 'returned') {
         return res.status(409).json({ success: false, error: 'Sale has already been returned' });
+      }
+
+      const saleMedRev = Math.max(0, Number(targetSale.grandTotal || 0) - Number(targetSale.additionalChargesTotal || 0));
+      const priorReturnsRefund = db.saleReturns
+        .filter(r => r.saleId === saleReturn.saleId)
+        .reduce((s, r) => s + Number(r.totalRefund || 0), 0);
+      const remainingCap = Math.max(0, Number((saleMedRev - priorReturnsRefund).toFixed(2)));
+      const effectiveRefund = Number(Math.min(Math.max(0, Number(saleReturn.totalRefund || 0)), remainingCap).toFixed(2));
+      const saleOut =
+        targetSale.outstandingBalance !== undefined
+          ? Math.max(0, Number(targetSale.outstandingBalance))
+          : Math.max(0, Number(targetSale.grandTotal || 0) - Math.min(Number(targetSale.grandTotal || 0), Number(targetSale.amountPaid || 0)));
+
+      let creditAdjusted = 0;
+      let cashRefunded = effectiveRefund;
+      if (targetSale.customerId && effectiveRefund > 0) {
+        const cust: any = db.customers.find(c => c.id === targetSale.customerId);
+        if (cust) {
+          const custOut = Math.max(0, Number(cust.outstandingBalance || 0));
+          creditAdjusted = Number(Math.min(custOut, effectiveRefund).toFixed(2));
+          cashRefunded = Number(Math.max(0, effectiveRefund - creditAdjusted).toFixed(2));
+          cust.totalPurchases = Number(Math.max(0, Number(cust.totalPurchases || 0) - effectiveRefund).toFixed(2));
+          cust.outstandingBalance = Number(Math.max(0, custOut - creditAdjusted).toFixed(2));
+        }
+      }
+      const saleCreditDrop = Number(Math.min(saleOut, effectiveRefund).toFixed(2));
+      const newSaleOut = Number(Math.max(0, saleOut - saleCreditDrop).toFixed(2));
+      targetSale.outstandingBalance = newSaleOut;
+      if (newSaleOut <= 0.01) {
+        targetSale.paymentStatus = 'Paid';
       }
 
       targetSale.status =
@@ -1376,16 +1499,20 @@ async function startServer() {
         }
       }
 
-      db.saleReturns.unshift({
+      const savedReturn = {
         ...saleReturn,
         storeId: DEFAULT_STORE_ID,
         createdBy: saleReturn.staffId || 'usr-owner-1',
-      });
+        creditAdjusted,
+        cashRefunded,
+      };
+      delete savedReturn.saleStatus;
+      db.saleReturns.unshift(savedReturn);
 
       db.auditLogs.unshift({
         id: `log-${Date.now()}`,
         action: 'SALE_RETURN',
-        description: `Processed return for Invoice ${saleReturn.invoiceNumber} (Refund Rs. ${saleReturn.totalRefund})`,
+        description: `Processed return for Invoice ${saleReturn.invoiceNumber} (Refund Rs. ${effectiveRefund}${creditAdjusted > 0 ? `, Credit Adjusted Rs. ${creditAdjusted}` : ''})`,
         userId: saleReturn.staffId || 'usr-owner-1',
         userName: saleReturn.staffName || 'Store Staff',
         userRole: 'staff',
@@ -1393,7 +1520,7 @@ async function startServer() {
       });
 
       const saved = writeDatabase(db, 'SALE_RETURNED');
-      res.json({ success: true, saleReturn, data: saved });
+      res.json({ success: true, saleReturn: savedReturn, data: saved });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -1449,16 +1576,22 @@ async function startServer() {
         }
       }
 
-      // Reverse linked customer balance/purchases
+      // Reverse linked customer balance/purchases (without double-subtracting return adjustments)
       if (targetSale.customerId) {
-        const cust = db.customers.find(c => c.id === targetSale.customerId);
+        const linkedReturns = db.saleReturns.filter(r => r.saleId === id);
+        const alreadyReturnedPurchases = linkedReturns.reduce((s, r) => s + Number(r.totalRefund || 0), 0);
+        const alreadyCreditAdj = linkedReturns.reduce((s, r) => s + Number(r.creditAdjusted || 0), 0);
+        const cust: any = db.customers.find(c => c.id === targetSale.customerId);
         if (cust) {
           const grandTotal = Number(targetSale.grandTotal || 0);
-          const paid = Number(targetSale.amountPaid || 0);
-          cust.totalPurchases = Math.max(0, Number(cust.totalPurchases || 0) - grandTotal);
+          const paid = Math.min(grandTotal, Math.max(0, Number(targetSale.amountPaid || 0)));
+          const purchaseDrop = Math.max(0, grandTotal - alreadyReturnedPurchases);
+          cust.totalPurchases = Number(Math.max(0, Number(cust.totalPurchases || 0) - purchaseDrop).toFixed(2));
+          cust.totalPaid = Number(Math.max(0, Number(cust.totalPaid || 0) - paid).toFixed(2));
           const unpaidAmount = Math.max(0, grandTotal - paid);
-          if (targetSale.paymentMethod === 'Credit' || unpaidAmount > 0) {
-            cust.outstandingBalance = Math.max(0, Number(cust.outstandingBalance || 0) - unpaidAmount);
+          const creditDrop = Math.max(0, unpaidAmount - alreadyCreditAdj);
+          if (targetSale.paymentMethod === 'Credit' || creditDrop > 0) {
+            cust.outstandingBalance = Number(Math.max(0, Number(cust.outstandingBalance || 0) - creditDrop).toFixed(2));
           }
         }
       }
@@ -1779,18 +1912,58 @@ async function startServer() {
   app.post('/api/customer', (req: Request, res: Response) => {
     try {
       const customer = req.body;
-      if (!customer || !String(customer.name || '').trim()) {
+      const cName = String(customer?.name || '').trim();
+      if (!customer || !cName) {
         return res.status(400).json({ success: false, error: 'Customer name is required' });
       }
+      const cPhone = String(customer.phone || '').trim();
+      const cAddr = String(customer.address || '').trim();
       const db = readDatabase();
       const actor = getActorFromReq(req, db);
+      const cid = String(customer.id || `cust-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`);
+
+      const isExisting = db.customers.some(c => c.id === cid);
+      if (!isExisting) {
+        const normPhone = cPhone.replace(/\D+/g, '');
+        const normName = cName.replace(/\s+/g, ' ').toLowerCase();
+        const normAddr = cAddr.replace(/\s+/g, ' ').toLowerCase();
+        const dupPhone = normPhone
+          ? db.customers.find(c => String(c.phone || '').replace(/\D+/g, '') === normPhone)
+          : undefined;
+        if (dupPhone) {
+          return res.status(409).json({
+            success: false,
+            error: `A customer with this mobile number already exists (${dupPhone.name})`,
+          });
+        }
+        const dupExact = db.customers.find(
+          c =>
+            String(c.name || '').replace(/\s+/g, ' ').toLowerCase() === normName &&
+            String(c.address || '').replace(/\s+/g, ' ').toLowerCase() === normAddr &&
+            String(c.phone || '').replace(/\D+/g, '') === normPhone
+        );
+        if (dupExact) {
+          return res.status(409).json({
+            success: false,
+            error: 'A matching customer profile already exists',
+          });
+        }
+      }
+
       const custRecord = {
         ...customer,
-        id: customer.id || `cust-${Date.now()}`,
+        id: cid,
         storeId: DEFAULT_STORE_ID,
+        name: cName,
+        phone: cPhone,
+        address: cAddr,
         createdBy: customer.createdBy || actor?.id || 'usr-owner-1',
-        totalPurchases: Number(customer.totalPurchases || 0),
-        outstandingBalance: Number(customer.outstandingBalance || 0),
+        openingBalance: Number(Math.max(0, Number(customer.openingBalance || 0)).toFixed(2)),
+        totalPurchases: Number(Math.max(0, Number(customer.totalPurchases || 0)).toFixed(2)),
+        totalPaid: Number(Math.max(0, Number(customer.totalPaid || 0)).toFixed(2)),
+        outstandingBalance: Number(
+          Math.max(0, Number(customer.outstandingBalance ?? customer.openingBalance ?? 0)).toFixed(2)
+        ),
         createdAt: customer.createdAt || new Date().toISOString().split('T')[0],
       };
 
@@ -1812,11 +1985,18 @@ async function startServer() {
     try {
       const { id } = req.params;
       const updates = req.body;
+      if (updates && 'name' in updates && !String(updates.name || '').trim()) {
+        return res.status(400).json({ success: false, error: 'Customer name cannot be empty' });
+      }
       const db = readDatabase();
       const idx = db.customers.findIndex(c => c.id === id);
       if (idx === -1) return res.status(404).json({ success: false, error: 'Customer not found' });
 
-      db.customers[idx] = { ...db.customers[idx], ...updates, storeId: DEFAULT_STORE_ID };
+      const merged: any = { ...db.customers[idx], ...updates, id, storeId: DEFAULT_STORE_ID };
+      if (merged.name) merged.name = String(merged.name).trim();
+      merged.phone = merged.phone ? String(merged.phone).trim() : '';
+      merged.address = merged.address ? String(merged.address).trim() : '';
+      db.customers[idx] = merged;
       const saved = writeDatabase(db, 'CUSTOMER_UPDATED');
       res.json({ success: true, customer: db.customers[idx], data: saved });
     } catch (err: any) {
@@ -1834,6 +2014,12 @@ async function startServer() {
       }
       const target = db.customers.find(c => c.id === id);
       if (!target) return res.status(404).json({ success: false, error: 'Customer not found' });
+      if (Number(target.outstandingBalance || 0) > 0.01) {
+        return res.status(400).json({
+          success: false,
+          error: 'Cannot delete customer with outstanding Udhaar balance',
+        });
+      }
 
       db.customers = db.customers.filter(c => c.id !== id);
       if (!Array.isArray(db.deletedIds)) db.deletedIds = [];
@@ -1849,34 +2035,102 @@ async function startServer() {
   app.post('/api/customer/:id/payment', (req: Request, res: Response) => {
     try {
       const { id } = req.params;
-      const { amount, paymentMethod = 'Cash' } = req.body;
-      const payAmt = Number(amount || 0);
-      if (payAmt <= 0) return res.status(400).json({ success: false, error: 'Payment amount must be positive' });
+      const {
+        id: reqPayId,
+        amount,
+        paymentMethod = 'Cash',
+        date,
+        time,
+        remarks,
+        notes,
+        receiptNumber,
+      } = req.body;
+      const payAmt = Number(Number(amount || 0).toFixed(2));
+      if (!Number.isFinite(payAmt) || payAmt <= 0) {
+        return res.status(400).json({ success: false, error: 'Payment amount must be greater than zero' });
+      }
 
       const db = readDatabase();
-      const cust = db.customers.find(c => c.id === id);
+      const actor = getActorFromReq(req, db);
+      if (reqPayId) {
+        const existingPay = db.payments.find(p => p.id === String(reqPayId));
+        if (existingPay) {
+          const custObj = db.customers.find(c => c.id === id);
+          return res.json({ success: true, duplicate: true, payment: existingPay, customer: custObj, data: db });
+        }
+      }
+
+      const cust: any = db.customers.find(c => c.id === id);
       if (!cust) return res.status(404).json({ success: false, error: 'Customer not found' });
 
-      const actualPay = Math.min(payAmt, cust.outstandingBalance);
-      cust.outstandingBalance = Math.max(0, cust.outstandingBalance - actualPay);
+      const currentOut = Number(Math.max(0, Number(cust.outstandingBalance || 0)).toFixed(2));
+      if (currentOut <= 0.009) {
+        return res.status(400).json({ success: false, error: 'Customer has no outstanding balance due' });
+      }
+      if (payAmt > currentOut + 0.01) {
+        return res.status(400).json({
+          success: false,
+          error: `Payment amount cannot exceed total outstanding balance of Rs. ${currentOut}`,
+        });
+      }
 
-      db.payments.unshift({
-        id: `pay-${Date.now()}`,
+      const actualPay = Number(Math.min(payAmt, currentOut).toFixed(2));
+      const balanceAfter = Number(Math.max(0, currentOut - actualPay).toFixed(2));
+      const payDate =
+        typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date.trim())
+          ? date.trim()
+          : new Date().toISOString().split('T')[0];
+      const payTime = typeof time === 'string' && time.trim() ? time.trim() : new Date().toTimeString().slice(0, 8);
+      const rcpNo =
+        typeof receiptNumber === 'string' && receiptNumber.trim()
+          ? receiptNumber.trim()
+          : `RCP-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+      const cleanRemarks = String(remarks || notes || '').trim();
+
+      const prevPaid =
+        cust.totalPaid !== undefined && cust.totalPaid !== null
+          ? Math.max(0, Number(cust.totalPaid))
+          : Math.max(0, Number(cust.totalPurchases || 0) - currentOut);
+
+      cust.outstandingBalance = balanceAfter;
+      cust.totalPaid = Number((prevPaid + actualPay).toFixed(2));
+      cust.lastPaymentDate = payDate;
+
+      const paymentRecord = {
+        id: reqPayId ? String(reqPayId) : `pay-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         storeId: DEFAULT_STORE_ID,
         type: 'customer_payment',
+        partyType: 'customer',
         referenceId: cust.id,
         partyId: cust.id,
         partyName: cust.name,
         amount: actualPay,
         paymentMethod,
-        date: new Date().toISOString().split('T')[0],
-        createdBy: 'usr-owner-1',
-        createdByName: 'Store User',
-        notes: `Customer credit recovery from ${cust.name}`,
+        date: payDate,
+        time: payTime,
+        receiptNumber: rcpNo,
+        remarks: cleanRemarks,
+        notes: cleanRemarks || `Udhaar payment received from ${cust.name}`,
+        balanceBefore: currentOut,
+        balanceAfter,
+        isInitialSalePayment: false,
+        createdBy: actor?.id || 'usr-owner-1',
+        createdByName: actor?.fullName || 'Store Staff',
+      };
+      db.payments.unshift(paymentRecord);
+
+      db.auditLogs.unshift({
+        id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
+        action: 'CUSTOMER_PAYMENT_RECEIVED',
+        description: `Received Rs. ${actualPay} from ${cust.name} via ${paymentMethod} (${rcpNo}). Remaining due: Rs. ${balanceAfter}`,
+        userId: actor?.id || 'usr-owner-1',
+        userName: actor?.fullName || 'Store Staff',
+        userRole: actor?.role || 'staff',
+        timestamp: new Date().toISOString(),
       });
 
       const saved = writeDatabase(db, 'CUSTOMER_PAYMENT');
-      res.json({ success: true, customer: cust, data: saved });
+      res.json({ success: true, payment: paymentRecord, customer: cust, data: saved });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }

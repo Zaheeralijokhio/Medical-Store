@@ -10,6 +10,11 @@ import {
   StoreSettings,
   User,
   UserRole,
+  Customer,
+  PaymentRecord,
+  PaymentMethod,
+  PaymentSplit,
+  BillPaymentStatus,
 } from '../types/pharmacy';
 import { INITIAL_SETTINGS, OWNER_ACCOUNT, sanitizeStaffAccounts } from '../data/initialData';
 
@@ -121,9 +126,48 @@ export function normalizeSale(raw: any): Sale | null {
   const discountTotal = Number(raw.discountTotal || 0);
   const taxTotal = Number(raw.taxTotal || 0);
   const grandTotal = Number(
-    raw.grandTotal ?? Math.max(0, subtotal - discountTotal + taxTotal + additionalChargesTotal)
+    Number(raw.grandTotal ?? Math.max(0, subtotal - discountTotal + taxTotal + additionalChargesTotal)).toFixed(2)
   );
   const totalCost = Number(raw.totalCost ?? items.reduce((s, i) => s + i.quantity * i.purchaseCost, 0));
+  const paymentMethod: PaymentMethod = raw.paymentMethod || 'Cash';
+
+  const rawSplits: PaymentSplit[] = Array.isArray(raw.paymentSplits)
+    ? raw.paymentSplits
+        .filter((s: any) => s && typeof s === 'object' && Number(s.amount || 0) > 0)
+        .map((s: any) => ({
+          method: (s.method || 'Cash') as PaymentMethod,
+          amount: Number(Number(s.amount || 0).toFixed(2)),
+        }))
+    : [];
+
+  const rawPaid =
+    raw.amountPaid !== undefined && raw.amountPaid !== null
+      ? Number(raw.amountPaid)
+      : paymentMethod === 'Credit'
+      ? 0
+      : grandTotal;
+  const amountPaid = Number(Math.max(0, isNaN(rawPaid) ? 0 : rawPaid).toFixed(2));
+  const appliedPaid = Number(Math.min(grandTotal, amountPaid).toFixed(2));
+  const computedOutstanding = Number(Math.max(0, grandTotal - appliedPaid).toFixed(2));
+  const outstandingBalance =
+    raw.outstandingBalance !== undefined && raw.outstandingBalance !== null
+      ? Number(Math.max(0, Number(raw.outstandingBalance)).toFixed(2))
+      : computedOutstanding;
+
+  let paymentStatus: BillPaymentStatus;
+  if (outstandingBalance <= 0.009 || grandTotal <= 0) {
+    paymentStatus = 'Paid';
+  } else if (appliedPaid > 0.009) {
+    paymentStatus = 'Partial Paid';
+  } else {
+    paymentStatus = 'Unpaid';
+  }
+  if (
+    (raw.paymentStatus === 'Paid' || raw.paymentStatus === 'Partial Paid' || raw.paymentStatus === 'Unpaid') &&
+    outstandingBalance > 0.009
+  ) {
+    paymentStatus = raw.paymentStatus;
+  }
 
   return {
     ...raw,
@@ -131,7 +175,10 @@ export function normalizeSale(raw: any): Sale | null {
     invoiceNumber: String(raw.invoiceNumber || raw.id),
     date: String(raw.date || new Date().toISOString().split('T')[0]),
     time: String(raw.time || '12:00 PM'),
+    customerId: raw.customerId ? String(raw.customerId) : undefined,
     customerName: String(raw.customerName || 'Walk-in Customer'),
+    customerPhone: raw.customerPhone ? String(raw.customerPhone) : undefined,
+    customerAddress: raw.customerAddress ? String(raw.customerAddress) : undefined,
     staffId: String(raw.staffId || raw.createdBy || OWNER_ACCOUNT.id),
     staffName: String(raw.staffName || 'Store Staff'),
     items,
@@ -143,9 +190,12 @@ export function normalizeSale(raw: any): Sale | null {
     grandTotal,
     totalCost,
     netProfit: Number(raw.netProfit ?? grandTotal - totalCost),
-    paymentMethod: raw.paymentMethod || 'Cash',
-    amountPaid: Number(raw.amountPaid ?? grandTotal),
-    changeGiven: Number(raw.changeGiven || 0),
+    paymentMethod,
+    paymentSplits: rawSplits.length > 0 ? rawSplits : undefined,
+    amountPaid,
+    changeGiven: Number(Math.max(0, Number(raw.changeGiven || 0)).toFixed(2)),
+    outstandingBalance,
+    paymentStatus,
     status:
       raw.status === 'returned'
         ? 'returned'
@@ -276,4 +326,75 @@ export function normalizeStaffList(rawList?: any[]): User[] {
         }))
     : [];
   return sanitizeStaffAccounts(safeArr);
+}
+
+export function normalizeCustomer(raw: any): Customer | null {
+  if (!raw || typeof raw !== 'object' || !raw.id) return null;
+  const totalPurchases = Number(Math.max(0, Number(raw.totalPurchases || 0)).toFixed(2));
+  const outstandingBalance = Number(Math.max(0, Number(raw.outstandingBalance || 0)).toFixed(2));
+  const openingBalance = Number(Math.max(0, Number(raw.openingBalance || 0)).toFixed(2));
+  const derivedPaid = Math.max(0, openingBalance + totalPurchases - outstandingBalance);
+  const totalPaid =
+    raw.totalPaid !== undefined && raw.totalPaid !== null
+      ? Number(Math.max(0, Number(raw.totalPaid)).toFixed(2))
+      : Number(derivedPaid.toFixed(2));
+
+  return {
+    ...raw,
+    id: String(raw.id),
+    storeId: raw.storeId ? String(raw.storeId) : undefined,
+    createdBy: raw.createdBy ? String(raw.createdBy) : undefined,
+    name: String(raw.name || 'Unnamed Customer').trim() || 'Unnamed Customer',
+    phone: raw.phone ? String(raw.phone).trim() : '',
+    email: raw.email ? String(raw.email).trim() : undefined,
+    address: raw.address ? String(raw.address).trim() : undefined,
+    openingBalance,
+    totalPurchases,
+    totalPaid,
+    outstandingBalance,
+    lastPurchaseDate: raw.lastPurchaseDate ? String(raw.lastPurchaseDate) : undefined,
+    lastPaymentDate: raw.lastPaymentDate ? String(raw.lastPaymentDate) : undefined,
+    createdAt: String(raw.createdAt || new Date().toISOString().split('T')[0]),
+  };
+}
+
+export function normalizePayment(raw: any): PaymentRecord | null {
+  if (!raw || typeof raw !== 'object' || !raw.id) return null;
+  const rawSplits: PaymentSplit[] = Array.isArray(raw.paymentSplits)
+    ? raw.paymentSplits
+        .filter((s: any) => s && typeof s === 'object' && Number(s.amount || 0) > 0)
+        .map((s: any) => ({
+          method: (s.method || 'Cash') as PaymentMethod,
+          amount: Number(Number(s.amount || 0).toFixed(2)),
+        }))
+    : [];
+
+  return {
+    ...raw,
+    id: String(raw.id),
+    storeId: String(raw.storeId || 'store-main'),
+    type: raw.type || 'customer_payment',
+    referenceId: String(raw.referenceId || raw.partyId || ''),
+    partyId: raw.partyId ? String(raw.partyId) : undefined,
+    partyName: String(raw.partyName || 'Customer'),
+    amount: Number(Math.max(0, Number(raw.amount || 0)).toFixed(2)),
+    paymentMethod: (raw.paymentMethod || 'Cash') as PaymentMethod,
+    paymentSplits: rawSplits.length > 0 ? rawSplits : undefined,
+    date: String(raw.date || new Date().toISOString().split('T')[0]),
+    time: raw.time ? String(raw.time) : undefined,
+    receiptNumber: raw.receiptNumber ? String(raw.receiptNumber) : undefined,
+    remarks: raw.remarks ? String(raw.remarks) : raw.notes ? String(raw.notes) : undefined,
+    notes: raw.notes ? String(raw.notes) : raw.remarks ? String(raw.remarks) : undefined,
+    balanceBefore:
+      raw.balanceBefore !== undefined && raw.balanceBefore !== null
+        ? Number(Number(raw.balanceBefore).toFixed(2))
+        : undefined,
+    balanceAfter:
+      raw.balanceAfter !== undefined && raw.balanceAfter !== null
+        ? Number(Number(raw.balanceAfter).toFixed(2))
+        : undefined,
+    isInitialSalePayment: Boolean(raw.isInitialSalePayment),
+    createdBy: String(raw.createdBy || OWNER_ACCOUNT.id),
+    createdByName: String(raw.createdByName || 'Store Staff'),
+  };
 }

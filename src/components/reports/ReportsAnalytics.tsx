@@ -23,6 +23,7 @@ import {
 import { useStore } from '../../context/StoreContext';
 import {
   aggregateAdditionalChargesByCategory,
+  aggregatePaymentCollections,
   formatPKR,
   exportToCSV,
   getEffectiveSaleReturns,
@@ -40,6 +41,7 @@ export const ReportsAnalytics: React.FC = () => {
     medicines,
     suppliers,
     customers,
+    payments,
     expenses,
     settings,
   } = useStore();
@@ -103,6 +105,10 @@ export const ReportsAnalytics: React.FC = () => {
   const filteredEffectiveReturns = useMemo(
     () => effectiveReturns.filter(er => filterByDate(er.returnDate)),
     [effectiveReturns, dateRange, customStartDate, customEndDate, todayStr, weekStartStr]
+  );
+  const filteredPayments = useMemo(
+    () => (payments || []).filter(p => p && filterByDate(p.date)),
+    [payments, dateRange, customStartDate, customEndDate, todayStr, weekStartStr]
   );
 
   // Accurate COGS & Profit Calculations using exact batch purchase prices + Additional Service Charges - Returns
@@ -215,15 +221,16 @@ export const ReportsAnalytics: React.FC = () => {
     };
   }, [filteredSales]);
 
-  // Method-Wise Sales Breakdown
-  const methodSales = useMemo(() => {
-    const map: Record<string, number> = {};
-    filteredSales.forEach(s => {
-      const method = s.paymentMethod || 'Cash';
-      map[method] = (map[method] || 0) + Number(s.grandTotal || 0);
-    });
-    return map;
-  }, [filteredSales]);
+  // Actual Cash/Digital Collections vs Unpaid Credit Receivable (prevents unpaid Credit from inflating collected methods)
+  const paymentCollections = useMemo(
+    () =>
+      aggregatePaymentCollections(
+        filteredSales,
+        filteredPayments,
+        new Set((sales || []).map(s => s.id))
+      ),
+    [filteredSales, filteredPayments, sales]
+  );
 
   // Medicine Formulation Sales Ranking
   const medicineSalesRanking = useMemo(() => {
@@ -472,18 +479,39 @@ export const ReportsAnalytics: React.FC = () => {
             </div>
           </div>
 
-          {/* Payment Method Distribution Bar */}
-          <div className="pro-card p-4 sm:p-5">
-            <h4 className="font-bold text-slate-900 text-sm mb-3">
-              Payment Method Breakdown
-            </h4>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-              {Object.entries(methodSales).map(([method, amt]) => (
+          {/* Payment Method Collections & Credit Receivable Breakdown */}
+          <div className="pro-card p-4 sm:p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h4 className="font-bold text-slate-900 text-sm">
+                  Payment Collections &amp; Credit Breakdown
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Actual money collected (POS + Udhaar recoveries) vs unpaid credit receivable
+                </p>
+              </div>
+              <div className="flex items-center gap-2 text-xs font-mono">
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
+                  Collected: {formatPKR(paymentCollections.totalCollected)}
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-bold">
+                  Credit Receivable: {formatPKR(paymentCollections.unpaidCreditReceivable)}
+                </span>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              {Object.entries(paymentCollections.byMethod).map(([method, amt]) => (
                 <div key={method} className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-[10px] text-slate-500 uppercase font-semibold block">{method}</span>
                   <span className="text-base font-black font-mono text-slate-900 mt-0.5 block tabular-nums">{formatPKR(amt)}</span>
                 </div>
               ))}
+              <div className="p-3 bg-rose-50/70 rounded-xl border border-rose-200/80">
+                <span className="text-[10px] text-rose-700 uppercase font-bold block">Credit Receivable</span>
+                <span className="text-base font-black font-mono text-rose-700 mt-0.5 block tabular-nums">
+                  {formatPKR(paymentCollections.unpaidCreditReceivable)}
+                </span>
+              </div>
             </div>
           </div>
         </div>

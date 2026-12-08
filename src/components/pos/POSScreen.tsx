@@ -33,6 +33,9 @@ import {
   Medicine,
   MedicineBatch,
   PaymentMethod,
+  PaymentSplit,
+  BillPaymentStatus,
+  Customer,
   Sale,
 } from '../../types/pharmacy';
 import { formatPKR, isExpired, getFefoBatches } from '../../utils/helpers';
@@ -94,14 +97,24 @@ export const POSScreen: React.FC = () => {
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('');
   const [customerName, setCustomerName] = useState<string>('Walk-in Customer');
   const [customerPhone, setCustomerPhone] = useState<string>('');
+  const [customerAddress, setCustomerAddress] = useState<string>('');
+  const [customerSearch, setCustomerSearch] = useState<string>('');
+  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
   const [showAddCustomerModal, setShowAddCustomerModal] = useState(false);
   const [newCustName, setNewCustName] = useState('');
   const [newCustPhone, setNewCustPhone] = useState('');
   const [newCustAddress, setNewCustAddress] = useState('');
+  const [newCustError, setNewCustError] = useState('');
 
-  // Payment state
+  // Payment & Partial / Split state
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Cash');
-  const [cashTendered, setCashTendered] = useState<string>('');
+  const [amountReceivedInput, setAmountReceivedInput] = useState<string>('');
+  const [hasCustomAmountReceived, setHasCustomAmountReceived] = useState(false);
+  const [isSplitPayment, setIsSplitPayment] = useState(false);
+  const [paymentSplits, setPaymentSplits] = useState<PaymentSplit[]>([
+    { method: 'Cash', amount: 0 },
+    { method: 'EasyPaisa', amount: 0 },
+  ]);
   const [saleNotes, setSaleNotes] = useState<string>('');
 
   // Post-sale / Return modals
@@ -112,10 +125,18 @@ export const POSScreen: React.FC = () => {
   const [successToast, setSuccessToast] = useState<string>('');
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const customerPickerRef = useRef<HTMLDivElement>(null);
 
-  // Focus search input on mount
+  // Focus search input on mount + close customer dropdown on outside click
   useEffect(() => {
     searchInputRef.current?.focus();
+    const handleOutside = (e: MouseEvent) => {
+      if (customerPickerRef.current && !customerPickerRef.current.contains(e.target as Node)) {
+        setShowCustomerDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
   // Helper to get the fixed inventory price for any medicine
@@ -379,7 +400,15 @@ export const POSScreen: React.FC = () => {
     setEditingChargeId(null);
     setOrderDiscount(0);
     setDiscountPercent(0);
-    setCashTendered('');
+    setPaymentMethod('Cash');
+    setAmountReceivedInput('');
+    setHasCustomAmountReceived(false);
+    setIsSplitPayment(false);
+    setPaymentSplits([
+      { method: 'Cash', amount: 0 },
+      { method: 'EasyPaisa', amount: 0 },
+    ]);
+    setSaleNotes('');
     setErrorMessage('');
   };
 
@@ -493,11 +522,84 @@ export const POSScreen: React.FC = () => {
     return Number((Math.max(0, subtotal - orderDiscount + taxAmount) + additionalChargesTotal).toFixed(2));
   }, [subtotal, orderDiscount, taxAmount, additionalChargesTotal]);
 
-  const changeDue = useMemo(() => {
-    const tendered = parseFloat(cashTendered);
-    if (isNaN(tendered) || tendered < grandTotal) return 0;
-    return Number((tendered - grandTotal).toFixed(2));
-  }, [cashTendered, grandTotal]);
+  const selectedCustomerObj = useMemo(
+    () => (selectedCustomerId ? customers.find(c => c.id === selectedCustomerId) || null : null),
+    [customers, selectedCustomerId]
+  );
+
+  const filteredCustomersForPicker = useMemo(() => {
+    const q = customerSearch.toLowerCase().trim();
+    const list = customers.filter(c => {
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.id.toLowerCase().includes(q) ||
+        (c.phone || '').toLowerCase().includes(q) ||
+        (c.address || '').toLowerCase().includes(q)
+      );
+    });
+    return list.slice(0, 25);
+  }, [customers, customerSearch]);
+
+  // Payment Details Calculations
+  const splitTotalReceived = useMemo(() => {
+    return Number(
+      paymentSplits
+        .filter(s => s.method !== 'Credit' && Number(s.amount || 0) > 0)
+        .reduce((sum, s) => sum + Number(s.amount || 0), 0)
+        .toFixed(2)
+    );
+  }, [paymentSplits]);
+
+  const parsedTypedReceived = useMemo(() => {
+    if (!hasCustomAmountReceived) {
+      return paymentMethod === 'Credit' ? 0 : grandTotal;
+    }
+    if (amountReceivedInput.trim() === '') return 0;
+    const val = Number(amountReceivedInput);
+    return Number.isFinite(val) ? Number(val.toFixed(2)) : NaN;
+  }, [hasCustomAmountReceived, amountReceivedInput, paymentMethod, grandTotal]);
+
+  const rawAmountReceived = isSplitPayment ? splitTotalReceived : parsedTypedReceived;
+  const isNegativeReceived = !Number.isFinite(rawAmountReceived) || rawAmountReceived < 0;
+  const allowCashTenderOverpay = !isSplitPayment && paymentMethod === 'Cash';
+  const isNonCashOverpay =
+    !isNegativeReceived && !allowCashTenderOverpay && rawAmountReceived > grandTotal + 0.01;
+
+  const appliedReceived = isNegativeReceived
+    ? 0
+    : Number(Math.min(grandTotal, rawAmountReceived).toFixed(2));
+  const outstandingBalance = Number(Math.max(0, grandTotal - appliedReceived).toFixed(2));
+  const changeDue =
+    !isNegativeReceived && allowCashTenderOverpay && rawAmountReceived > grandTotal
+      ? Number((rawAmountReceived - grandTotal).toFixed(2))
+      : 0;
+
+  const billPaymentStatus: BillPaymentStatus =
+    outstandingBalance <= 0.01 || grandTotal <= 0
+      ? 'Paid'
+      : appliedReceived > 0.01
+      ? 'Partial Paid'
+      : 'Unpaid';
+
+  const selectCustomerAccount = (cust: Customer | null) => {
+    if (!cust) {
+      setSelectedCustomerId('');
+      setCustomerName('Walk-in Customer');
+      setCustomerPhone('');
+      setCustomerAddress('');
+      setCustomerSearch('');
+      setShowCustomerDropdown(false);
+    } else {
+      setSelectedCustomerId(cust.id);
+      setCustomerName(cust.name);
+      setCustomerPhone(cust.phone || '');
+      setCustomerAddress(cust.address || '');
+      setCustomerSearch('');
+      setShowCustomerDropdown(false);
+    }
+    setErrorMessage('');
+  };
 
   // Complete Sale
   const handleCompleteSale = () => {
@@ -508,18 +610,36 @@ export const POSScreen: React.FC = () => {
       return;
     }
 
-    const tenderedNum = parseFloat(cashTendered);
-    if (paymentMethod === 'Cash' && cashTendered && tenderedNum < grandTotal) {
+    if (isNegativeReceived) {
+      setErrorMessage('Received amount cannot be negative.');
+      return;
+    }
+
+    if (isNonCashOverpay) {
       setErrorMessage(
-        `Insufficient cash tendered. Total is ${formatPKR(grandTotal)}, but received only ${formatPKR(tenderedNum)}.`
+        `Received amount (${formatPKR(rawAmountReceived)}) cannot exceed total payable (${formatPKR(grandTotal)}) for ${isSplitPayment ? 'split' : paymentMethod} payments.`
       );
       return;
     }
 
-    if (paymentMethod === 'Credit' && !selectedCustomerId) {
+    if (
+      outstandingBalance > 0.01 &&
+      (!selectedCustomerId ||
+        !customerName.trim() ||
+        customerName.trim().toLowerCase() === 'walk-in customer')
+    ) {
       setErrorMessage(
-        'Credit sales require selecting a registered patient/customer from the dropdown or creating a new patient.'
+        'Customer name is required for Credit / Partial Paid / Unpaid bills. Select or add a customer above.'
       );
+      return;
+    }
+
+    const activeSplits = isSplitPayment
+      ? paymentSplits.filter(s => s.method !== 'Credit' && Number(s.amount || 0) > 0)
+      : undefined;
+
+    if (isSplitPayment && (!activeSplits || activeSplits.length === 0) && outstandingBalance <= 0.01) {
+      setErrorMessage('Enter at least one positive split payment amount.');
       return;
     }
 
@@ -531,17 +651,11 @@ export const POSScreen: React.FC = () => {
       discountAmount: item.discountAmount,
     }));
 
-    const actualAmountPaid =
-      paymentMethod === 'Credit'
-        ? 0
-        : paymentMethod === 'Cash' && !isNaN(tenderedNum) && cashTendered.trim() !== ''
-        ? tenderedNum
-        : grandTotal;
-
     const result = processSale({
       customerId: selectedCustomerId || undefined,
-      customerName: customerName || 'Walk-in Customer',
+      customerName: customerName.trim() || 'Walk-in Customer',
       customerPhone: customerPhone || undefined,
+      customerAddress: customerAddress || undefined,
       items: saleItems,
       additionalCharges: additionalCharges.map(c => ({
         id: c.id,
@@ -551,8 +665,12 @@ export const POSScreen: React.FC = () => {
         amount: c.amount,
       })),
       discountTotal: orderDiscount,
-      paymentMethod,
-      amountPaid: actualAmountPaid,
+      paymentMethod:
+        isSplitPayment && activeSplits && activeSplits.length > 0
+          ? activeSplits[0].method
+          : paymentMethod,
+      paymentSplits: activeSplits,
+      amountPaid: rawAmountReceived,
       notes: saleNotes,
     });
 
@@ -561,34 +679,39 @@ export const POSScreen: React.FC = () => {
       setShowInvoiceModal(true);
       clearCart();
       setMultiSelected({});
-      setSuccessToast(`Sale ${result.sale.invoiceNumber} completed successfully!`);
+      setSuccessToast(`Sale ${result.sale.invoiceNumber} completed (${result.sale.paymentStatus || 'Paid'})!`);
       setTimeout(() => setSuccessToast(''), 4000);
     } else {
       setErrorMessage(result.error || 'Failed to process sale. Check batch availability.');
     }
   };
 
-  // Quick Customer Creation
+  // Quick Customer Creation (Mobile & Address are optional)
   const handleCreateCustomer = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCustName.trim() || !newCustPhone.trim()) {
-      alert('Customer name and phone number are required.');
+    setNewCustError('');
+    if (!newCustName.trim()) {
+      setNewCustError('Customer name is required.');
       return;
     }
 
-    const created = addCustomer({
+    const res = addCustomer({
       name: newCustName.trim(),
       phone: newCustPhone.trim(),
       address: newCustAddress.trim(),
     });
 
-    setSelectedCustomerId(created.id);
-    setCustomerName(created.name);
-    setCustomerPhone(created.phone);
+    if (!res.success || !res.customer) {
+      setNewCustError(res.error || 'Failed to register customer.');
+      return;
+    }
+
+    selectCustomerAccount(res.customer);
     setShowAddCustomerModal(false);
     setNewCustName('');
     setNewCustPhone('');
     setNewCustAddress('');
+    setNewCustError('');
   };
 
   return (
@@ -963,56 +1086,133 @@ export const POSScreen: React.FC = () => {
               )}
             </div>
 
-            {/* Customer Selector Bar */}
-            <div className="p-3 bg-slate-50 border-b border-slate-200">
-              <div className="flex items-center justify-between mb-1.5">
+            {/* Customer Information Bar (Search by Name, Mobile, Address + Walk-in & Quick Add) */}
+            <div ref={customerPickerRef} className="p-3 bg-slate-50 border-b border-slate-200 space-y-2 relative">
+              <div className="flex items-center justify-between gap-2">
                 <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1">
                   <User className="w-3.5 h-3.5 text-teal-600" /> Customer Information
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setShowAddCustomerModal(true)}
-                  className="text-[11px] text-teal-600 font-bold hover:underline flex items-center gap-1"
-                >
-                  <UserPlus className="w-3 h-3" /> New Patient
-                </button>
+                <div className="flex items-center gap-2">
+                  {selectedCustomerId && (
+                    <button
+                      type="button"
+                      onClick={() => selectCustomerAccount(null)}
+                      className="text-[10px] px-2 py-0.5 rounded bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold"
+                    >
+                      Walk-in
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewCustError('');
+                      setShowAddCustomerModal(true);
+                    }}
+                    className="text-[11px] text-teal-700 font-bold hover:underline flex items-center gap-1"
+                  >
+                    <UserPlus className="w-3 h-3" /> New Customer
+                  </button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={selectedCustomerId}
-                  onChange={e => {
-                    const cid = e.target.value;
-                    setSelectedCustomerId(cid);
-                    if (!cid) {
-                      setCustomerName('Walk-in Customer');
-                      setCustomerPhone('');
-                    } else {
-                      const cust = customers.find(c => c.id === cid);
-                      if (cust) {
-                        setCustomerName(cust.name);
-                        setCustomerPhone(cust.phone);
-                      }
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                  <input
+                    type="text"
+                    value={customerSearch}
+                    onFocus={() => setShowCustomerDropdown(true)}
+                    onChange={e => {
+                      setCustomerSearch(e.target.value);
+                      setShowCustomerDropdown(true);
+                    }}
+                    placeholder={
+                      selectedCustomerObj
+                        ? `${selectedCustomerObj.name}`
+                        : 'Search Name, Mobile or Address...'
                     }
-                  }}
-                  className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800"
-                >
-                  <option value="">Walk-in Customer</option>
-                  {customers.map(c => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.phone})
-                    </option>
-                  ))}
-                </select>
+                    className="w-full pl-8 pr-2.5 py-2 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-teal-500"
+                  />
+
+                  {showCustomerDropdown && (
+                    <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-30 max-h-56 overflow-y-auto divide-y divide-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => selectCustomerAccount(null)}
+                        className="w-full text-left px-3 py-2 text-xs hover:bg-slate-50 flex items-center justify-between"
+                      >
+                        <span className="font-bold text-slate-700">Walk-in Customer (Cash / Full Paid)</span>
+                        {!selectedCustomerId && (
+                          <span className="text-[10px] font-bold text-[#0F766E]">Selected</span>
+                        )}
+                      </button>
+                      {filteredCustomersForPicker.length === 0 ? (
+                        <div className="px-3 py-3 text-[11px] text-slate-400 text-center">
+                          No matching customer. Click &quot;+ New Customer&quot; to register.
+                        </div>
+                      ) : (
+                        filteredCustomersForPicker.map(c => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => selectCustomerAccount(c)}
+                            className={`w-full text-left px-3 py-2 text-xs hover:bg-teal-50 flex items-center justify-between gap-2 ${
+                              selectedCustomerId === c.id ? 'bg-teal-50/70' : ''
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <span className="font-bold text-slate-900 block truncate">{c.name}</span>
+                              <span className="text-[10px] text-slate-500 block truncate font-mono">
+                                {c.phone?.trim() || 'No mobile'}
+                                {c.address?.trim() ? ` · ${c.address}` : ''}
+                              </span>
+                            </div>
+                            {Number(c.outstandingBalance || 0) > 0.01 && (
+                              <span className="text-[10px] font-mono font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded shrink-0">
+                                Due {formatPKR(c.outstandingBalance, false)}
+                              </span>
+                            )}
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
 
                 <input
                   type="text"
                   value={customerName}
-                  onChange={e => setCustomerName(e.target.value)}
-                  placeholder="Patient Name"
-                  className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800"
+                  onChange={e => {
+                    setCustomerName(e.target.value);
+                    if (selectedCustomerId && selectedCustomerObj && e.target.value !== selectedCustomerObj.name) {
+                      setSelectedCustomerId('');
+                      setCustomerPhone('');
+                      setCustomerAddress('');
+                    }
+                  }}
+                  placeholder="Customer Name"
+                  className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 font-medium"
                 />
               </div>
+
+              {selectedCustomerObj && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-teal-200 text-[11px]">
+                  <span className="text-slate-600 truncate">
+                    <strong className="text-slate-900">{selectedCustomerObj.name}</strong>
+                    {selectedCustomerObj.phone?.trim() ? ` · ${selectedCustomerObj.phone}` : ''}
+                    {selectedCustomerObj.address?.trim() ? ` · ${selectedCustomerObj.address}` : ''}
+                  </span>
+                  <span
+                    className={`font-mono font-bold shrink-0 ${
+                      Number(selectedCustomerObj.outstandingBalance || 0) > 0.01
+                        ? 'text-rose-700'
+                        : 'text-emerald-700'
+                    }`}
+                  >
+                    Previous Udhaar: {formatPKR(selectedCustomerObj.outstandingBalance || 0)}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Cart Items List */}
@@ -1359,8 +1559,216 @@ export const POSScreen: React.FC = () => {
                 </div>
               </div>
 
+              {/* MODULE 2: PAYMENT DETAILS SECTION (Between Total Payable and Select Payment Method) */}
+              <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-2.5 shadow-xs">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                  <span className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider">
+                    Payment Details
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                      billPaymentStatus === 'Paid'
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                        : billPaymentStatus === 'Partial Paid'
+                        ? 'bg-amber-100 text-amber-800 border-amber-200'
+                        : 'bg-rose-100 text-rose-800 border-rose-200'
+                    }`}
+                  >
+                    {billPaymentStatus}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between text-xs tabular-nums">
+                  <span className="text-slate-600 font-semibold">Total Bill Amount:</span>
+                  <span className="font-mono font-bold text-slate-900">{formatPKR(grandTotal)}</span>
+                </div>
+
+                {/* Amount Received + Split Mode Toggle */}
+                {!isSplitPayment ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-600 font-semibold">Amount Received:</span>
+                      <div className="flex items-center bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 w-36 focus-within:ring-2 focus-within:ring-teal-500">
+                        <span className="text-[10px] text-slate-400 mr-1">Rs.</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={
+                            hasCustomAmountReceived
+                              ? amountReceivedInput
+                              : paymentMethod === 'Credit'
+                              ? '0'
+                              : String(grandTotal)
+                          }
+                          onChange={e => {
+                            setHasCustomAmountReceived(true);
+                            setAmountReceivedInput(e.target.value);
+                          }}
+                          className="w-full text-right font-mono font-bold text-xs text-slate-900 bg-transparent focus:outline-hidden"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSplitPayment(true);
+                          setHasCustomAmountReceived(false);
+                          setPaymentSplits([
+                            { method: 'Cash', amount: Number((grandTotal / 2).toFixed(2)) },
+                            { method: 'EasyPaisa', amount: Number((grandTotal - Number((grandTotal / 2).toFixed(2))).toFixed(2)) },
+                          ]);
+                        }}
+                        className="text-[10px] font-bold text-[#0F766E] hover:underline"
+                      >
+                        + Split Payment
+                      </button>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHasCustomAmountReceived(true);
+                            setAmountReceivedInput(String(grandTotal));
+                            if (paymentMethod === 'Credit') setPaymentMethod('Cash');
+                          }}
+                          className="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-[#0F766E] font-bold text-[10px]"
+                        >
+                          Full
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHasCustomAmountReceived(true);
+                            setAmountReceivedInput(String(Number((grandTotal / 2).toFixed(2))));
+                            if (paymentMethod === 'Credit') setPaymentMethod('Cash');
+                          }}
+                          className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[10px]"
+                        >
+                          50%
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHasCustomAmountReceived(true);
+                            setAmountReceivedInput('0');
+                            setPaymentMethod('Credit');
+                          }}
+                          className="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]"
+                        >
+                          Unpaid (0)
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase text-slate-600">
+                        Mixed / Split Payment Breakdown
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSplitPayment(false);
+                          setHasCustomAmountReceived(false);
+                          setAmountReceivedInput('');
+                        }}
+                        className="text-[10px] font-bold text-rose-600 hover:underline"
+                      >
+                        Single Method
+                      </button>
+                    </div>
+                    {paymentSplits.map((sp, idx) => (
+                      <div key={idx} className="flex items-center gap-1.5">
+                        <select
+                          value={sp.method}
+                          onChange={e => {
+                            const next = [...paymentSplits];
+                            next[idx] = { ...next[idx], method: e.target.value as PaymentMethod };
+                            setPaymentSplits(next);
+                          }}
+                          className="flex-1 p-1.5 bg-white border border-slate-200 rounded text-[11px] font-semibold"
+                        >
+                          {(['Cash', 'Card', 'Bank Transfer', 'EasyPaisa', 'JazzCash'] as PaymentMethod[]).map(m => (
+                            <option key={m} value={m}>
+                              {m}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={sp.amount || ''}
+                          onChange={e => {
+                            const next = [...paymentSplits];
+                            next[idx] = { ...next[idx], amount: parseFloat(e.target.value) || 0 };
+                            setPaymentSplits(next);
+                          }}
+                          placeholder="0"
+                          className="w-24 p-1.5 bg-white border border-slate-200 rounded text-right font-mono font-bold text-xs"
+                        />
+                        {paymentSplits.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setPaymentSplits(prev => prev.filter((_, i) => i !== idx))}
+                            className="p-1 text-slate-400 hover:text-rose-600"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    <div className="flex items-center justify-between pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setPaymentSplits(prev => [...prev, { method: 'Cash', amount: 0 }])}
+                        className="text-[10px] font-bold text-[#0F766E] hover:underline"
+                      >
+                        + Add Another Method
+                      </button>
+                      <span className="text-[11px] font-mono font-bold text-slate-800">
+                        Split Received: {formatPKR(splitTotalReceived)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Outstanding Balance & Change Returned */}
+                <div className="pt-2 border-t border-slate-100 space-y-1 tabular-nums">
+                  <div className="flex items-center justify-between font-bold">
+                    <span className="text-slate-700">Outstanding Balance:</span>
+                    <span
+                      className={`font-mono text-sm ${
+                        outstandingBalance > 0.01 ? 'text-rose-700' : 'text-emerald-700'
+                      }`}
+                    >
+                      {formatPKR(outstandingBalance)}
+                    </span>
+                  </div>
+                  {changeDue > 0 && (
+                    <div className="flex items-center justify-between text-emerald-700 font-bold">
+                      <span>Change to Return:</span>
+                      <span className="font-mono">{formatPKR(changeDue)}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Inline Validation Warning */}
+                {(isNegativeReceived || isNonCashOverpay) && (
+                  <p className="text-[11px] font-semibold text-rose-600">
+                    {isNegativeReceived
+                      ? 'Received amount cannot be negative.'
+                      : 'Received amount cannot exceed total payable for non-cash or split payments.'}
+                  </p>
+                )}
+              </div>
+
               {/* Payment Method Tabs */}
-              <div className="pt-2">
+              <div className="pt-1">
                 <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-1.5">
                   Select Payment Method:
                 </label>
@@ -1371,9 +1779,19 @@ export const POSScreen: React.FC = () => {
                     <button
                       key={method}
                       type="button"
-                      onClick={() => setPaymentMethod(method)}
+                      onClick={() => {
+                        setIsSplitPayment(false);
+                        setPaymentMethod(method);
+                        if (method === 'Credit') {
+                          setHasCustomAmountReceived(true);
+                          setAmountReceivedInput('0');
+                        } else if (hasCustomAmountReceived && Number(amountReceivedInput) === 0) {
+                          setHasCustomAmountReceived(false);
+                          setAmountReceivedInput('');
+                        }
+                      }}
                       className={`py-2 px-1 rounded-xl font-bold text-center border transition-all min-h-[38px] ${
-                        paymentMethod === method
+                        !isSplitPayment && paymentMethod === method
                           ? method === 'Credit'
                             ? 'bg-amber-600 text-white border-amber-700 shadow-xs'
                             : 'bg-[#0F766E] text-white border-[#0F766E] shadow-xs'
@@ -1386,43 +1804,23 @@ export const POSScreen: React.FC = () => {
                 </div>
               </div>
 
-              {/* Quick Cash Presets & Change Calculator */}
-              {paymentMethod === 'Cash' && (
-                <div className="p-2.5 rounded-xl bg-white border border-slate-200 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold text-slate-600">
-                      Cash Received (PKR):
-                    </span>
-                    <input
-                      type="number"
-                      value={cashTendered}
-                      onChange={e => setCashTendered(e.target.value)}
-                      placeholder={grandTotal.toString()}
-                      className="w-28 p-1 bg-slate-50 border border-slate-200 rounded text-right font-mono font-bold text-xs"
-                    />
-                  </div>
-
-                  {/* Cash Preset Buttons */}
-                  <div className="flex items-center gap-1 justify-end">
-                    <span className="text-[10px] text-slate-400 mr-1">Quick:</span>
-                    {[500, 1000, 2000, 5000].map(amt => (
-                      <button
-                        key={amt}
-                        type="button"
-                        onClick={() => setCashTendered(amt.toString())}
-                        className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-mono text-[10px] font-semibold"
-                      >
-                        {amt}
-                      </button>
-                    ))}
-                  </div>
-
-                  {parseFloat(cashTendered) > grandTotal && (
-                    <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-emerald-700">
-                      <span>Change to Return:</span>
-                      <span className="font-mono text-sm">{formatPKR(changeDue)}</span>
-                    </div>
-                  )}
+              {/* Quick Cash Tender Presets when Cash selected */}
+              {!isSplitPayment && paymentMethod === 'Cash' && (
+                <div className="flex items-center gap-1 justify-end">
+                  <span className="text-[10px] text-slate-400 mr-1">Cash Tender:</span>
+                  {[500, 1000, 2000, 5000].map(amt => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => {
+                        setHasCustomAmountReceived(true);
+                        setAmountReceivedInput(String(amt));
+                      }}
+                      className="px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-mono text-[10px] font-semibold"
+                    >
+                      {amt}
+                    </button>
+                  ))}
                 </div>
               )}
 
@@ -1466,7 +1864,7 @@ export const POSScreen: React.FC = () => {
         onClose={() => setShowReturnModal(false)}
       />
 
-      {/* Quick Add Patient Modal */}
+      {/* Quick Add Customer Modal (Mobile & Address Optional) */}
       {showAddCustomerModal && (
         <div className="fixed inset-0 bg-slate-950/60 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-5 border border-slate-200 shadow-2xl">
@@ -1475,47 +1873,53 @@ export const POSScreen: React.FC = () => {
                 <UserPlus className="w-4 h-4 text-teal-600" /> Register Customer / Patient
               </h3>
               <button
+                type="button"
                 onClick={() => setShowAddCustomerModal(false)}
                 className="text-slate-400 hover:text-slate-600"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
+            {newCustError && (
+              <div className="mb-3 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{newCustError}</span>
+              </div>
+            )}
             <form onSubmit={handleCreateCustomer} className="space-y-3 text-xs">
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Patient Name *</label>
+                <label className="font-semibold text-slate-700 block mb-1">Customer Name *</label>
                 <input
                   type="text"
                   required
                   value={newCustName}
                   onChange={e => setNewCustName(e.target.value)}
                   placeholder="e.g. Tariq Mehmood"
-                  className="w-full p-2 border border-slate-200 rounded-lg"
+                  className="w-full p-2.5 border border-slate-200 rounded-lg"
                 />
               </div>
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">
-                  Phone Number (Mobile) *
+                  Mobile Number <span className="text-slate-400 font-normal">(Optional)</span>
                 </label>
                 <input
                   type="text"
-                  required
                   value={newCustPhone}
                   onChange={e => setNewCustPhone(e.target.value)}
-                  placeholder="+92 300 1234567"
-                  className="w-full p-2 border border-slate-200 rounded-lg"
+                  placeholder="03XX-XXXXXXX (not compulsory)"
+                  className="w-full p-2.5 border border-slate-200 rounded-lg"
                 />
               </div>
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">
-                  Address / Clinic (Optional)
+                  Address <span className="text-slate-400 font-normal">(Optional)</span>
                 </label>
                 <input
                   type="text"
                   value={newCustAddress}
                   onChange={e => setNewCustAddress(e.target.value)}
-                  placeholder="Street / Area in Karachi"
-                  className="w-full p-2 border border-slate-200 rounded-lg"
+                  placeholder="Street / Mohalla / Area"
+                  className="w-full p-2.5 border border-slate-200 rounded-lg"
                 />
               </div>
               <div className="flex gap-2 pt-2">
@@ -1530,7 +1934,7 @@ export const POSScreen: React.FC = () => {
                   type="submit"
                   className="flex-1 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg font-bold"
                 >
-                  Save Patient
+                  Save Customer
                 </button>
               </div>
             </form>

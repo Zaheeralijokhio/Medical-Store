@@ -161,6 +161,10 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
       title: 'Customer Directory',
       subtitle: 'Patient profiles, prescriptions & credit accounts',
     },
+    'customer-udhaar': {
+      title: 'Customer Udhaar / Outstanding Management',
+      subtitle: 'Receivable accounts, partial settlements & customer ledgers',
+    },
     staff: {
       title: 'Staff & Access Control',
       subtitle: 'Dispenser logins, passwords, PINs & permissions',

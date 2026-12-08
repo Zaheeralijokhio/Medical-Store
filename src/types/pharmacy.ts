@@ -139,6 +139,13 @@ export interface SaleAdditionalCharge {
 
 export type PaymentMethod = 'Cash' | 'Card' | 'Bank Transfer' | 'EasyPaisa' | 'JazzCash' | 'Credit';
 
+export type BillPaymentStatus = 'Paid' | 'Partial Paid' | 'Unpaid';
+
+export interface PaymentSplit {
+  method: PaymentMethod;
+  amount: number;
+}
+
 export interface Sale {
   id: string;
   storeId?: string;
@@ -151,6 +158,7 @@ export interface Sale {
   customerId?: string;
   customerName: string;
   customerPhone?: string;
+  customerAddress?: string;
   items: SaleItem[];
   additionalCharges?: SaleAdditionalCharge[];
   additionalChargesTotal?: number;
@@ -160,7 +168,10 @@ export interface Sale {
   grandTotal: number;
   amountPaid: number;
   changeGiven: number;
+  outstandingBalance?: number;
+  paymentStatus?: BillPaymentStatus;
   paymentMethod: PaymentMethod;
+  paymentSplits?: PaymentSplit[];
   notes?: string;
   status: 'completed' | 'returned' | 'partially_returned';
 }
@@ -188,6 +199,8 @@ export interface SaleReturn {
   staffName: string;
   items: SaleReturnItem[];
   totalRefund: number;
+  creditAdjusted?: number;
+  cashRefunded?: number;
   notes?: string;
 }
 
@@ -247,12 +260,15 @@ export interface Customer {
   storeId?: string;
   createdBy?: string;
   name: string;
-  phone: string;
+  phone?: string;
   email?: string;
   address?: string;
+  openingBalance?: number;
   totalPurchases: number;
+  totalPaid?: number;
   outstandingBalance: number;
   lastPurchaseDate?: string;
+  lastPaymentDate?: string;
   createdAt: string;
 }
 
@@ -413,7 +429,14 @@ export interface PaymentRecord {
   partyName: string;
   amount: number;
   paymentMethod: PaymentMethod;
+  paymentSplits?: PaymentSplit[];
   date: string;
+  time?: string;
+  receiptNumber?: string;
+  remarks?: string;
+  balanceBefore?: number;
+  balanceAfter?: number;
+  isInitialSalePayment?: boolean;
   createdBy: string;
   createdByName: string;
   notes?: string;
@@ -438,6 +461,8 @@ export interface CashMemo {
   grandTotal: number;
   amountPaid: number;
   changeGiven: number;
+  outstandingBalance?: number;
+  paymentStatus?: BillPaymentStatus;
   paymentMethod: PaymentMethod;
   itemsCount: number;
 }

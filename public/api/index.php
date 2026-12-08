@@ -399,6 +399,21 @@ function sanitizeDatabaseState(array $data): array {
 
     $cleanSuppliers = $filterByDeleted($data['suppliers'] ?? []);
     $cleanCustomers = $filterByDeleted($data['customers'] ?? []);
+    foreach ($cleanCustomers as &$custRow) {
+        $tp = round(max(0, (float)($custRow['totalPurchases'] ?? 0)), 2);
+        $ob = round(max(0, (float)($custRow['outstandingBalance'] ?? 0)), 2);
+        $op = round(max(0, (float)($custRow['openingBalance'] ?? 0)), 2);
+        $derivedPaid = max(0, $op + $tp - $ob);
+        $custRow['phone'] = isset($custRow['phone']) ? trim((string)$custRow['phone']) : '';
+        $custRow['address'] = isset($custRow['address']) ? trim((string)$custRow['address']) : '';
+        $custRow['openingBalance'] = $op;
+        $custRow['totalPurchases'] = $tp;
+        $custRow['outstandingBalance'] = $ob;
+        $custRow['totalPaid'] = isset($custRow['totalPaid'])
+            ? round(max(0, (float)$custRow['totalPaid']), 2)
+            : round($derivedPaid, 2);
+    }
+    unset($custRow);
     $cleanSales = $filterByDeleted($data['sales'] ?? []);
     $cleanPurchases = $filterByDeleted($data['purchases'] ?? []);
     $cleanExpenses = $filterByDeleted($data['expenses'] ?? []);
@@ -477,6 +492,19 @@ function sanitizeDatabaseState(array $data): array {
             ? $additionalTotal
             : round((float)($sale['additionalChargesTotal'] ?? 0), 2);
 
+        $grand = round(max(0, (float)($sale['grandTotal'] ?? 0)), 2);
+        $pMethod = (string)($sale['paymentMethod'] ?? 'Cash');
+        $rawPaid = isset($sale['amountPaid']) ? (float)$sale['amountPaid'] : ($pMethod === 'Credit' ? 0.0 : $grand);
+        $paid = round(max(0, $rawPaid), 2);
+        $appliedPaid = min($grand, $paid);
+        $calcOut = round(max(0, $grand - $appliedPaid), 2);
+        $saleOut = isset($sale['outstandingBalance']) ? round(max(0, (float)$sale['outstandingBalance']), 2) : $calcOut;
+        $saleStatusPay = $saleOut <= 0.01 || $grand <= 0 ? 'Paid' : ($appliedPaid > 0.01 ? 'Partial Paid' : 'Unpaid');
+        $sale['amountPaid'] = $paid;
+        $sale['outstandingBalance'] = $saleOut;
+        $sale['paymentStatus'] = $sale['paymentStatus'] ?? $saleStatusPay;
+        if ($saleOut <= 0.01 || $grand <= 0) $sale['paymentStatus'] = 'Paid';
+
         $cashMemos[] = [
             'id' => 'memo-' . $sale['id'],
             'storeId' => DEFAULT_STORE_ID,
@@ -493,10 +521,12 @@ function sanitizeDatabaseState(array $data): array {
             'discountTotal' => (float)($sale['discountTotal'] ?? 0),
             'taxTotal' => (float)($sale['taxTotal'] ?? 0),
             'additionalChargesTotal' => (float)($sale['additionalChargesTotal'] ?? 0),
-            'grandTotal' => (float)($sale['grandTotal'] ?? 0),
-            'amountPaid' => (float)($sale['amountPaid'] ?? ($sale['grandTotal'] ?? 0)),
+            'grandTotal' => $grand,
+            'amountPaid' => $paid,
             'changeGiven' => (float)($sale['changeGiven'] ?? 0),
-            'paymentMethod' => $sale['paymentMethod'] ?? 'Cash',
+            'outstandingBalance' => $sale['outstandingBalance'],
+            'paymentStatus' => $sale['paymentStatus'],
+            'paymentMethod' => $pMethod,
             'itemsCount' => count($items),
             'status' => $sale['status'] ?? 'completed',
         ];
@@ -825,7 +855,49 @@ function getDatabaseConnection(string $sqliteFile): PDO {
         );
     ");
 
+    // Non-destructive additive migrations for existing live SQLite databases
+    ensureColumnExists($pdo, 'customers', 'opening_balance', 'REAL DEFAULT 0');
+    ensureColumnExists($pdo, 'customers', 'total_paid', 'REAL DEFAULT 0');
+    ensureColumnExists($pdo, 'customers', 'last_purchase_date', 'TEXT');
+    ensureColumnExists($pdo, 'customers', 'last_payment_date', 'TEXT');
+
+    ensureColumnExists($pdo, 'sales', 'outstanding_balance', 'REAL DEFAULT 0');
+    ensureColumnExists($pdo, 'sales', 'payment_status', "TEXT DEFAULT 'Paid'");
+    ensureColumnExists($pdo, 'sales', 'payment_splits_json', 'TEXT');
+    ensureColumnExists($pdo, 'sales', 'customer_phone', 'TEXT');
+    ensureColumnExists($pdo, 'sales', 'customer_address', 'TEXT');
+
+    ensureColumnExists($pdo, 'payments', 'type', 'TEXT');
+    ensureColumnExists($pdo, 'payments', 'party_name', 'TEXT');
+    ensureColumnExists($pdo, 'payments', 'payment_splits_json', 'TEXT');
+    ensureColumnExists($pdo, 'payments', 'time', 'TEXT');
+    ensureColumnExists($pdo, 'payments', 'receipt_number', 'TEXT');
+    ensureColumnExists($pdo, 'payments', 'remarks', 'TEXT');
+    ensureColumnExists($pdo, 'payments', 'balance_before', 'REAL DEFAULT 0');
+    ensureColumnExists($pdo, 'payments', 'balance_after', 'REAL DEFAULT 0');
+    ensureColumnExists($pdo, 'payments', 'is_initial_sale_payment', 'INTEGER DEFAULT 0');
+    ensureColumnExists($pdo, 'payments', 'created_by_name', 'TEXT');
+
+    $pdo->exec("
+        CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name);
+        CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone);
+        CREATE INDEX IF NOT EXISTS idx_sales_customer_id ON sales(customer_id);
+        CREATE INDEX IF NOT EXISTS idx_sales_payment_status ON sales(payment_status);
+        CREATE INDEX IF NOT EXISTS idx_payments_party ON payments(party_type, party_id);
+        CREATE INDEX IF NOT EXISTS idx_payments_reference ON payments(reference_id);
+    ");
+
     return $pdo;
+}
+
+function ensureColumnExists(PDO $pdo, string $table, string $column, string $definition): void {
+    $cols = $pdo->query('PRAGMA table_info("' . $table . '")')->fetchAll() ?: [];
+    foreach ($cols as $col) {
+        if (strcasecmp((string)($col['name'] ?? ''), $column) === 0) {
+            return;
+        }
+    }
+    $pdo->exec('ALTER TABLE "' . $table . '" ADD COLUMN "' . $column . '" ' . $definition);
 }
 
 function syncNormalizedTables(PDO $pdo, array $clean): void {
@@ -920,12 +992,15 @@ function syncNormalizedTables(PDO $pdo, array $clean): void {
 
     // Customers
     $pdo->exec('DELETE FROM customers');
-    $stmtCust = $pdo->prepare('INSERT OR REPLACE INTO customers (id, store_id, name, phone, address, total_purchases, outstanding_balance, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $stmtCust = $pdo->prepare('INSERT OR REPLACE INTO customers (id, store_id, name, phone, address, opening_balance, total_purchases, total_paid, outstanding_balance, last_purchase_date, last_payment_date, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     foreach (($clean['customers'] ?? []) as $c) {
         $stmtCust->execute([
             (string)$c['id'], DEFAULT_STORE_ID, (string)($c['name'] ?? ''), (string)($c['phone'] ?? ''),
-            (string)($c['address'] ?? ''), (float)($c['totalPurchases'] ?? 0), (float)($c['outstandingBalance'] ?? 0),
-            (string)($c['createdBy'] ?? 'usr-owner-1'), (string)($c['createdAt'] ?? $now),
+            (string)($c['address'] ?? ''), (float)($c['openingBalance'] ?? 0),
+            (float)($c['totalPurchases'] ?? 0), (float)($c['totalPaid'] ?? 0),
+            (float)($c['outstandingBalance'] ?? 0), (string)($c['lastPurchaseDate'] ?? ''),
+            (string)($c['lastPaymentDate'] ?? ''), (string)($c['createdBy'] ?? 'usr-owner-1'),
+            (string)($c['createdAt'] ?? $now),
         ]);
     }
 
@@ -955,7 +1030,7 @@ function syncNormalizedTables(PDO $pdo, array $clean): void {
     $pdo->exec('DELETE FROM sale_items');
     $pdo->exec('DELETE FROM sale_additional_charges');
     $pdo->exec('DELETE FROM cash_memos');
-    $stmtSale = $pdo->prepare('INSERT OR REPLACE INTO sales (id, store_id, invoice_number, date, time, staff_id, staff_name, customer_id, customer_name, subtotal, discount_total, tax_total, grand_total, amount_paid, payment_method, status, items_json, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $stmtSale = $pdo->prepare('INSERT OR REPLACE INTO sales (id, store_id, invoice_number, date, time, staff_id, staff_name, customer_id, customer_name, customer_phone, customer_address, subtotal, discount_total, tax_total, grand_total, amount_paid, outstanding_balance, payment_status, payment_method, payment_splits_json, status, items_json, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     $stmtSItem = $pdo->prepare('INSERT OR REPLACE INTO sale_items (id, sale_id, store_id, medicine_id, medicine_name, batch_id, batch_number, quantity, unit_price, purchase_cost, total_amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     $stmtSCharge = $pdo->prepare('INSERT OR REPLACE INTO sale_additional_charges (id, sale_id, store_id, invoice_number, charge_name, category, is_custom, amount, date, time, staff_id, staff_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     $stmtMemo = $pdo->prepare('INSERT OR REPLACE INTO cash_memos (id, store_id, sale_id, invoice_number, date, customer_name, grand_total, payment_method, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
@@ -963,10 +1038,12 @@ function syncNormalizedTables(PDO $pdo, array $clean): void {
         $stmtSale->execute([
             (string)$s['id'], DEFAULT_STORE_ID, (string)($s['invoiceNumber'] ?? ''), (string)($s['date'] ?? ''),
             (string)($s['time'] ?? ''), (string)($s['staffId'] ?? ''), (string)($s['staffName'] ?? ''),
-            (string)($s['customerId'] ?? ''), (string)($s['customerName'] ?? ''), (float)($s['subtotal'] ?? 0),
+            (string)($s['customerId'] ?? ''), (string)($s['customerName'] ?? ''), (string)($s['customerPhone'] ?? ''),
+            (string)($s['customerAddress'] ?? ''), (float)($s['subtotal'] ?? 0),
             (float)($s['discountTotal'] ?? 0), (float)($s['taxTotal'] ?? 0), (float)($s['grandTotal'] ?? 0),
-            (float)($s['amountPaid'] ?? 0), (string)($s['paymentMethod'] ?? 'Cash'), (string)($s['status'] ?? 'completed'),
-            json_encode($s['items'] ?? []), (string)($s['createdBy'] ?? 'usr-owner-1'),
+            (float)($s['amountPaid'] ?? 0), (float)($s['outstandingBalance'] ?? 0), (string)($s['paymentStatus'] ?? 'Paid'),
+            (string)($s['paymentMethod'] ?? 'Cash'), json_encode($s['paymentSplits'] ?? []),
+            (string)($s['status'] ?? 'completed'), json_encode($s['items'] ?? []), (string)($s['createdBy'] ?? 'usr-owner-1'),
         ]);
     }
     foreach (($clean['saleItems'] ?? []) as $si) {
@@ -1019,13 +1096,20 @@ function syncNormalizedTables(PDO $pdo, array $clean): void {
 
     // Payments
     $pdo->exec('DELETE FROM payments');
-    $stmtPay = $pdo->prepare('INSERT OR REPLACE INTO payments (id, store_id, party_type, party_id, reference_id, amount, payment_method, date, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    foreach (array_slice($clean['payments'] ?? [], 0, 500) as $pay) {
+    $stmtPay = $pdo->prepare('INSERT OR REPLACE INTO payments (id, store_id, party_type, type, party_id, party_name, reference_id, amount, payment_method, payment_splits_json, date, time, receipt_number, remarks, balance_before, balance_after, is_initial_sale_payment, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    foreach (array_slice($clean['payments'] ?? [], 0, 1500) as $pay) {
         if (!is_array($pay) || empty($pay['id'])) continue;
+        $pType = (string)($pay['type'] ?? '');
+        $pPartyType = (string)($pay['partyType'] ?? (strpos($pType, 'supplier') !== false || strpos($pType, 'purchase') !== false ? 'supplier' : ($pType === 'expense_payment' ? 'expense' : 'customer')));
         $stmtPay->execute([
-            (string)$pay['id'], DEFAULT_STORE_ID, (string)($pay['partyType'] ?? ''), (string)($pay['partyId'] ?? ''),
+            (string)$pay['id'], DEFAULT_STORE_ID, $pPartyType, $pType,
+            (string)($pay['partyId'] ?? ''), (string)($pay['partyName'] ?? ''),
             (string)($pay['referenceId'] ?? ''), (float)($pay['amount'] ?? 0), (string)($pay['paymentMethod'] ?? 'Cash'),
-            (string)($pay['date'] ?? ''), (string)($pay['createdBy'] ?? 'usr-owner-1'),
+            json_encode($pay['paymentSplits'] ?? []), (string)($pay['date'] ?? ''), (string)($pay['time'] ?? ''),
+            (string)($pay['receiptNumber'] ?? ''), (string)($pay['remarks'] ?? ($pay['notes'] ?? '')),
+            (float)($pay['balanceBefore'] ?? 0), (float)($pay['balanceAfter'] ?? 0),
+            !empty($pay['isInitialSalePayment']) ? 1 : 0, (string)($pay['createdBy'] ?? 'usr-owner-1'),
+            (string)($pay['createdByName'] ?? 'Store Staff'),
         ]);
     }
 
@@ -1134,8 +1218,12 @@ function reconstructFromRelationalTables(PDO $pdo): ?array {
         'name' => $c['name'] ?? '',
         'phone' => $c['phone'] ?? '',
         'address' => $c['address'] ?? '',
+        'openingBalance' => (float)($c['opening_balance'] ?? 0),
         'totalPurchases' => (float)($c['total_purchases'] ?? 0),
+        'totalPaid' => (float)($c['total_paid'] ?? 0),
         'outstandingBalance' => (float)($c['outstanding_balance'] ?? 0),
+        'lastPurchaseDate' => $c['last_purchase_date'] ?? '',
+        'lastPaymentDate' => $c['last_payment_date'] ?? '',
         'createdBy' => $c['created_by'] ?? 'usr-owner-1',
         'createdAt' => $c['created_at'] ?? '',
     ], $custRows);
@@ -1171,6 +1259,7 @@ function reconstructFromRelationalTables(PDO $pdo): ?array {
         $saleCharges = $chargesBySaleId[$sid] ?? [];
         $chargesTotal = 0.0;
         foreach ($saleCharges as $sc) $chargesTotal += (float)($sc['amount'] ?? 0);
+        $splits = json_decode((string)($s['payment_splits_json'] ?? '[]'), true);
         return [
             'id' => $s['id'],
             'storeId' => $s['store_id'] ?? DEFAULT_STORE_ID,
@@ -1181,6 +1270,8 @@ function reconstructFromRelationalTables(PDO $pdo): ?array {
             'staffName' => $s['staff_name'] ?? '',
             'customerId' => $s['customer_id'] ?? '',
             'customerName' => $s['customer_name'] ?? 'Walk-in Customer',
+            'customerPhone' => $s['customer_phone'] ?? '',
+            'customerAddress' => $s['customer_address'] ?? '',
             'subtotal' => (float)($s['subtotal'] ?? 0),
             'discountTotal' => (float)($s['discount_total'] ?? 0),
             'taxTotal' => (float)($s['tax_total'] ?? 0),
@@ -1188,12 +1279,46 @@ function reconstructFromRelationalTables(PDO $pdo): ?array {
             'additionalChargesTotal' => round($chargesTotal, 2),
             'grandTotal' => (float)($s['grand_total'] ?? 0),
             'amountPaid' => (float)($s['amount_paid'] ?? 0),
+            'outstandingBalance' => (float)($s['outstanding_balance'] ?? 0),
+            'paymentStatus' => $s['payment_status'] ?? 'Paid',
             'paymentMethod' => $s['payment_method'] ?? 'Cash',
+            'paymentSplits' => is_array($splits) && count($splits) > 0 ? $splits : null,
             'status' => $s['status'] ?? 'completed',
             'items' => json_decode((string)($s['items_json'] ?? '[]'), true) ?: [],
             'createdBy' => $s['created_by'] ?? 'usr-owner-1',
         ];
     }, $salesRows);
+
+    try {
+        $payRows = $pdo->query('SELECT * FROM payments')->fetchAll() ?: [];
+        $base['payments'] = array_map(function ($p) {
+            $splits = json_decode((string)($p['payment_splits_json'] ?? '[]'), true);
+            return [
+                'id' => $p['id'],
+                'storeId' => $p['store_id'] ?? DEFAULT_STORE_ID,
+                'type' => $p['type'] ?: (($p['party_type'] ?? 'customer') === 'supplier' ? 'supplier_payment' : 'customer_payment'),
+                'partyType' => $p['party_type'] ?? 'customer',
+                'partyId' => $p['party_id'] ?? '',
+                'partyName' => $p['party_name'] ?? '',
+                'referenceId' => $p['reference_id'] ?? '',
+                'amount' => (float)($p['amount'] ?? 0),
+                'paymentMethod' => $p['payment_method'] ?? 'Cash',
+                'paymentSplits' => is_array($splits) && count($splits) > 0 ? $splits : null,
+                'date' => $p['date'] ?? '',
+                'time' => $p['time'] ?? '',
+                'receiptNumber' => $p['receipt_number'] ?? '',
+                'remarks' => $p['remarks'] ?? '',
+                'notes' => $p['remarks'] ?? '',
+                'balanceBefore' => (float)($p['balance_before'] ?? 0),
+                'balanceAfter' => (float)($p['balance_after'] ?? 0),
+                'isInitialSalePayment' => !empty($p['is_initial_sale_payment']),
+                'createdBy' => $p['created_by'] ?? 'usr-owner-1',
+                'createdByName' => $p['created_by_name'] ?? 'Store Staff',
+            ];
+        }, $payRows);
+    } catch (Throwable $e) {
+        // Keep existing payments fallback
+    }
 
     $base['purchases'] = array_map(fn($p) => [
         'id' => $p['id'],
@@ -1520,6 +1645,7 @@ try {
             'purchases' => mergeCollectionById($existing['purchases'], $incoming['purchases'] ?? [], $deletedSet),
             'expenses' => mergeCollectionById($existing['expenses'], $incoming['expenses'] ?? [], $deletedSet),
             'adjustments' => mergeCollectionById($existing['adjustments'], $incoming['adjustments'] ?? [], $deletedSet),
+            'payments' => mergeCollectionById($existing['payments'] ?? [], $incoming['payments'] ?? [], $deletedSet),
             'auditLogs' => array_slice(mergeCollectionById($existing['auditLogs'], $incoming['auditLogs'] ?? [], $deletedSet), 0, 300),
             'notifications' => array_slice(mergeCollectionById($existing['notifications'], $incoming['notifications'] ?? [], $deletedSet), 0, 200),
             'staffMembers' => sanitizeStaffAccounts($mergedStaff),
@@ -1721,6 +1847,47 @@ try {
             unset($med, $b);
         }
 
+        $grandTotal = round(max(0, (float)($sale['grandTotal'] ?? 0)), 2);
+        $rawAmtPaid = isset($sale['amountPaid'])
+            ? (float)$sale['amountPaid']
+            : ((($sale['paymentMethod'] ?? 'Cash') === 'Credit') ? 0.0 : $grandTotal);
+        if (!is_finite($rawAmtPaid) || $rawAmtPaid < 0) {
+            sendJson(['success' => false, 'error' => 'Received amount cannot be negative'], 400);
+        }
+
+        $paymentSplits = [];
+        if (is_array($sale['paymentSplits'] ?? null)) {
+            foreach ($sale['paymentSplits'] as $sp) {
+                if (!is_array($sp)) continue;
+                $spAmt = round((float)($sp['amount'] ?? 0), 2);
+                if (!is_finite($spAmt) || $spAmt < 0) {
+                    sendJson(['success' => false, 'error' => 'Split payment amount cannot be negative'], 400);
+                }
+                if ($spAmt > 0) {
+                    $paymentSplits[] = [
+                        'method' => (string)($sp['method'] ?? 'Cash'),
+                        'amount' => $spAmt,
+                    ];
+                }
+            }
+        }
+
+        $amtPaid = round($rawAmtPaid, 2);
+        $appliedPaid = round(min($grandTotal, $amtPaid), 2);
+        $outstandingBalance = round(max(0, $grandTotal - $appliedPaid), 2);
+        $paymentStatus = ($outstandingBalance <= 0.01 || $grandTotal <= 0)
+            ? 'Paid'
+            : ($appliedPaid > 0.01 ? 'Partial Paid' : 'Unpaid');
+
+        $custId = trim((string)($sale['customerId'] ?? ''));
+        $custName = trim((string)($sale['customerName'] ?? 'Walk-in Customer'));
+        if ($outstandingBalance > 0.01) {
+            $lowerCust = strtolower($custName);
+            if ($custName === '' || ($custId === '' && in_array($lowerCust, ['walk-in customer', 'walk-in', 'walkin'], true))) {
+                sendJson(['success' => false, 'error' => 'Customer name is required for Credit or Partial Paid bills'], 400);
+            }
+        }
+
         $saleRecord = array_merge($sale, [
             'id' => $saleId,
             'storeId' => DEFAULT_STORE_ID,
@@ -1728,49 +1895,64 @@ try {
             'items' => $incomingItems,
             'additionalCharges' => $validCharges,
             'additionalChargesTotal' => $chargesTotal,
+            'grandTotal' => $grandTotal,
+            'amountPaid' => $amtPaid,
+            'outstandingBalance' => $outstandingBalance,
+            'paymentStatus' => $paymentStatus,
+            'paymentSplits' => count($paymentSplits) > 0 ? $paymentSplits : null,
             'status' => $sale['status'] ?? 'completed',
         ]);
         array_unshift($db['sales'], $saleRecord);
 
         // Update linked customer ledger
-        if (!empty($saleRecord['customerId'])) {
+        if ($custId !== '') {
             foreach ($db['customers'] as &$cust) {
-                if (($cust['id'] ?? '') === $saleRecord['customerId']) {
-                    $grandTotal = (float)($saleRecord['grandTotal'] ?? 0);
-                    $paid = (float)($saleRecord['amountPaid'] ?? 0);
-                    $cust['totalPurchases'] = (float)($cust['totalPurchases'] ?? 0) + $grandTotal;
+                if (($cust['id'] ?? '') === $custId) {
+                    $prevPaid = isset($cust['totalPaid'])
+                        ? (float)$cust['totalPaid']
+                        : max(0.0, (float)($cust['totalPurchases'] ?? 0) - (float)($cust['outstandingBalance'] ?? 0));
+                    $cust['totalPurchases'] = round((float)($cust['totalPurchases'] ?? 0) + $grandTotal, 2);
+                    $cust['totalPaid'] = round($prevPaid + $appliedPaid, 2);
                     $cust['lastPurchaseDate'] = $saleRecord['date'] ?? $todayStr;
-                    $unpaid = max(0, $grandTotal - $paid);
-                    if (($saleRecord['paymentMethod'] ?? '') === 'Credit' || $unpaid > 0) {
-                        $cust['outstandingBalance'] = (float)($cust['outstandingBalance'] ?? 0) + $unpaid;
+                    if ($appliedPaid > 0) {
+                        $cust['lastPaymentDate'] = $saleRecord['date'] ?? $todayStr;
+                    }
+                    if ($outstandingBalance > 0) {
+                        $cust['outstandingBalance'] = round((float)($cust['outstandingBalance'] ?? 0) + $outstandingBalance, 2);
                     }
                 }
             }
             unset($cust);
         }
 
-        // Record payment if amountPaid > 0
-        $amtPaid = (float)($saleRecord['amountPaid'] ?? 0);
-        if ($amtPaid > 0) {
+        // Record Payment ONLY for actual received money (appliedPaid > 0); unpaid credit is never counted as cash collected
+        if ($appliedPaid > 0) {
             array_unshift($db['payments'], [
                 'id' => 'pay-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4),
                 'storeId' => DEFAULT_STORE_ID,
+                'type' => 'customer_payment',
                 'partyType' => 'customer',
-                'partyId' => $saleRecord['customerId'] ?? '',
+                'partyId' => $custId,
+                'partyName' => $custName,
                 'referenceId' => $saleId,
-                'amount' => min($amtPaid, (float)($saleRecord['grandTotal'] ?? $amtPaid)),
+                'amount' => $appliedPaid,
                 'paymentMethod' => $saleRecord['paymentMethod'] ?? 'Cash',
+                'paymentSplits' => count($paymentSplits) > 0 ? $paymentSplits : null,
                 'date' => $saleRecord['date'] ?? $todayStr,
-                'createdBy' => $saleRecord['staffId'] ?? 'usr-owner-1',
+                'time' => $saleTime,
+                'isInitialSalePayment' => true,
+                'createdBy' => $staffId,
+                'createdByName' => $staffName,
+                'notes' => 'Payment for Invoice ' . $invNumber,
             ]);
         }
 
         array_unshift($db['auditLogs'], [
             'id' => 'log-' . round(microtime(true) * 1000),
             'action' => 'SALE_COMPLETED',
-            'description' => 'Dispensed invoice ' . ($saleRecord['invoiceNumber'] ?? $saleId) . ' for Rs. ' . ($saleRecord['grandTotal'] ?? 0) . ' via ' . ($saleRecord['paymentMethod'] ?? 'Cash'),
-            'userId' => $saleRecord['staffId'] ?? 'usr-owner-1',
-            'userName' => $saleRecord['staffName'] ?? 'Staff Cashier',
+            'description' => 'Dispensed invoice ' . ($saleRecord['invoiceNumber'] ?? $saleId) . ' for Rs. ' . ($saleRecord['grandTotal'] ?? 0) . ' (' . $paymentStatus . ') via ' . ($saleRecord['paymentMethod'] ?? 'Cash'),
+            'userId' => $staffId,
+            'userName' => $staffName,
             'userRole' => 'staff',
             'timestamp' => gmdate('c'),
         ]);
@@ -1804,8 +1986,49 @@ try {
             ? 'partially_returned'
             : 'returned';
         unset($ret['saleStatus']);
+
+        // Reconcile linked customer & sale credit balance accurately
+        $targetSale = &$db['sales'][$targetSaleIdx];
+        $saleMedRev = max(0.0, (float)($targetSale['grandTotal'] ?? 0) - (float)($targetSale['additionalChargesTotal'] ?? 0));
+        $priorReturnsRefund = 0.0;
+        foreach (($db['saleReturns'] ?? []) as $existingR) {
+            if (($existingR['saleId'] ?? '') === ($ret['saleId'] ?? '')) {
+                $priorReturnsRefund += (float)($existingR['totalRefund'] ?? 0);
+            }
+        }
+        $remainingCap = max(0.0, round($saleMedRev - $priorReturnsRefund, 2));
+        $effectiveRefund = round(min(max(0.0, (float)($ret['totalRefund'] ?? 0)), $remainingCap), 2);
+        $saleOut = isset($targetSale['outstandingBalance'])
+            ? max(0.0, (float)$targetSale['outstandingBalance'])
+            : max(0.0, (float)($targetSale['grandTotal'] ?? 0) - min((float)($targetSale['grandTotal'] ?? 0), (float)($targetSale['amountPaid'] ?? 0)));
+
+        $creditAdjusted = 0.0;
+        $cashRefunded = $effectiveRefund;
+        if (!empty($targetSale['customerId']) && $effectiveRefund > 0) {
+            foreach ($db['customers'] as &$cust) {
+                if (($cust['id'] ?? '') === $targetSale['customerId']) {
+                    $custOut = max(0.0, (float)($cust['outstandingBalance'] ?? 0));
+                    $creditAdjusted = round(min($custOut, $effectiveRefund), 2);
+                    $cashRefunded = round(max(0.0, $effectiveRefund - $creditAdjusted), 2);
+                    $cust['totalPurchases'] = round(max(0.0, (float)($cust['totalPurchases'] ?? 0) - $effectiveRefund), 2);
+                    $cust['outstandingBalance'] = round(max(0.0, $custOut - $creditAdjusted), 2);
+                    break;
+                }
+            }
+            unset($cust);
+        }
+        $saleCreditDrop = round(min($saleOut, $effectiveRefund), 2);
+        $newSaleOut = round(max(0.0, $saleOut - $saleCreditDrop), 2);
+        $targetSale['outstandingBalance'] = $newSaleOut;
+        if ($newSaleOut <= 0.01) {
+            $targetSale['paymentStatus'] = 'Paid';
+        }
+        $targetSale['status'] = $nextStatus;
+        unset($targetSale);
+
+        $ret['creditAdjusted'] = $creditAdjusted;
+        $ret['cashRefunded'] = $cashRefunded;
         array_unshift($db['saleReturns'], $ret);
-        $db['sales'][$targetSaleIdx]['status'] = $nextStatus;
         foreach (($ret['items'] ?? []) as $rItem) {
             $qty = (float)($rItem['quantity'] ?? 0);
             foreach ($db['medicines'] as &$med) {
@@ -1836,14 +2059,14 @@ try {
         array_unshift($db['auditLogs'], [
             'id' => 'log-' . round(microtime(true) * 1000),
             'action' => 'SALE_RETURN',
-            'description' => 'Processed return for Invoice ' . ($ret['invoiceNumber'] ?? ''),
+            'description' => 'Processed return for Invoice ' . ($ret['invoiceNumber'] ?? '') . ($creditAdjusted > 0 ? ' (Credit Adjusted Rs. ' . $creditAdjusted . ')' : ''),
             'userId' => $ret['staffId'] ?? 'usr-owner-1',
             'userName' => $ret['staffName'] ?? 'Store Staff',
             'userRole' => 'staff',
             'timestamp' => gmdate('c'),
         ]);
         $saved = writeDatabase($sqliteFile, $db);
-        sendJson(['success' => true, 'data' => $saved]);
+        sendJson(['success' => true, 'saleReturn' => $ret, 'data' => $saved]);
     }
 
     if (preg_match('#^/sale/([^/]+)$#', $route, $m) && $method === 'DELETE') {
@@ -1903,16 +2126,27 @@ try {
             }
         }
 
-        // Reverse linked customer totals
+        // Reverse linked customer totals (without double-subtracting amounts already adjusted by returns)
         if (!empty($targetSale['customerId'])) {
+            $alreadyReturnedPurchases = 0.0;
+            $alreadyCreditAdj = 0.0;
+            foreach (($db['saleReturns'] ?? []) as $r) {
+                if (($r['saleId'] ?? '') === $saleId) {
+                    $alreadyReturnedPurchases += (float)($r['totalRefund'] ?? 0);
+                    $alreadyCreditAdj += (float)($r['creditAdjusted'] ?? 0);
+                }
+            }
             foreach ($db['customers'] as &$cust) {
                 if (($cust['id'] ?? '') === $targetSale['customerId']) {
                     $grandTotal = (float)($targetSale['grandTotal'] ?? 0);
-                    $paid = (float)($targetSale['amountPaid'] ?? 0);
-                    $cust['totalPurchases'] = max(0, (float)($cust['totalPurchases'] ?? 0) - $grandTotal);
-                    $unpaid = max(0, $grandTotal - $paid);
-                    if (($targetSale['paymentMethod'] ?? '') === 'Credit' || $unpaid > 0) {
-                        $cust['outstandingBalance'] = max(0, (float)($cust['outstandingBalance'] ?? 0) - $unpaid);
+                    $paid = min($grandTotal, max(0.0, (float)($targetSale['amountPaid'] ?? 0)));
+                    $purchaseDrop = max(0.0, $grandTotal - $alreadyReturnedPurchases);
+                    $cust['totalPurchases'] = round(max(0.0, (float)($cust['totalPurchases'] ?? 0) - $purchaseDrop), 2);
+                    $cust['totalPaid'] = round(max(0.0, (float)($cust['totalPaid'] ?? 0) - $paid), 2);
+                    $unpaid = max(0.0, $grandTotal - $paid);
+                    $creditDrop = max(0.0, $unpaid - $alreadyCreditAdj);
+                    if (($targetSale['paymentMethod'] ?? '') === 'Credit' || $creditDrop > 0) {
+                        $cust['outstandingBalance'] = round(max(0.0, (float)($cust['outstandingBalance'] ?? 0) - $creditDrop), 2);
                     }
                 }
             }
@@ -2183,30 +2417,103 @@ try {
         sendJson(['success' => true, 'adjustment' => $adj, 'data' => $saved]);
     }
 
-    // 9. Customers
+    // 9. Customers & Udhaar Payments
     if ($method === 'POST' && $route === '/customer') {
         $cust = readJsonBody();
+        $cName = trim((string)($cust['name'] ?? ''));
+        if ($cName === '') {
+            sendJson(['success' => false, 'error' => 'Customer name is required'], 400);
+        }
+        $cPhone = trim((string)($cust['phone'] ?? ''));
+        $cAddr = trim((string)($cust['address'] ?? ''));
         $db = readDatabase($sqliteFile);
-        $cid = (string)($cust['id'] ?? ('cust-' . round(microtime(true) * 1000)));
-        $cust['id'] = $cid;
-        $cust['storeId'] = DEFAULT_STORE_ID;
+        $actor = getActorFromReq($db, $cust);
+        $cid = trim((string)($cust['id'] ?? ''));
+        if ($cid === '') {
+            $cid = 'cust-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4);
+        }
+
+        $isExistingUpdate = false;
+        foreach ($db['customers'] as $existingC) {
+            if (($existingC['id'] ?? '') === $cid) {
+                $isExistingUpdate = true;
+                break;
+            }
+        }
+
+        if (!$isExistingUpdate) {
+            $normPhone = preg_replace('/\D+/', '', $cPhone);
+            $normName = strtolower(preg_replace('/\s+/', ' ', $cName));
+            $normAddr = strtolower(preg_replace('/\s+/', ' ', $cAddr));
+            foreach ($db['customers'] as $existingC) {
+                $ePhone = preg_replace('/\D+/', '', trim((string)($existingC['phone'] ?? '')));
+                $eName = strtolower(preg_replace('/\s+/', ' ', trim((string)($existingC['name'] ?? ''))));
+                $eAddr = strtolower(preg_replace('/\s+/', ' ', trim((string)($existingC['address'] ?? ''))));
+                if ($normPhone !== '' && $ePhone !== '' && $normPhone === $ePhone) {
+                    sendJson(['success' => false, 'error' => 'A customer with this mobile number already exists (' . ($existingC['name'] ?? '') . ')'], 409);
+                }
+                if ($eName === $normName && $eAddr === $normAddr && ($normPhone === $ePhone)) {
+                    sendJson(['success' => false, 'error' => 'A matching customer profile already exists'], 409);
+                }
+            }
+        }
+
+        $custRecord = array_merge($cust, [
+            'id' => $cid,
+            'storeId' => DEFAULT_STORE_ID,
+            'name' => $cName,
+            'phone' => $cPhone,
+            'address' => $cAddr,
+            'openingBalance' => round(max(0.0, (float)($cust['openingBalance'] ?? 0)), 2),
+            'totalPurchases' => round(max(0.0, (float)($cust['totalPurchases'] ?? 0)), 2),
+            'totalPaid' => round(max(0.0, (float)($cust['totalPaid'] ?? 0)), 2),
+            'outstandingBalance' => round(max(0.0, (float)($cust['outstandingBalance'] ?? ($cust['openingBalance'] ?? 0))), 2),
+            'createdBy' => $cust['createdBy'] ?? ($actor['id'] ?? 'usr-owner-1'),
+            'createdAt' => (string)($cust['createdAt'] ?? gmdate('Y-m-d')),
+        ]);
+
         $db['deletedIds'] = array_values(array_filter($db['deletedIds'] ?? [], fn($d) => $d !== $cid));
         $db['customers'] = array_values(array_filter($db['customers'], fn($c) => ($c['id'] ?? '') !== $cid));
-        array_unshift($db['customers'], $cust);
+        array_unshift($db['customers'], $custRecord);
         $saved = writeDatabase($sqliteFile, $db);
-        sendJson(['success' => true, 'customer' => $cust, 'data' => $saved]);
+        sendJson(['success' => true, 'customer' => $custRecord, 'data' => $saved]);
     }
     if (preg_match('#^/customer/([^/]+)$#', $route, $m)) {
         $cid = urldecode($m[1]);
         $db = readDatabase($sqliteFile);
         if ($method === 'PUT') {
             $upd = readJsonBody();
-            foreach ($db['customers'] as &$c) if (($c['id'] ?? '') === $cid) $c = array_merge($c, $upd);
+            if (array_key_exists('name', $upd) && trim((string)$upd['name']) === '') {
+                sendJson(['success' => false, 'error' => 'Customer name cannot be empty'], 400);
+            }
+            $updatedCust = null;
+            foreach ($db['customers'] as &$c) {
+                if (($c['id'] ?? '') === $cid) {
+                    $c = array_merge($c, $upd, ['id' => $cid, 'storeId' => DEFAULT_STORE_ID]);
+                    if (isset($c['name'])) $c['name'] = trim((string)$c['name']);
+                    if (isset($c['phone'])) $c['phone'] = trim((string)$c['phone']);
+                    if (isset($c['address'])) $c['address'] = trim((string)$c['address']);
+                    $updatedCust = $c;
+                }
+            }
             unset($c);
+            if (!$updatedCust) {
+                sendJson(['success' => false, 'error' => 'Customer not found'], 404);
+            }
             $saved = writeDatabase($sqliteFile, $db);
-            sendJson(['success' => true, 'data' => $saved]);
+            sendJson(['success' => true, 'customer' => $updatedCust, 'data' => $saved]);
         }
         if ($method === 'DELETE') {
+            $targetCust = null;
+            foreach ($db['customers'] as $c) {
+                if (($c['id'] ?? '') === $cid) { $targetCust = $c; break; }
+            }
+            if (!$targetCust) {
+                sendJson(['success' => false, 'error' => 'Customer not found'], 404);
+            }
+            if ((float)($targetCust['outstandingBalance'] ?? 0) > 0.01) {
+                sendJson(['success' => false, 'error' => 'Cannot delete customer with outstanding Udhaar balance'], 400);
+            }
             $db['customers'] = array_values(array_filter($db['customers'], fn($c) => ($c['id'] ?? '') !== $cid));
             $db['deletedIds'][] = $cid;
             $saved = writeDatabase($sqliteFile, $db);
@@ -2216,30 +2523,101 @@ try {
     if ($method === 'POST' && preg_match('#^/customer/([^/]+)/payment$#', $route, $m)) {
         $cid = urldecode($m[1]);
         $body = readJsonBody();
-        $amt = (float)($body['amount'] ?? 0);
+        $amt = round((float)($body['amount'] ?? 0), 2);
+        if (!is_finite($amt) || $amt <= 0) {
+            sendJson(['success' => false, 'error' => 'Payment amount must be greater than zero'], 400);
+        }
+
         $db = readDatabase($sqliteFile);
         $actor = getActorFromReq($db, $body);
-        foreach ($db['customers'] as &$c) {
-            if (($c['id'] ?? '') === $cid) {
-                $c['outstandingBalance'] = max(0, (float)($c['outstandingBalance'] ?? 0) - $amt);
+        $paymentId = trim((string)($body['id'] ?? ''));
+        if ($paymentId !== '') {
+            foreach (($db['payments'] ?? []) as $existingPay) {
+                if (($existingPay['id'] ?? '') === $paymentId) {
+                    $custObj = null;
+                    foreach ($db['customers'] as $c) if (($c['id'] ?? '') === $cid) { $custObj = $c; break; }
+                    sendJson(['success' => true, 'duplicate' => true, 'payment' => $existingPay, 'customer' => $custObj, 'data' => $db]);
+                }
             }
         }
-        unset($c);
-        if ($amt > 0) {
-            array_unshift($db['payments'], [
-                'id' => 'pay-' . round(microtime(true) * 1000),
-                'storeId' => DEFAULT_STORE_ID,
-                'partyType' => 'customer',
-                'partyId' => $cid,
-                'referenceId' => $cid,
-                'amount' => $amt,
-                'paymentMethod' => $body['paymentMethod'] ?? 'Cash',
-                'date' => gmdate('Y-m-d'),
-                'createdBy' => $actor['id'] ?? 'usr-owner-1',
-            ]);
+
+        $custIdx = -1;
+        foreach ($db['customers'] as $idx => $c) {
+            if (($c['id'] ?? '') === $cid) {
+                $custIdx = $idx;
+                break;
+            }
         }
+        if ($custIdx < 0) {
+            sendJson(['success' => false, 'error' => 'Customer not found'], 404);
+        }
+
+        $currentOut = round(max(0.0, (float)($db['customers'][$custIdx]['outstandingBalance'] ?? 0)), 2);
+        if ($currentOut <= 0.009) {
+            sendJson(['success' => false, 'error' => 'Customer has no outstanding balance due'], 400);
+        }
+        if ($amt > $currentOut + 0.01) {
+            sendJson(['success' => false, 'error' => 'Payment amount cannot exceed total outstanding balance of Rs. ' . $currentOut], 400);
+        }
+
+        $actualPay = round(min($amt, $currentOut), 2);
+        $balanceAfter = round(max(0.0, $currentOut - $actualPay), 2);
+        $payDate = trim((string)($body['date'] ?? gmdate('Y-m-d')));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $payDate)) {
+            $payDate = gmdate('Y-m-d');
+        }
+        $payTime = trim((string)($body['time'] ?? gmdate('H:i:s')));
+        $payMethod = trim((string)($body['paymentMethod'] ?? 'Cash'));
+        $remarks = trim((string)($body['remarks'] ?? ($body['notes'] ?? '')));
+        $receiptNumber = trim((string)($body['receiptNumber'] ?? ('RCP-' . date('Y') . '-' . strtoupper(substr(md5(uniqid('', true)), 0, 5)))));
+
+        $prevPaid = isset($db['customers'][$custIdx]['totalPaid'])
+            ? max(0.0, (float)$db['customers'][$custIdx]['totalPaid'])
+            : max(0.0, (float)($db['customers'][$custIdx]['totalPurchases'] ?? 0) - $currentOut);
+
+        $db['customers'][$custIdx]['outstandingBalance'] = $balanceAfter;
+        $db['customers'][$custIdx]['totalPaid'] = round($prevPaid + $actualPay, 2);
+        $db['customers'][$custIdx]['lastPaymentDate'] = $payDate;
+        $updatedCust = $db['customers'][$custIdx];
+
+        if ($paymentId === '') {
+            $paymentId = 'pay-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4);
+        }
+        $paymentRecord = [
+            'id' => $paymentId,
+            'storeId' => DEFAULT_STORE_ID,
+            'type' => 'customer_payment',
+            'partyType' => 'customer',
+            'partyId' => $cid,
+            'partyName' => (string)($updatedCust['name'] ?? 'Customer'),
+            'referenceId' => $cid,
+            'amount' => $actualPay,
+            'paymentMethod' => $payMethod,
+            'date' => $payDate,
+            'time' => $payTime,
+            'receiptNumber' => $receiptNumber,
+            'remarks' => $remarks,
+            'notes' => $remarks !== '' ? $remarks : ('Udhaar payment received from ' . ($updatedCust['name'] ?? 'Customer')),
+            'balanceBefore' => $currentOut,
+            'balanceAfter' => $balanceAfter,
+            'isInitialSalePayment' => false,
+            'createdBy' => (string)($actor['id'] ?? 'usr-owner-1'),
+            'createdByName' => (string)($actor['fullName'] ?? 'Store Staff'),
+        ];
+        array_unshift($db['payments'], $paymentRecord);
+
+        array_unshift($db['auditLogs'], [
+            'id' => 'log-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4),
+            'action' => 'CUSTOMER_PAYMENT_RECEIVED',
+            'description' => 'Received Rs. ' . $actualPay . ' from ' . ($updatedCust['name'] ?? $cid) . ' via ' . $payMethod . ' (' . $receiptNumber . '). Remaining due: Rs. ' . $balanceAfter,
+            'userId' => (string)($actor['id'] ?? 'usr-owner-1'),
+            'userName' => (string)($actor['fullName'] ?? 'Store Staff'),
+            'userRole' => (string)($actor['role'] ?? 'staff'),
+            'timestamp' => gmdate('c'),
+        ]);
+
         $saved = writeDatabase($sqliteFile, $db);
-        sendJson(['success' => true, 'data' => $saved]);
+        sendJson(['success' => true, 'payment' => $paymentRecord, 'customer' => $updatedCust, 'data' => $saved]);
     }
 
     // 10. Suppliers

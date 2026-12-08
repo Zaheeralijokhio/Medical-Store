@@ -1,6 +1,76 @@
 {
   "sales": [
     {
+      "id": "sal-test-credit",
+      "date": "2026-11-30",
+      "time": "11:00:00",
+      "items": [],
+      "status": "completed",
+      "staffId": "usr-owner-1",
+      "storeId": "store-1",
+      "subtotal": 0,
+      "taxTotal": 0,
+      "createdBy": "usr-owner-1",
+      "staffName": "Owner",
+      "amountPaid": 0,
+      "customerId": "cust-test-ac",
+      "grandTotal": 500,
+      "changeGiven": 0,
+      "customerName": "Test Patient",
+      "discountTotal": 0,
+      "invoiceNumber": "INV-TEST-3",
+      "paymentMethod": "Credit",
+      "additionalCharges": [
+        {
+          "id": "sal-test-credit-chg-1",
+          "storeId": "store-1",
+          "saleId": "sal-test-credit",
+          "invoiceNumber": "INV-TEST-3",
+          "chargeName": "Doctor Fees",
+          "category": "Doctor Fees",
+          "isCustom": false,
+          "amount": 500,
+          "date": "2026-11-30",
+          "time": "11:00:00",
+          "staffId": "usr-owner-1",
+          "staffName": "Owner"
+        }
+      ],
+      "additionalChargesTotal": 500
+    },
+    {
+      "id": "sal-test-medonly",
+      "date": "2026-11-30",
+      "time": "10:00:00",
+      "items": [
+        {
+          "batchId": "bat-test-ac",
+          "quantity": 2,
+          "unitPrice": 50,
+          "medicineId": "med-test-ac",
+          "batchNumber": "B-AC1",
+          "totalAmount": 100,
+          "medicineName": "Panadol Test",
+          "purchaseCost": 30
+        }
+      ],
+      "status": "completed",
+      "staffId": "usr-owner-1",
+      "storeId": "store-1",
+      "subtotal": 100,
+      "taxTotal": 0,
+      "createdBy": "usr-owner-1",
+      "staffName": "Owner",
+      "amountPaid": 100,
+      "grandTotal": 100,
+      "changeGiven": 0,
+      "discountTotal": 0,
+      "invoiceNumber": "INV-TEST-1",
+      "paymentMethod": "Cash",
+      "additionalCharges": [],
+      "additionalChargesTotal": 0
+    },
+    {
       "id": "sal-e2e-1794630434998",
       "date": "2026-11-13",
       "time": "16:00:00",
@@ -146,6 +216,19 @@
   ],
   "expenses": [],
   "payments": [
+    {
+      "id": "pay-1796100460798-87h",
+      "date": "2026-11-30",
+      "type": "customer_payment",
+      "notes": "Payment for Invoice INV-TEST-1",
+      "amount": 100,
+      "storeId": "store-1",
+      "createdBy": "usr-owner-1",
+      "partyName": "Walk-in Customer",
+      "referenceId": "sal-test-medonly",
+      "createdByName": "Owner",
+      "paymentMethod": "Cash"
+    },
     {
       "id": "pay-1794630435093-7n5",
       "date": "2026-11-13",
@@ -323,6 +406,51 @@
   },
   "auditLogs": [
     {
+      "id": "log-1796100460837",
+      "action": "SALE_DELETED",
+      "userId": "usr-owner-1",
+      "userName": "Dr. Abdul Rehman (Owner)",
+      "userRole": "admin",
+      "timestamp": "2026-12-01T04:47:40.837Z",
+      "description": "Owner permanently deleted invoice INV-TEST-2 (Rs. 1880)"
+    },
+    {
+      "id": "log-1796100460815",
+      "action": "SALE_COMPLETED",
+      "userId": "usr-owner-1",
+      "userName": "Owner",
+      "userRole": "staff",
+      "timestamp": "2026-12-01T04:47:40.815Z",
+      "description": "Dispensed invoice INV-TEST-3 for Rs. 500 via Credit"
+    },
+    {
+      "id": "log-1796100460807",
+      "action": "SALE_COMPLETED",
+      "userId": "usr-owner-1",
+      "userName": "Owner",
+      "userRole": "staff",
+      "timestamp": "2026-12-01T04:47:40.807Z",
+      "description": "Dispensed invoice INV-TEST-2 for Rs. 1880 via Cash"
+    },
+    {
+      "id": "log-1796100460798",
+      "action": "SALE_COMPLETED",
+      "userId": "usr-owner-1",
+      "userName": "Owner",
+      "userRole": "staff",
+      "timestamp": "2026-12-01T04:47:40.798Z",
+      "description": "Dispensed invoice INV-TEST-1 for Rs. 100 via Cash"
+    },
+    {
+      "id": "log-1796100460775",
+      "action": "MEDICINE_CREATED",
+      "userId": "usr-owner-1",
+      "userName": "Dr. Abdul Rehman (Owner)",
+      "userRole": "admin",
+      "timestamp": "2026-12-01T04:47:40.775Z",
+      "description": "Registered formulation Panadol Test () with 20 units"
+    },
+    {
       "id": "log-1794668145104",
       "action": "MEDICINE_CREATED",
       "userId": "usr-owner-1",
@@ -481,6 +609,48 @@
   ],
   "cashMemos": [
     {
+      "id": "memo-sal-test-credit",
+      "storeId": "store-1",
+      "saleId": "sal-test-credit",
+      "invoiceNumber": "INV-TEST-3",
+      "date": "2026-11-30",
+      "time": "11:00:00",
+      "createdBy": "usr-owner-1",
+      "createdByName": "Owner",
+      "customerId": "cust-test-ac",
+      "customerName": "Test Patient",
+      "subtotal": 0,
+      "discountTotal": 0,
+      "taxTotal": 0,
+      "additionalChargesTotal": 500,
+      "grandTotal": 500,
+      "amountPaid": 0,
+      "changeGiven": 0,
+      "paymentMethod": "Credit",
+      "itemsCount": 0,
+      "status": "completed"
+    },
+    {
+      "id": "memo-sal-test-medonly",
+      "storeId": "store-1",
+      "saleId": "sal-test-medonly",
+      "invoiceNumber": "INV-TEST-1",
+      "date": "2026-11-30",
+      "time": "10:00:00",
+      "createdBy": "usr-owner-1",
+      "createdByName": "Owner",
+      "subtotal": 100,
+      "discountTotal": 0,
+      "taxTotal": 0,
+      "additionalChargesTotal": 0,
+      "grandTotal": 100,
+      "amountPaid": 100,
+      "changeGiven": 0,
+      "paymentMethod": "Cash",
+      "itemsCount": 1,
+      "status": "completed"
+    },
+    {
       "id": "memo-sal-e2e-1794630434998",
       "storeId": "store-1",
       "saleId": "sal-e2e-1794630434998",
@@ -524,8 +694,41 @@
       "status": "completed"
     }
   ],
-  "customers": [],
+  "customers": [
+    {
+      "id": "cust-test-ac",
+      "name": "Test Patient",
+      "phone": "03001234567",
+      "storeId": "store-1",
+      "createdAt": "2026-12-01",
+      "createdBy": "usr-owner-1",
+      "totalPurchases": 500,
+      "lastPurchaseDate": "2026-11-30",
+      "outstandingBalance": 500
+    }
+  ],
   "medicines": [
+    {
+      "id": "med-test-ac",
+      "name": "Panadol Test",
+      "batches": [
+        {
+          "id": "bat-test-ac",
+          "quantity": 18,
+          "salePrice": 50,
+          "expiryDate": "2028-12-31",
+          "batchNumber": "B-AC1",
+          "purchasePrice": 30
+        }
+      ],
+      "storeId": "store-1",
+      "category": "Pain Relief",
+      "createdBy": "usr-owner-1",
+      "genericName": "Paracetamol",
+      "totalQuantity": 18,
+      "fixedSalePrice": 50,
+      "fixedPurchasePrice": 30
+    },
     {
       "id": "med-test",
       "code": "med-test",
@@ -621,6 +824,19 @@
   ],
   "saleItems": [
     {
+      "batchId": "bat-test-ac",
+      "quantity": 2,
+      "unitPrice": 50,
+      "medicineId": "med-test-ac",
+      "batchNumber": "B-AC1",
+      "totalAmount": 100,
+      "medicineName": "Panadol Test",
+      "purchaseCost": 30,
+      "id": "sal-test-medonly-item-1",
+      "saleId": "sal-test-medonly",
+      "storeId": "store-1"
+    },
+    {
       "batchId": "bat-e2e-1794630434998",
       "quantity": 20,
       "unitPrice": 30,
@@ -660,73 +876,82 @@
       "storeId": "store-1",
       "name": "Analgesics & Antipyretics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-01T04:46:05.354Z"
+      "createdAt": "2026-12-08T08:19:59.792Z"
     },
     {
       "id": "cat-2",
       "storeId": "store-1",
       "name": "Antibiotics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-01T04:46:05.354Z"
+      "createdAt": "2026-12-08T08:19:59.792Z"
     },
     {
       "id": "cat-3",
       "storeId": "store-1",
       "name": "Gastrointestinal",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-01T04:46:05.354Z"
+      "createdAt": "2026-12-08T08:19:59.792Z"
     },
     {
       "id": "cat-4",
       "storeId": "store-1",
       "name": "Antihistamines & Respiratory",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-01T04:46:05.354Z"
+      "createdAt": "2026-12-08T08:19:59.792Z"
     },
     {
       "id": "cat-5",
       "storeId": "store-1",
       "name": "Cardiovascular & Hypertension",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-01T04:46:05.354Z"
+      "createdAt": "2026-12-08T08:19:59.792Z"
     },
     {
       "id": "cat-6",
       "storeId": "store-1",
       "name": "Antidiabetics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-01T04:46:05.354Z"
+      "createdAt": "2026-12-08T08:19:59.792Z"
     },
     {
       "id": "cat-7",
       "storeId": "store-1",
       "name": "Vitamins & Supplements",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-01T04:46:05.354Z"
+      "createdAt": "2026-12-08T08:19:59.792Z"
     },
     {
       "id": "cat-8",
       "storeId": "store-1",
       "name": "Dermatological",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-01T04:46:05.354Z"
+      "createdAt": "2026-12-08T08:19:59.792Z"
     },
     {
       "id": "cat-9",
       "storeId": "store-1",
       "name": "Surgical & First Aid",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-01T04:46:05.354Z"
+      "createdAt": "2026-12-08T08:19:59.792Z"
     },
     {
       "id": "cat-10",
       "storeId": "store-1",
+      "name": "Pain Relief",
+      "createdBy": "usr-owner-1",
+      "createdAt": "2026-12-08T08:19:59.792Z"
+    },
+    {
+      "id": "cat-11",
+      "storeId": "store-1",
       "name": "General",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-01T04:46:05.354Z"
+      "createdAt": "2026-12-08T08:19:59.792Z"
     }
   ],
-  "deletedIds": [],
+  "deletedIds": [
+    "sal-test-multi"
+  ],
   "adjustments": [
     {
       "id": "adj-e2e-1794630434998",
@@ -746,7 +971,7 @@
       "previousQuantity": 185
     }
   ],
-  "lastUpdated": "2026-12-01T04:46:05.355Z",
+  "lastUpdated": "2026-12-08T08:19:59.792Z",
   "saleReturns": [
     {
       "id": "ret-e2e-1794630434998",
@@ -901,6 +1126,70 @@
   ],
   "forceStaffReplace": false,
   "stockTransactions": [
+    {
+      "id": "stx-1796100460837-8t8j",
+      "type": "adjustment",
+      "batchId": "bat-test-ac",
+      "storeId": "store-1",
+      "createdBy": "usr-owner-1",
+      "timestamp": "2026-12-01T04:47:40.837Z",
+      "medicineId": "med-test-ac",
+      "batchNumber": "B-AC1",
+      "newQuantity": 18,
+      "referenceId": "sal-test-multi",
+      "medicineName": "Panadol Test",
+      "createdByName": "Store Owner",
+      "quantityChange": 3,
+      "previousQuantity": 15
+    },
+    {
+      "id": "stx-1796100460807-7zfa",
+      "type": "sale",
+      "batchId": "bat-test-ac",
+      "storeId": "store-1",
+      "createdBy": "usr-owner-1",
+      "timestamp": "2026-12-01T04:47:40.807Z",
+      "medicineId": "med-test-ac",
+      "batchNumber": "B-AC1",
+      "newQuantity": 15,
+      "referenceId": "sal-test-multi",
+      "medicineName": "Panadol Test",
+      "createdByName": "Owner",
+      "quantityChange": -3,
+      "previousQuantity": 18
+    },
+    {
+      "id": "stx-1796100460798-atpc",
+      "type": "sale",
+      "batchId": "bat-test-ac",
+      "storeId": "store-1",
+      "createdBy": "usr-owner-1",
+      "timestamp": "2026-12-01T04:47:40.798Z",
+      "medicineId": "med-test-ac",
+      "batchNumber": "B-AC1",
+      "newQuantity": 18,
+      "referenceId": "sal-test-medonly",
+      "medicineName": "Panadol Test",
+      "createdByName": "Owner",
+      "quantityChange": -2,
+      "previousQuantity": 20
+    },
+    {
+      "id": "stx-1796100460775-q6sp",
+      "type": "opening",
+      "batchId": "bat-test-ac",
+      "storeId": "store-1",
+      "createdBy": "usr-owner-1",
+      "timestamp": "2026-12-01T04:47:40.775Z",
+      "medicineId": "med-test-ac",
+      "batchNumber": "B-AC1",
+      "newQuantity": 20,
+      "referenceId": "med-test-ac",
+      "medicineName": "Panadol Test",
+      "createdByName": "Dr. Abdul Rehman (Owner)",
+      "quantityChange": 20,
+      "previousQuantity": 0
+    },
     {
       "id": "stx-1794630435081-lxd5",
       "type": "adjustment",
@@ -1159,5 +1448,20 @@
     }
   ],
   "forceMedicineReplace": true,
-  "saleAdditionalCharges": []
+  "saleAdditionalCharges": [
+    {
+      "id": "sal-test-credit-chg-1",
+      "storeId": "store-1",
+      "saleId": "sal-test-credit",
+      "invoiceNumber": "INV-TEST-3",
+      "chargeName": "Doctor Fees",
+      "category": "Doctor Fees",
+      "isCustom": false,
+      "amount": 500,
+      "date": "2026-11-30",
+      "time": "11:00:00",
+      "staffId": "usr-owner-1",
+      "staffName": "Owner"
+    }
+  ]
 }

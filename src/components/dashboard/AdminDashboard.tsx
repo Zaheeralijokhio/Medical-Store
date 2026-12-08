@@ -25,11 +25,15 @@ import {
   ChevronRight,
   ShieldAlert,
   Stethoscope,
+  Wallet,
+  CreditCard,
+  Banknote,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
   aggregateAdditionalChargesByCategory,
   formatPKR,
+  getDashboardCreditAndCollectionStats,
   getEffectiveSaleReturns,
   getSaleAdditionalChargesTotal,
   getSaleMedicineRevenue,
@@ -51,6 +55,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
     purchases,
     suppliers,
     customers,
+    payments,
     staffMembers,
     expenses,
     auditLogs,
@@ -62,6 +67,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
   // Today string YYYY-MM-DD (Asia/Karachi)
   const todayStr = useMemo(() => getStoreTodayDateStr(), []);
   const currentMonthStr = useMemo(() => todayStr.substring(0, 7), [todayStr]);
+
+  const creditCollectionStats = useMemo(
+    () => getDashboardCreditAndCollectionStats(sales || [], customers || [], payments || [], todayStr),
+    [sales, customers, payments, todayStr]
+  );
 
   // Inventory Aggregations
   const inventoryStats = useMemo(() => {
@@ -756,6 +766,150 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
               </div>
             ))}
           </div>
+        </div>
+      </div>
+
+      {/* Customer Credit, Partial Payment & Udhaar Summary (6 KPI Cards) */}
+      <div className="pro-card p-4 sm:p-5 rounded-2xl space-y-3.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+              <Wallet className="w-4 h-4 sm:w-5 sm:h-5 text-[#0F766E]" />
+              Customer Udhaar, Credit &amp; Payment Collections
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Real-time outstanding receivables, cash/digital collections today &amp; credit bill status
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('customer-udhaar')}
+            className="text-xs font-bold text-[#0F766E] hover:text-teal-800 flex items-center gap-1 self-start sm:self-auto shrink-0 cursor-pointer"
+          >
+            Open Customer Udhaar Management <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+          {/* 1. Total Outstanding Amount */}
+          <button
+            type="button"
+            onClick={() => onNavigate('customer-udhaar')}
+            className="text-left p-3.5 rounded-xl bg-rose-50/70 hover:bg-rose-100/70 border border-rose-200/80 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[10px] font-bold text-rose-700 uppercase tracking-wider">
+                Total Outstanding Amount
+              </span>
+              <Wallet className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+            </div>
+            <p className="text-base sm:text-lg font-black font-mono text-rose-700 mt-1.5 tabular-nums">
+              {formatPKR(creditCollectionStats.totalOutstandingAmount)}
+            </p>
+            <span className="text-[10px] text-rose-600 block mt-0.5">
+              Total customer udhaar due
+            </span>
+          </button>
+
+          {/* 2. Total Customers with Outstanding Balance */}
+          <button
+            type="button"
+            onClick={() => onNavigate('customer-udhaar')}
+            className="text-left p-3.5 rounded-xl bg-amber-50/70 hover:bg-amber-100/70 border border-amber-200/80 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider">
+                Customers with Due
+              </span>
+              <Users className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            </div>
+            <p className="text-base sm:text-lg font-black font-mono text-amber-800 mt-1.5 tabular-nums">
+              {creditCollectionStats.customersWithOutstandingCount}
+            </p>
+            <span className="text-[10px] text-amber-700 block mt-0.5">
+              Accounts with outstanding balance
+            </span>
+          </button>
+
+          {/* 3. Payments Received Today */}
+          <button
+            type="button"
+            onClick={() => onNavigate('customer-udhaar')}
+            className="text-left p-3.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-100/70 border border-emerald-200/80 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider">
+                Payments Received Today
+              </span>
+              <Banknote className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            </div>
+            <p className="text-base sm:text-lg font-black font-mono text-emerald-700 mt-1.5 tabular-nums">
+              {formatPKR(creditCollectionStats.paymentsReceivedToday)}
+            </p>
+            <span className="text-[10px] text-emerald-700 block mt-0.5 tabular-nums">
+              POS: {formatPKR(creditCollectionStats.posPaymentsToday, false)} · Udhaar: {formatPKR(creditCollectionStats.recoveryPaymentsToday, false)}
+            </span>
+          </button>
+
+          {/* 4. Partial Paid Bills */}
+          <button
+            type="button"
+            onClick={() => onNavigate('sales')}
+            className="text-left p-3.5 rounded-xl bg-orange-50/70 hover:bg-orange-100/70 border border-orange-200/80 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[10px] font-bold text-orange-800 uppercase tracking-wider">
+                Partial Paid Bills
+              </span>
+              <Clock className="w-3.5 h-3.5 text-orange-600 shrink-0" />
+            </div>
+            <p className="text-base sm:text-lg font-black font-mono text-orange-700 mt-1.5 tabular-nums">
+              {creditCollectionStats.partialPaidBillsCount}
+            </p>
+            <span className="text-[10px] text-orange-700 block mt-0.5">
+              Bills with remaining balance
+            </span>
+          </button>
+
+          {/* 5. Unpaid Bills */}
+          <button
+            type="button"
+            onClick={() => onNavigate('sales')}
+            className="text-left p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/90 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                Unpaid Bills
+              </span>
+              <AlertOctagon className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+            </div>
+            <p className="text-base sm:text-lg font-black font-mono text-slate-900 mt-1.5 tabular-nums">
+              {creditCollectionStats.unpaidBillsCount}
+            </p>
+            <span className="text-[10px] text-slate-500 block mt-0.5">
+              Full credit invoices
+            </span>
+          </button>
+
+          {/* 6. Total Credit Sales */}
+          <button
+            type="button"
+            onClick={() => onNavigate('customer-udhaar')}
+            className="text-left p-3.5 rounded-xl bg-teal-50/70 hover:bg-teal-100/70 border border-teal-200/80 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[10px] font-bold text-[#0F766E] uppercase tracking-wider">
+                Total Credit Sales
+              </span>
+              <CreditCard className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
+            </div>
+            <p className="text-base sm:text-lg font-black font-mono text-[#0F766E] mt-1.5 tabular-nums">
+              {formatPKR(creditCollectionStats.totalCreditSalesAmount)}
+            </p>
+            <span className="text-[10px] text-teal-700 block mt-0.5">
+              {creditCollectionStats.totalCreditSalesCount} credit/partial bill(s)
+            </span>
+          </button>
         </div>
       </div>
 

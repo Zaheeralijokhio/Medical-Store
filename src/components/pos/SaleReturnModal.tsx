@@ -13,7 +13,7 @@ import {
   Package,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { formatPKR, getSaleReturnedQtyMap } from '../../utils/helpers';
+import { formatPKR, getSaleOutstandingBalance, getSaleReturnedQtyMap } from '../../utils/helpers';
 import { Sale } from '../../types/pharmacy';
 
 interface SaleReturnModalProps {
@@ -270,9 +270,17 @@ export const SaleReturnModal: React.FC<SaleReturnModalProps> = ({
               </div>
 
               {/* Total Refund Banner */}
-              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 flex items-center justify-between font-bold text-amber-900">
-                <span>Calculated Refund to Customer:</span>
-                <span className="text-base font-mono font-black">{formatPKR(totalRefundAmount)}</span>
+              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 space-y-1 text-amber-900">
+                <div className="flex items-center justify-between font-bold">
+                  <span>Calculated Refund / Return Value:</span>
+                  <span className="text-base font-mono font-black">{formatPKR(totalRefundAmount)}</span>
+                </div>
+                {getSaleOutstandingBalance(matchedSale) > 0.01 && (
+                  <p className="text-[11px] text-amber-800">
+                    This bill has an outstanding Udhaar balance of{' '}
+                    <strong>{formatPKR(getSaleOutstandingBalance(matchedSale))}</strong>. Returning items will automatically reduce the customer&apos;s Udhaar balance first before any cash refund.
+                  </p>
+                )}
               </div>
             </div>
           )}

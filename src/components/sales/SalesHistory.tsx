@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useStore } from '../../context/StoreContext';
-import { Sale } from '../../types/pharmacy';
+import { BillPaymentStatus, Sale } from '../../types/pharmacy';
 import {
   formatPKR,
   exportToCSV,
@@ -33,6 +33,10 @@ import {
   getStoreTodayDateStr,
   getSaleAdditionalCharges,
   getSaleAdditionalChargesTotal,
+  getSaleAppliedPaid,
+  getSaleOutstandingBalance,
+  getSalePaymentMethodDisplay,
+  getSalePaymentStatus,
 } from '../../utils/helpers';
 import { InvoiceModal } from '../pos/InvoiceModal';
 import { SaleReturnModal } from '../pos/SaleReturnModal';
@@ -45,6 +49,7 @@ export const SalesHistory: React.FC = () => {
   const [scopeFilter, setScopeFilter] = useState<'all' | 'mine'>('all');
   const [selectedStaff, setSelectedStaff] = useState<string>('All');
   const [selectedPayment, setSelectedPayment] = useState<string>('All');
+  const [selectedPaymentStatus, setSelectedPaymentStatus] = useState<'All' | BillPaymentStatus>('All');
   const [dateFilter, setDateFilter] = useState<
     'all' | 'today' | 'yesterday' | 'week' | 'month' | 'single' | 'custom'
   >('all');
@@ -111,8 +116,19 @@ export const SalesHistory: React.FC = () => {
       // Staff filter
       if (selectedStaff !== 'All' && sale.staffId !== selectedStaff) return false;
 
-      // Payment filter
-      if (selectedPayment !== 'All' && sale.paymentMethod !== selectedPayment) return false;
+      // Payment filter (supports single & split payments)
+      if (selectedPayment !== 'All') {
+        const matchPrimary = sale.paymentMethod === selectedPayment;
+        const matchSplit =
+          Array.isArray(sale.paymentSplits) &&
+          sale.paymentSplits.some(sp => sp.method === selectedPayment);
+        if (!matchPrimary && !matchSplit) return false;
+      }
+
+      // Payment status filter (Paid / Partial Paid / Unpaid)
+      if (selectedPaymentStatus !== 'All' && getSalePaymentStatus(sale) !== selectedPaymentStatus) {
+        return false;
+      }
 
       // Search match
       if (q) {
@@ -133,6 +149,7 @@ export const SalesHistory: React.FC = () => {
     searchQuery,
     selectedStaff,
     selectedPayment,
+    selectedPaymentStatus,
     dateFilter,
     todayStr,
     yesterdayStr,
@@ -320,7 +337,10 @@ export const SalesHistory: React.FC = () => {
         AdditionalChargesTotal: getSaleAdditionalChargesTotal(s),
         AdditionalCharges: charges.map(c => `${c.chargeName}: Rs.${c.amount}`).join(' | '),
         GrandTotal: s.grandTotal,
-        PaymentMethod: s.paymentMethod,
+        PaymentMethod: getSalePaymentMethodDisplay(s),
+        PaymentStatus: getSalePaymentStatus(s),
+        AmountReceived: getSaleAppliedPaid(s),
+        OutstandingBalance: getSaleOutstandingBalance(s),
         Status: s.status,
       };
     });
@@ -426,7 +446,7 @@ export const SalesHistory: React.FC = () => {
 
       {/* Filters Bar */}
       <div className="p-4 pro-card space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
             <input
@@ -469,6 +489,20 @@ export const SalesHistory: React.FC = () => {
               <option value="EasyPaisa">EasyPaisa</option>
               <option value="JazzCash">JazzCash</option>
               <option value="Credit">Credit</option>
+            </select>
+          </div>
+
+          <div>
+            <select
+              value={selectedPaymentStatus}
+              onChange={e => setSelectedPaymentStatus(e.target.value as any)}
+              aria-label="Payment Status Filter"
+              className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white min-h-[40px]"
+            >
+              <option value="All">All Payment Statuses</option>
+              <option value="Paid">Paid</option>
+              <option value="Partial Paid">Partial Paid</option>
+              <option value="Unpaid">Unpaid</option>
             </select>
           </div>
 
@@ -722,7 +756,11 @@ export const SalesHistory: React.FC = () => {
             <p className="text-xs">No sales invoices found matching your filters.</p>
           </div>
         ) : (
-          filteredSales.map(sale => (
+          filteredSales.map(sale => {
+            const payStatus = getSalePaymentStatus(sale);
+            const appliedPaid = getSaleAppliedPaid(sale);
+            const outstanding = getSaleOutstandingBalance(sale);
+            return (
             <div key={sale.id} className="pro-card p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -740,24 +778,38 @@ export const SalesHistory: React.FC = () => {
                   <span className="font-mono font-black text-base text-slate-900 tabular-nums block">
                     {formatPKR(sale.grandTotal)}
                   </span>
-                  <span
-                    className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                      sale.status === 'completed'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-amber-100 text-amber-800'
-                    }`}
-                  >
-                    {sale.status}
-                  </span>
+                  <div className="flex items-center justify-end gap-1 mt-1">
+                    <span
+                      className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        payStatus === 'Paid'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : payStatus === 'Partial Paid'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-rose-100 text-rose-800'
+                      }`}
+                    >
+                      {payStatus}
+                    </span>
+                    {sale.status === 'returned' && (
+                      <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">
+                        returned
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
                 <div className="text-slate-600">
-                  <span className="font-semibold text-slate-800">{sale.items.length}</span> items ·{' '}
-                  <span className="font-semibold text-slate-800">{sale.paymentMethod}</span>
+                  <span className="font-semibold text-slate-800">{(sale.items || []).length}</span> items ·{' '}
+                  <span className="font-semibold text-slate-800">{getSalePaymentMethodDisplay(sale)}</span>
                 </div>
                 <div className="flex items-center gap-2">
+                  {outstanding > 0.01 && (
+                    <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-mono font-bold text-[10px] tabular-nums">
+                      Paid: {formatPKR(appliedPaid, false)} · Due: {formatPKR(outstanding)}
+                    </span>
+                  )}
                   {getSaleAdditionalChargesTotal(sale) > 0 && (
                     <span className="px-2 py-0.5 rounded-md bg-teal-50 text-[#0F766E] border border-teal-200 font-mono font-bold text-[10px] tabular-nums">
                       +{getSaleAdditionalCharges(sale).length} svc ({formatPKR(getSaleAdditionalChargesTotal(sale))})
@@ -792,7 +844,8 @@ export const SalesHistory: React.FC = () => {
                 )}
               </div>
             </div>
-          ))
+            );
+          })
         )}
       </div>
 
@@ -822,7 +875,11 @@ export const SalesHistory: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                filteredSales.map(sale => (
+                filteredSales.map(sale => {
+                  const payStatus = getSalePaymentStatus(sale);
+                  const appliedPaid = getSaleAppliedPaid(sale);
+                  const outstanding = getSaleOutstandingBalance(sale);
+                  return (
                   <tr key={sale.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3 px-3 font-mono font-bold text-[#0F766E]">
                       {sale.invoiceNumber}
@@ -841,7 +898,7 @@ export const SalesHistory: React.FC = () => {
                     </td>
                     <td className="py-3 px-3 text-center">
                       <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold">
-                        {sale.items.length} item{sale.items.length !== 1 ? 's' : ''}
+                        {(sale.items || []).length} item{(sale.items || []).length !== 1 ? 's' : ''}
                       </span>
                       {getSaleAdditionalCharges(sale).length > 0 && (
                         <span
@@ -856,25 +913,44 @@ export const SalesHistory: React.FC = () => {
                     </td>
                     <td className="py-3 px-3">
                       <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">
-                        {sale.paymentMethod}
+                        {getSalePaymentMethodDisplay(sale)}
                       </span>
+                      {outstanding > 0.01 && (
+                        <span className="block mt-1 text-[10px] font-mono text-slate-500">
+                          Paid: {formatPKR(appliedPaid, false)}
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-3 text-right font-mono tabular-nums text-emerald-700">
                       {sale.discountTotal > 0 ? `-${formatPKR(sale.discountTotal)}` : '-'}
                     </td>
                     <td className="py-3 px-3 text-right font-mono tabular-nums font-bold text-slate-900 text-sm">
                       {formatPKR(sale.grandTotal)}
+                      {outstanding > 0.01 && (
+                        <span className="block text-[10px] font-semibold text-rose-600">
+                          Due: {formatPKR(outstanding)}
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-3 text-center">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          sale.status === 'completed'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {sale.status}
-                      </span>
+                      <div className="flex flex-col items-center gap-1">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            payStatus === 'Paid'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : payStatus === 'Partial Paid'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-rose-100 text-rose-800'
+                          }`}
+                        >
+                          {payStatus}
+                        </span>
+                        {sale.status === 'returned' && (
+                          <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-slate-200 text-slate-700">
+                            returned
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-3 text-right">
                       <div className="inline-flex items-center justify-end gap-1.5">
@@ -898,7 +974,8 @@ export const SalesHistory: React.FC = () => {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
