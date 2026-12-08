@@ -19,6 +19,9 @@ import {
   CheckCircle2,
   Trash2,
   AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  BarChart3,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useStore } from '../../context/StoreContext';
@@ -42,7 +45,27 @@ export const SalesHistory: React.FC = () => {
   const [scopeFilter, setScopeFilter] = useState<'all' | 'mine'>('all');
   const [selectedStaff, setSelectedStaff] = useState<string>('All');
   const [selectedPayment, setSelectedPayment] = useState<string>('All');
-  const [dateFilter, setDateFilter] = useState<'today' | 'week' | 'month' | 'all'>('all');
+  const [dateFilter, setDateFilter] = useState<
+    'all' | 'today' | 'yesterday' | 'week' | 'month' | 'single' | 'custom'
+  >('all');
+
+  const todayStr = useMemo(() => getStoreTodayDateStr(), []);
+
+  // Safe YYYY-MM-DD day offset using noon UTC to avoid DST/timezone shifts
+  const shiftDateStr = (baseYmd: string, deltaDays: number): string => {
+    const dt = new Date(`${baseYmd}T12:00:00Z`);
+    if (Number.isNaN(dt.getTime())) return baseYmd;
+    dt.setUTCDate(dt.getUTCDate() + deltaDays);
+    return dt.toISOString().slice(0, 10);
+  };
+
+  const yesterdayStr = useMemo(() => shiftDateStr(todayStr, -1), [todayStr]);
+  const weekStartStr = useMemo(() => shiftDateStr(todayStr, -6), [todayStr]);
+
+  const [specificDate, setSpecificDate] = useState<string>(() => todayStr);
+  const [customStartDate, setCustomStartDate] = useState<string>(() => `${todayStr.substring(0, 7)}-01`);
+  const [customEndDate, setCustomEndDate] = useState<string>(() => todayStr);
+  const [showDateAnalysis, setShowDateAnalysis] = useState<boolean>(true);
 
   const [selectedSaleForView, setSelectedSaleForView] = useState<Sale | null>(null);
   const [showReturnModal, setShowReturnModal] = useState(false);
@@ -61,17 +84,29 @@ export const SalesHistory: React.FC = () => {
     return sales || [];
   }, [sales, scopeFilter, currentUser?.id]);
 
-  const todayStr = useMemo(() => getStoreTodayDateStr(), []);
+  const matchesDateMode = (rawDate?: string): boolean => {
+    const d = String(rawDate || '').slice(0, 10);
+    if (dateFilter === 'all') return true;
+    if (!d) return false;
+    if (dateFilter === 'today') return d === todayStr;
+    if (dateFilter === 'yesterday') return d === yesterdayStr;
+    if (dateFilter === 'week') return d >= weekStartStr && d <= todayStr;
+    if (dateFilter === 'month') return d.startsWith(todayStr.substring(0, 7));
+    if (dateFilter === 'single') return d === specificDate;
+    if (dateFilter === 'custom') {
+      const start = customStartDate || '0000-01-01';
+      const end = customEndDate || '9999-12-31';
+      return start <= end ? d >= start && d <= end : d >= end && d <= start;
+    }
+    return true;
+  };
 
   // Filter sales
   const filteredSales = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
 
     return effectiveStaffSales.filter(sale => {
-      // Date filter
-      const saleDate = String(sale?.date || '');
-      if (dateFilter === 'today' && saleDate !== todayStr) return false;
-      if (dateFilter === 'month' && !saleDate.startsWith(todayStr.substring(0, 7))) return false;
+      if (!matchesDateMode(sale?.date)) return false;
 
       // Staff filter
       if (selectedStaff !== 'All' && sale.staffId !== selectedStaff) return false;
@@ -93,7 +128,19 @@ export const SalesHistory: React.FC = () => {
 
       return true;
     });
-  }, [effectiveStaffSales, searchQuery, selectedStaff, selectedPayment, dateFilter, todayStr]);
+  }, [
+    effectiveStaffSales,
+    searchQuery,
+    selectedStaff,
+    selectedPayment,
+    dateFilter,
+    todayStr,
+    yesterdayStr,
+    weekStartStr,
+    specificDate,
+    customStartDate,
+    customEndDate,
+  ]);
 
   // Effective returns computed safely (prevents double-deduction & handles cross-day returns)
   const effectiveReturns = useMemo(
@@ -104,14 +151,26 @@ export const SalesHistory: React.FC = () => {
   const filteredEffectiveReturns = useMemo(() => {
     return effectiveReturns.filter(er => {
       if (er.effectiveRefund <= 0) return false;
-      if (dateFilter === 'today' && er.returnDate !== todayStr) return false;
-      if (dateFilter === 'month' && !er.returnDate.startsWith(todayStr.substring(0, 7))) return false;
+      if (!matchesDateMode(er.returnDate)) return false;
       if (scopeFilter === 'mine' && currentUser?.id && er.returnRecord.staffId !== currentUser.id) return false;
       if (selectedStaff !== 'All' && er.returnRecord.staffId !== selectedStaff) return false;
       if (selectedPayment !== 'All' && er.sale.paymentMethod !== selectedPayment) return false;
       return true;
     });
-  }, [effectiveReturns, dateFilter, todayStr, scopeFilter, currentUser?.id, selectedStaff, selectedPayment]);
+  }, [
+    effectiveReturns,
+    dateFilter,
+    todayStr,
+    yesterdayStr,
+    weekStartStr,
+    specificDate,
+    customStartDate,
+    customEndDate,
+    scopeFilter,
+    currentUser?.id,
+    selectedStaff,
+    selectedPayment,
+  ]);
 
   const filteredReturnsTotal = filteredEffectiveReturns.reduce((sum, er) => sum + er.effectiveRefund, 0);
   const totalEffectiveRefundedAll = effectiveReturns.reduce((sum, er) => sum + er.effectiveRefund, 0);
@@ -124,6 +183,125 @@ export const SalesHistory: React.FC = () => {
     (sum, s) => sum + getSaleAdditionalChargesTotal(s),
     0
   );
+
+  // Date-Wise Summary Breakdown for professional daily analysis
+  const dateWiseBreakdown = useMemo(() => {
+    interface DailySummary {
+      date: string;
+      dayLabel: string;
+      invoiceCount: number;
+      completedCount: number;
+      returnedCount: number;
+      grossTotal: number;
+      medicineGross: number;
+      servicesTotal: number;
+      discountsTotal: number;
+      returnsDeducted: number;
+      netTotal: number;
+      cashTotal: number;
+      digitalTotal: number;
+    }
+
+    const dayMap = new Map<string, DailySummary>();
+    const ensureDay = (dateKey: string): DailySummary => {
+      let row = dayMap.get(dateKey);
+      if (!row) {
+        let dayLabel = '';
+        try {
+          dayLabel = new Intl.DateTimeFormat('en-US', {
+            weekday: 'short',
+            timeZone: 'UTC',
+          }).format(new Date(`${dateKey}T12:00:00Z`));
+        } catch {
+          dayLabel = '';
+        }
+        row = {
+          date: dateKey,
+          dayLabel,
+          invoiceCount: 0,
+          completedCount: 0,
+          returnedCount: 0,
+          grossTotal: 0,
+          medicineGross: 0,
+          servicesTotal: 0,
+          discountsTotal: 0,
+          returnsDeducted: 0,
+          netTotal: 0,
+          cashTotal: 0,
+          digitalTotal: 0,
+        };
+        dayMap.set(dateKey, row);
+      }
+      return row;
+    };
+
+    filteredSales.forEach(s => {
+      const d = String(s.date || '').slice(0, 10);
+      if (!d) return;
+      const row = ensureDay(d);
+      const grand = Number(s.grandTotal || 0);
+      const svc = getSaleAdditionalChargesTotal(s);
+      const medRev = Math.max(0, grand - svc);
+      row.invoiceCount += 1;
+      if (s.status === 'returned') row.returnedCount += 1;
+      else row.completedCount += 1;
+      row.grossTotal += grand;
+      row.medicineGross += medRev;
+      row.servicesTotal += svc;
+      row.discountsTotal += Number(s.discountTotal || 0);
+      if ((s.paymentMethod || 'Cash') === 'Cash') row.cashTotal += grand;
+      else row.digitalTotal += grand;
+    });
+
+    if (!searchQuery.trim()) {
+      filteredEffectiveReturns.forEach(er => {
+        const d = er.returnDate;
+        if (!d) return;
+        const row = ensureDay(d);
+        row.returnsDeducted += er.effectiveRefund;
+      });
+    }
+
+    return Array.from(dayMap.values())
+      .map(r => ({
+        ...r,
+        grossTotal: Number(r.grossTotal.toFixed(2)),
+        medicineGross: Number(r.medicineGross.toFixed(2)),
+        servicesTotal: Number(r.servicesTotal.toFixed(2)),
+        discountsTotal: Number(r.discountsTotal.toFixed(2)),
+        returnsDeducted: Number(r.returnsDeducted.toFixed(2)),
+        netTotal: Number((r.grossTotal - r.returnsDeducted).toFixed(2)),
+        cashTotal: Number(r.cashTotal.toFixed(2)),
+        digitalTotal: Number(r.digitalTotal.toFixed(2)),
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [filteredSales, filteredEffectiveReturns, searchQuery]);
+
+  const activePeriodLabel = useMemo(() => {
+    if (dateFilter === 'today') return `Today (${todayStr})`;
+    if (dateFilter === 'yesterday') return `Yesterday (${yesterdayStr})`;
+    if (dateFilter === 'week') return `Last 7 Days (${weekStartStr} to ${todayStr})`;
+    if (dateFilter === 'month') return `Current Month (${todayStr.substring(0, 7)})`;
+    if (dateFilter === 'single') return `Date: ${specificDate}`;
+    if (dateFilter === 'custom') return `${customStartDate || '...'} to ${customEndDate || '...'}`;
+    return 'All Dates';
+  }, [dateFilter, todayStr, yesterdayStr, weekStartStr, specificDate, customStartDate, customEndDate]);
+
+  const handleExportDateSummaryCSV = () => {
+    const rows = dateWiseBreakdown.map(d => ({
+      Date: d.date,
+      Day: d.dayLabel,
+      TotalInvoices: d.invoiceCount,
+      MedicineSalesPKR: d.medicineGross,
+      AdditionalServicesPKR: d.servicesTotal,
+      DiscountsPKR: d.discountsTotal,
+      ReturnsDeductedPKR: d.returnsDeducted,
+      NetDailySalesPKR: d.netTotal,
+      CashVolumePKR: d.cashTotal,
+      DigitalOrCreditPKR: d.digitalTotal,
+    }));
+    exportToCSV(`Date_Wise_Sales_Analysis_${getStoreTodayDateStr()}`, rows);
+  };
 
   const handleExportCSV = () => {
     const rows = filteredSales.map(s => {
@@ -217,6 +395,7 @@ export const SalesHistory: React.FC = () => {
             {formatPKR(totalVolume)}
           </h4>
           <span className="text-[11px] text-slate-400">
+            {dateFilter !== 'all' ? `${activePeriodLabel} · ` : ''}
             {filteredSales.length} invoices in view
             {totalAdditionalCharges > 0 ? ` · Services: ${formatPKR(totalAdditionalCharges)}` : ''}
           </span>
@@ -259,15 +438,21 @@ export const SalesHistory: React.FC = () => {
             />
           </div>
 
-          <div>
+          <div className="relative">
+            <Calendar className="w-4 h-4 text-[#0F766E] absolute left-3 top-3 pointer-events-none" />
             <select
               value={dateFilter}
               onChange={e => setDateFilter(e.target.value as any)}
-              className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:bg-white min-h-[40px]"
+              aria-label="Date Filter Mode"
+              className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[40px]"
             >
               <option value="all">All Dates</option>
               <option value="today">Today Only</option>
+              <option value="yesterday">Yesterday</option>
+              <option value="week">Last 7 Days (This Week)</option>
               <option value="month">Current Month</option>
+              <option value="single">Specific Date (Pick Day)</option>
+              <option value="custom">Custom Date Range</option>
             </select>
           </div>
 
@@ -283,6 +468,7 @@ export const SalesHistory: React.FC = () => {
               <option value="Bank Transfer">Bank Transfer</option>
               <option value="EasyPaisa">EasyPaisa</option>
               <option value="JazzCash">JazzCash</option>
+              <option value="Credit">Credit</option>
             </select>
           </div>
 
@@ -301,7 +487,232 @@ export const SalesHistory: React.FC = () => {
             </select>
           </div>
         </div>
+
+        {/* Professional Quick Date Preset Bar & Custom / Specific Date Pickers */}
+        <div className="pt-2.5 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: 'all', label: 'All Dates' },
+                { id: 'today', label: 'Today' },
+                { id: 'yesterday', label: 'Yesterday' },
+                { id: 'week', label: 'Last 7 Days' },
+                { id: 'month', label: 'This Month' },
+                { id: 'single', label: 'Specific Date' },
+                { id: 'custom', label: 'Date Range' },
+              ] as const
+            ).map(preset => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => setDateFilter(preset.id)}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                  dateFilter === preset.id
+                    ? 'bg-[#0F766E] text-white shadow-xs'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {dateFilter === 'single' && (
+              <div className="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setSpecificDate(shiftDateStr(specificDate || todayStr, -1))}
+                  title="Previous Day"
+                  className="p-1 rounded-lg hover:bg-slate-200 text-slate-600 transition-colors"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <input
+                  type="date"
+                  value={specificDate}
+                  onChange={e => setSpecificDate(e.target.value || todayStr)}
+                  aria-label="Select specific date"
+                  className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-mono font-bold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                />
+                <button
+                  type="button"
+                  onClick={() => setSpecificDate(shiftDateStr(specificDate || todayStr, 1))}
+                  title="Next Day"
+                  className="p-1 rounded-lg hover:bg-slate-200 text-slate-600 transition-colors"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {dateFilter === 'custom' && (
+              <div className="flex flex-wrap items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-xs">
+                <span className="text-[10px] font-bold uppercase text-slate-500">From</span>
+                <input
+                  type="date"
+                  value={customStartDate}
+                  onChange={e => setCustomStartDate(e.target.value)}
+                  aria-label="Start date"
+                  className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                />
+                <span className="text-[10px] font-bold uppercase text-slate-500">To</span>
+                <input
+                  type="date"
+                  value={customEndDate}
+                  onChange={e => setCustomEndDate(e.target.value)}
+                  aria-label="End date"
+                  className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-mono font-semibold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                />
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowDateAnalysis(v => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                showDateAnalysis
+                  ? 'bg-teal-50 border-teal-200 text-[#0F766E]'
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              {showDateAnalysis ? 'Hide Date-Wise Analysis' : 'Show Date-Wise Analysis'}
+            </button>
+          </div>
+        </div>
       </div>
+
+      {/* Professional Date-Wise Sales Analysis Table */}
+      {showDateAnalysis && (
+        <div className="pro-card overflow-hidden">
+          <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/50">
+            <div>
+              <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-[#0F766E]" />
+                Date-Wise Sales &amp; Collection Analysis
+                <span className="px-2 py-0.5 rounded-md bg-teal-50 text-[#0F766E] border border-teal-200/80 text-[10px] font-mono font-bold">
+                  {activePeriodLabel}
+                </span>
+              </h4>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Daily breakdown of invoices, medicine revenue, additional services, returns deducted &amp; net sales ({dateWiseBreakdown.length} active day{dateWiseBreakdown.length !== 1 ? 's' : ''})
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {dateFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setDateFilter('all')}
+                  className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 font-semibold text-[11px] transition-colors"
+                >
+                  Reset Date Filter
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleExportDateSummaryCSV}
+                disabled={dateWiseBreakdown.length === 0}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-50 text-slate-700 font-semibold text-[11px] transition-colors"
+              >
+                <Download className="w-3.5 h-3.5 text-slate-500" /> Export Daily CSV
+              </button>
+            </div>
+          </div>
+
+          {dateWiseBreakdown.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-400">
+              No daily transactions recorded for {activePeriodLabel}.
+            </div>
+          ) : (
+            <div className="overflow-x-auto max-h-[320px] overflow-y-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+                  <tr>
+                    <th className="py-2.5 px-3">Date</th>
+                    <th className="py-2.5 px-3 text-center">Invoices</th>
+                    <th className="py-2.5 px-3 text-right">Medicine Sales</th>
+                    <th className="py-2.5 px-3 text-right">Services</th>
+                    <th className="py-2.5 px-3 text-right">Discounts</th>
+                    <th className="py-2.5 px-3 text-right">Returns</th>
+                    <th className="py-2.5 px-3 text-right">Net Daily Total</th>
+                    <th className="py-2.5 px-3 text-right">Drill-Down</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {dateWiseBreakdown.map(day => {
+                    const isSelectedSingle = dateFilter === 'single' && specificDate === day.date;
+                    return (
+                      <tr
+                        key={day.date}
+                        className={`transition-colors ${
+                          isSelectedSingle ? 'bg-teal-50/70' : 'hover:bg-slate-50/70'
+                        }`}
+                      >
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-bold text-slate-900">{day.date}</span>
+                            {day.dayLabel && (
+                              <span className="text-[10px] text-slate-500 font-medium">{day.dayLabel}</span>
+                            )}
+                            {day.date === todayStr && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold">
+                                Today
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-center tabular-nums">
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[11px]">
+                            {day.invoiceCount}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
+                          {formatPKR(day.medicineGross)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#0F766E] font-semibold">
+                          {day.servicesTotal > 0 ? formatPKR(day.servicesTotal) : '-'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-700">
+                          {day.discountsTotal > 0 ? `-${formatPKR(day.discountsTotal)}` : '-'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-amber-700 font-semibold">
+                          {day.returnsDeducted > 0 ? `-${formatPKR(day.returnsDeducted)}` : '-'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums font-extrabold text-slate-900">
+                          {formatPKR(day.netTotal)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          {isSelectedSingle ? (
+                            <button
+                              type="button"
+                              onClick={() => setDateFilter('all')}
+                              className="px-2.5 py-1 rounded-lg bg-[#0F766E] text-white font-bold text-[10px]"
+                            >
+                              Showing All &times;
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSpecificDate(day.date);
+                                setDateFilter('single');
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#0F766E] font-bold text-[10px] transition-colors"
+                            >
+                              View Invoices
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* MOBILE CARDS VIEW (<768px) */}
       <div className="md:hidden space-y-3">
