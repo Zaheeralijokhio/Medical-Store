@@ -409,6 +409,12 @@ export const POSScreen: React.FC = () => {
       { method: 'EasyPaisa', amount: 0 },
     ]);
     setSaleNotes('');
+    setSelectedCustomerId('');
+    setCustomerName('Walk-in Customer');
+    setCustomerPhone('');
+    setCustomerAddress('');
+    setCustomerSearch('');
+    setShowCustomerDropdown(false);
     setErrorMessage('');
   };
 
@@ -622,14 +628,48 @@ export const POSScreen: React.FC = () => {
       return;
     }
 
-    if (
-      outstandingBalance > 0.01 &&
-      (!selectedCustomerId ||
-        !customerName.trim() ||
-        customerName.trim().toLowerCase() === 'walk-in customer')
-    ) {
+    const trimmedCustName = customerName.trim();
+    const isWalkInName =
+      !trimmedCustName ||
+      ['walk-in customer', 'walk-in', 'walkin'].includes(trimmedCustName.toLowerCase());
+
+    let resolvedCustomerId = selectedCustomerId;
+    let resolvedCustomerName = trimmedCustName || 'Walk-in Customer';
+    let resolvedCustomerPhone = customerPhone.trim();
+    let resolvedCustomerAddress = customerAddress.trim();
+
+    if (!resolvedCustomerId && !isWalkInName) {
+      const exactMatches = customers.filter(
+        c => String(c.name || '').trim().toLowerCase() === trimmedCustName.toLowerCase()
+      );
+      if (exactMatches.length === 1) {
+        resolvedCustomerId = exactMatches[0].id;
+        resolvedCustomerName = exactMatches[0].name;
+        resolvedCustomerPhone = resolvedCustomerPhone || exactMatches[0].phone || '';
+        resolvedCustomerAddress = resolvedCustomerAddress || exactMatches[0].address || '';
+      } else if (outstandingBalance > 0.01) {
+        const autoCustRes = addCustomer({
+          name: trimmedCustName,
+          phone: resolvedCustomerPhone,
+          address: resolvedCustomerAddress,
+        });
+        if (!autoCustRes.success || !autoCustRes.customer) {
+          setErrorMessage(
+            autoCustRes.error ||
+              'Could not register customer for Partial / Credit sale. Please select an existing customer or add Mobile/Address.'
+          );
+          return;
+        }
+        resolvedCustomerId = autoCustRes.customer.id;
+        resolvedCustomerName = autoCustRes.customer.name;
+        resolvedCustomerPhone = autoCustRes.customer.phone || '';
+        resolvedCustomerAddress = autoCustRes.customer.address || '';
+      }
+    }
+
+    if (outstandingBalance > 0.01 && (!resolvedCustomerId || isWalkInName)) {
       setErrorMessage(
-        'Customer name is required for Credit / Partial Paid / Unpaid bills. Select or add a customer above.'
+        'Customer name is required for Credit / Partial Paid / Unpaid bills. Enter or select a customer above.'
       );
       return;
     }
@@ -652,10 +692,10 @@ export const POSScreen: React.FC = () => {
     }));
 
     const result = processSale({
-      customerId: selectedCustomerId || undefined,
-      customerName: customerName.trim() || 'Walk-in Customer',
-      customerPhone: customerPhone || undefined,
-      customerAddress: customerAddress || undefined,
+      customerId: resolvedCustomerId || undefined,
+      customerName: resolvedCustomerName,
+      customerPhone: resolvedCustomerPhone || undefined,
+      customerAddress: resolvedCustomerAddress || undefined,
       items: saleItems,
       additionalCharges: additionalCharges.map(c => ({
         id: c.id,
@@ -1183,17 +1223,46 @@ export const POSScreen: React.FC = () => {
                   type="text"
                   value={customerName}
                   onChange={e => {
-                    setCustomerName(e.target.value);
-                    if (selectedCustomerId && selectedCustomerObj && e.target.value !== selectedCustomerObj.name) {
-                      setSelectedCustomerId('');
-                      setCustomerPhone('');
-                      setCustomerAddress('');
+                    const val = e.target.value;
+                    setCustomerName(val);
+                    const matched = customers.find(
+                      c => String(c.name || '').trim().toLowerCase() === val.trim().toLowerCase()
+                    );
+                    if (matched) {
+                      setSelectedCustomerId(matched.id);
+                      setCustomerPhone(matched.phone || '');
+                      setCustomerAddress(matched.address || '');
+                    } else {
+                      if (selectedCustomerId) {
+                        setSelectedCustomerId('');
+                      }
                     }
                   }}
                   placeholder="Customer Name"
                   className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 font-medium"
                 />
               </div>
+
+              {!selectedCustomerObj &&
+                customerName.trim() !== '' &&
+                !['walk-in customer', 'walk-in', 'walkin'].includes(customerName.trim().toLowerCase()) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-0.5">
+                    <input
+                      type="text"
+                      value={customerPhone}
+                      onChange={e => setCustomerPhone(e.target.value)}
+                      placeholder="Mobile (Optional)"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] text-slate-700"
+                    />
+                    <input
+                      type="text"
+                      value={customerAddress}
+                      onChange={e => setCustomerAddress(e.target.value)}
+                      placeholder="Address (Optional)"
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] text-slate-700"
+                    />
+                  </div>
+                )}
 
               {selectedCustomerObj && (
                 <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-teal-200 text-[11px]">
@@ -1583,7 +1652,7 @@ export const POSScreen: React.FC = () => {
                   <span className="font-mono font-bold text-slate-900">{formatPKR(grandTotal)}</span>
                 </div>
 
-                {/* Amount Received + Split Mode Toggle */}
+                {/* Amount Received + Settlement Quick Modes + Split Toggle */}
                 {!isSplitPayment ? (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
@@ -1602,8 +1671,13 @@ export const POSScreen: React.FC = () => {
                               : String(grandTotal)
                           }
                           onChange={e => {
+                            const nextVal = e.target.value;
                             setHasCustomAmountReceived(true);
-                            setAmountReceivedInput(e.target.value);
+                            setAmountReceivedInput(nextVal);
+                            const numVal = Number(nextVal || 0);
+                            if (paymentMethod === 'Credit' && Number.isFinite(numVal) && numVal > 0) {
+                              setPaymentMethod('Cash');
+                            }
                           }}
                           className="w-full text-right font-mono font-bold text-xs text-slate-900 bg-transparent focus:outline-hidden"
                         />
@@ -1615,10 +1689,15 @@ export const POSScreen: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setIsSplitPayment(true);
-                          setHasCustomAmountReceived(false);
+                          const targetSplitTotal =
+                            hasCustomAmountReceived && appliedReceived > 0 && appliedReceived < grandTotal
+                              ? appliedReceived
+                              : grandTotal;
+                          const firstHalf = Number((targetSplitTotal / 2).toFixed(2));
+                          const secondHalf = Number(Math.max(0, targetSplitTotal - firstHalf).toFixed(2));
                           setPaymentSplits([
-                            { method: 'Cash', amount: Number((grandTotal / 2).toFixed(2)) },
-                            { method: 'EasyPaisa', amount: Number((grandTotal - Number((grandTotal / 2).toFixed(2))).toFixed(2)) },
+                            { method: 'Cash', amount: firstHalf },
+                            { method: 'EasyPaisa', amount: secondHalf },
                           ]);
                         }}
                         className="text-[10px] font-bold text-[#0F766E] hover:underline"
@@ -1634,20 +1713,33 @@ export const POSScreen: React.FC = () => {
                             setAmountReceivedInput(String(grandTotal));
                             if (paymentMethod === 'Credit') setPaymentMethod('Cash');
                           }}
-                          className="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-[#0F766E] font-bold text-[10px]"
+                          className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                            billPaymentStatus === 'Paid'
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-emerald-50 hover:bg-emerald-100 text-[#0F766E]'
+                          }`}
                         >
-                          Full
+                          Full Paid
                         </button>
                         <button
                           type="button"
                           onClick={() => {
                             setHasCustomAmountReceived(true);
-                            setAmountReceivedInput(String(Number((grandTotal / 2).toFixed(2))));
                             if (paymentMethod === 'Credit') setPaymentMethod('Cash');
+                            const half = Number((grandTotal / 2).toFixed(2));
+                            setAmountReceivedInput(
+                              appliedReceived > 0.01 && appliedReceived < grandTotal - 0.01
+                                ? String(appliedReceived)
+                                : String(half)
+                            );
                           }}
-                          className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[10px]"
+                          className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                            billPaymentStatus === 'Partial Paid'
+                              ? 'bg-amber-600 text-white'
+                              : 'bg-amber-50 hover:bg-amber-100 text-amber-800'
+                          }`}
                         >
-                          50%
+                          Partial Paid
                         </button>
                         <button
                           type="button"
@@ -1656,7 +1748,11 @@ export const POSScreen: React.FC = () => {
                             setAmountReceivedInput('0');
                             setPaymentMethod('Credit');
                           }}
-                          className="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[10px]"
+                          className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                            billPaymentStatus === 'Unpaid'
+                              ? 'bg-rose-600 text-white'
+                              : 'bg-rose-50 hover:bg-rose-100 text-rose-700'
+                          }`}
                         >
                           Unpaid (0)
                         </button>
@@ -1766,11 +1862,10 @@ export const POSScreen: React.FC = () => {
                   </p>
                 )}
                 {outstandingBalance > 0.01 &&
-                  (!selectedCustomerId ||
-                    !customerName.trim() ||
-                    customerName.trim().toLowerCase() === 'walk-in customer') && (
+                  (!customerName.trim() ||
+                    ['walk-in customer', 'walk-in', 'walkin'].includes(customerName.trim().toLowerCase())) && (
                     <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
-                      Select or add a customer in the Customer Information box above to record Udhaar (Rs. {outstandingBalance.toLocaleString('en-PK')}).
+                      Enter a Customer Name or select a customer above to record Udhaar (Rs. {outstandingBalance.toLocaleString('en-PK')}).
                     </p>
                   )}
               </div>
@@ -1789,11 +1884,12 @@ export const POSScreen: React.FC = () => {
                       type="button"
                       onClick={() => {
                         setIsSplitPayment(false);
+                        const wasCredit = paymentMethod === 'Credit';
                         setPaymentMethod(method);
                         if (method === 'Credit') {
                           setHasCustomAmountReceived(true);
                           setAmountReceivedInput('0');
-                        } else if (hasCustomAmountReceived && Number(amountReceivedInput) === 0) {
+                        } else if (wasCredit && hasCustomAmountReceived && Number(amountReceivedInput || 0) === 0) {
                           setHasCustomAmountReceived(false);
                           setAmountReceivedInput('');
                         }

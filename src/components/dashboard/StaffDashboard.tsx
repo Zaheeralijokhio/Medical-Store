@@ -92,7 +92,7 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) =>
   );
 
   const storeTodayAllSales = useMemo(
-    () => (sales || []).filter(s => s && s.date === todayStr),
+    () => (sales || []).filter(s => s && String(s.date || '').slice(0, 10) === todayStr),
     [sales, todayStr]
   );
 
@@ -274,6 +274,11 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) =>
           </h3>
           <p className="text-[11px] sm:text-xs text-slate-500 group-hover:text-teal-100 mt-1.5 tabular-nums transition-colors">
             Your shift: <span className="font-bold text-teal-700 group-hover:text-white">{formatPKR(myTotalRevenueToday)}</span>
+            {creditCollectionStats.recoveryPaymentsToday > 0.01 && (
+              <span className="ml-1 text-emerald-700 group-hover:text-emerald-100 font-semibold">
+                · +Udhaar {formatPKR(creditCollectionStats.recoveryPaymentsToday, false)}
+              </span>
+            )}
           </p>
         </div>
 

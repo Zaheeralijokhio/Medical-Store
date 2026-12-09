@@ -44,7 +44,7 @@ import { SaleReturnModal } from '../pos/SaleReturnModal';
 
 export const SalesHistory: React.FC = () => {
   const { currentUser, isAdmin, isOwner } = useAuth();
-  const { sales, saleReturns, settings, staffMembers, deleteSale } = useStore();
+  const { sales, saleReturns, payments, settings, staffMembers, deleteSale } = useStore();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [scopeFilter, setScopeFilter] = useState<'all' | 'mine'>('all');
@@ -191,18 +191,83 @@ export const SalesHistory: React.FC = () => {
   ]);
 
   const filteredReturnsTotal = filteredEffectiveReturns.reduce((sum, er) => sum + er.effectiveRefund, 0);
+  const filteredCashReturnsTotal = filteredEffectiveReturns.reduce((sum, er) => sum + er.effectiveCashRefunded, 0);
   const totalEffectiveRefundedAll = effectiveReturns.reduce((sum, er) => sum + er.effectiveRefund, 0);
 
-  // Aggregate totals (net after returns for the selected period)
-  const grossVolume = filteredSales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0);
-  const totalVolume = Number((grossVolume - (searchQuery.trim() ? 0 : filteredReturnsTotal)).toFixed(2));
+  const saleIdSet = useMemo(
+    () => new Set((sales || []).filter(Boolean).map(s => s.id)),
+    [sales]
+  );
+
+  // Subsequent Udhaar recovery payments matching current filters (included in Today's Sale & Date-Wise Collections)
+  const filteredRecoveryPayments = useMemo(() => {
+    if (selectedPaymentStatus === 'Unpaid' || selectedPaymentStatus === 'Partial Paid') {
+      return [];
+    }
+    const q = searchQuery.toLowerCase().trim();
+    return (payments || []).filter(p => {
+      if (
+        !p ||
+        p.type !== 'customer_payment' ||
+        p.isInitialSalePayment ||
+        saleIdSet.has(p.referenceId)
+      ) {
+        return false;
+      }
+      if (!matchesDateMode(p.date)) return false;
+      if (scopeFilter === 'mine' && currentUser?.id && p.createdBy !== currentUser.id) return false;
+      if (selectedStaff !== 'All' && p.createdBy !== selectedStaff) return false;
+      if (selectedPayment !== 'All' && p.paymentMethod !== selectedPayment) return false;
+      if (q) {
+        const matchParty = String(p.partyName || '').toLowerCase().includes(q);
+        const matchRec = String(p.receiptNumber || '').toLowerCase().includes(q);
+        const matchStaff = String(p.createdByName || '').toLowerCase().includes(q);
+        if (!matchParty && !matchRec && !matchStaff) return false;
+      }
+      return true;
+    });
+  }, [
+    payments,
+    saleIdSet,
+    selectedPaymentStatus,
+    searchQuery,
+    scopeFilter,
+    currentUser?.id,
+    selectedStaff,
+    selectedPayment,
+    dateFilter,
+    todayStr,
+    yesterdayStr,
+    weekStartStr,
+    specificDate,
+    customStartDate,
+    customEndDate,
+  ]);
+
+  // Aggregate totals: actual collected cash/digital revenue (POS Paid + Udhaar Recoveries - Cash Refunds)
+  const billedVolume = filteredSales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0);
+  const posCollectedVolume = filteredSales.reduce((sum, s) => sum + getSaleAppliedPaid(s), 0);
+  const udhaarRecoveredVolume = filteredRecoveryPayments.reduce(
+    (sum, p) => sum + Math.max(0, Number(p.amount || 0)),
+    0
+  );
+  const unpaidDueVolume = filteredSales
+    .filter(s => s.status !== 'returned')
+    .reduce((sum, s) => sum + getSaleOutstandingBalance(s), 0);
+  const totalVolume = Number(
+    (
+      posCollectedVolume +
+      udhaarRecoveredVolume -
+      (searchQuery.trim() ? 0 : filteredCashReturnsTotal)
+    ).toFixed(2)
+  );
   const totalDiscounts = filteredSales.reduce((sum, s) => sum + Number(s.discountTotal || 0), 0);
   const totalAdditionalCharges = filteredSales.reduce(
     (sum, s) => sum + getSaleAdditionalChargesTotal(s),
     0
   );
 
-  // Date-Wise Summary Breakdown for professional daily analysis
+  // Date-Wise Summary Breakdown for professional daily analysis (POS + Udhaar Recoveries - Cash Refunds)
   const dateWiseBreakdown = useMemo(() => {
     interface DailySummary {
       date: string;
@@ -214,7 +279,11 @@ export const SalesHistory: React.FC = () => {
       medicineGross: number;
       servicesTotal: number;
       discountsTotal: number;
+      posCollected: number;
+      udhaarCollected: number;
+      unpaidDue: number;
       returnsDeducted: number;
+      cashReturnsDeducted: number;
       netTotal: number;
       cashTotal: number;
       digitalTotal: number;
@@ -243,7 +312,11 @@ export const SalesHistory: React.FC = () => {
           medicineGross: 0,
           servicesTotal: 0,
           discountsTotal: 0,
+          posCollected: 0,
+          udhaarCollected: 0,
+          unpaidDue: 0,
           returnsDeducted: 0,
+          cashReturnsDeducted: 0,
           netTotal: 0,
           cashTotal: 0,
           digitalTotal: 0,
@@ -260,6 +333,8 @@ export const SalesHistory: React.FC = () => {
       const grand = Number(s.grandTotal || 0);
       const svc = getSaleAdditionalChargesTotal(s);
       const medRev = Math.max(0, grand - svc);
+      const applied = getSaleAppliedPaid(s);
+      const due = s.status === 'returned' ? 0 : getSaleOutstandingBalance(s);
       row.invoiceCount += 1;
       if (s.status === 'returned') row.returnedCount += 1;
       else row.completedCount += 1;
@@ -267,8 +342,23 @@ export const SalesHistory: React.FC = () => {
       row.medicineGross += medRev;
       row.servicesTotal += svc;
       row.discountsTotal += Number(s.discountTotal || 0);
-      if ((s.paymentMethod || 'Cash') === 'Cash') row.cashTotal += grand;
-      else row.digitalTotal += grand;
+      row.posCollected += applied;
+      row.unpaidDue += due;
+      if (applied > 0) {
+        if ((s.paymentMethod || 'Cash') === 'Cash' || s.paymentMethod === 'Credit') row.cashTotal += applied;
+        else row.digitalTotal += applied;
+      }
+    });
+
+    filteredRecoveryPayments.forEach(p => {
+      const d = String(p.date || '').slice(0, 10);
+      if (!d) return;
+      const amt = Math.max(0, Number(p.amount || 0));
+      if (amt <= 0) return;
+      const row = ensureDay(d);
+      row.udhaarCollected += amt;
+      if ((p.paymentMethod || 'Cash') === 'Cash') row.cashTotal += amt;
+      else row.digitalTotal += amt;
     });
 
     if (!searchQuery.trim()) {
@@ -277,6 +367,7 @@ export const SalesHistory: React.FC = () => {
         if (!d) return;
         const row = ensureDay(d);
         row.returnsDeducted += er.effectiveRefund;
+        row.cashReturnsDeducted += er.effectiveCashRefunded;
       });
     }
 
@@ -287,13 +378,17 @@ export const SalesHistory: React.FC = () => {
         medicineGross: Number(r.medicineGross.toFixed(2)),
         servicesTotal: Number(r.servicesTotal.toFixed(2)),
         discountsTotal: Number(r.discountsTotal.toFixed(2)),
+        posCollected: Number(r.posCollected.toFixed(2)),
+        udhaarCollected: Number(r.udhaarCollected.toFixed(2)),
+        unpaidDue: Number(r.unpaidDue.toFixed(2)),
         returnsDeducted: Number(r.returnsDeducted.toFixed(2)),
-        netTotal: Number((r.grossTotal - r.returnsDeducted).toFixed(2)),
+        cashReturnsDeducted: Number(r.cashReturnsDeducted.toFixed(2)),
+        netTotal: Number((r.posCollected + r.udhaarCollected - r.cashReturnsDeducted).toFixed(2)),
         cashTotal: Number(r.cashTotal.toFixed(2)),
         digitalTotal: Number(r.digitalTotal.toFixed(2)),
       }))
       .sort((a, b) => b.date.localeCompare(a.date));
-  }, [filteredSales, filteredEffectiveReturns, searchQuery]);
+  }, [filteredSales, filteredRecoveryPayments, filteredEffectiveReturns, searchQuery]);
 
   const activePeriodLabel = useMemo(() => {
     if (dateFilter === 'today') return `Today (${todayStr})`;
@@ -310,13 +405,18 @@ export const SalesHistory: React.FC = () => {
       Date: d.date,
       Day: d.dayLabel,
       TotalInvoices: d.invoiceCount,
-      MedicineSalesPKR: d.medicineGross,
+      BilledTotalPKR: d.grossTotal,
+      MedicineBilledPKR: d.medicineGross,
       AdditionalServicesPKR: d.servicesTotal,
       DiscountsPKR: d.discountsTotal,
+      POSCollectedPKR: d.posCollected,
+      UdhaarRecoveredPKR: d.udhaarCollected,
       ReturnsDeductedPKR: d.returnsDeducted,
-      NetDailySalesPKR: d.netTotal,
-      CashVolumePKR: d.cashTotal,
-      DigitalOrCreditPKR: d.digitalTotal,
+      CashRefundsPKR: d.cashReturnsDeducted,
+      UnpaidDuePKR: d.unpaidDue,
+      NetCollectedDailySalesPKR: d.netTotal,
+      CashCollectedPKR: d.cashTotal,
+      DigitalCollectedPKR: d.digitalTotal,
     }));
     exportToCSV(`Date_Wise_Sales_Analysis_${getStoreTodayDateStr()}`, rows);
   };
@@ -410,15 +510,17 @@ export const SalesHistory: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="p-4 pro-card">
           <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-            Filtered Total Volume
+            Filtered Total Collected
           </span>
           <h4 className="text-xl font-black text-slate-900 mt-1 tabular-nums">
             {formatPKR(totalVolume)}
           </h4>
-          <span className="text-[11px] text-slate-400">
+          <span className="text-[11px] text-slate-500 block mt-0.5 tabular-nums">
             {dateFilter !== 'all' ? `${activePeriodLabel} · ` : ''}
-            {filteredSales.length} invoices in view
-            {totalAdditionalCharges > 0 ? ` · Services: ${formatPKR(totalAdditionalCharges)}` : ''}
+            {filteredSales.length} inv · Billed: {formatPKR(billedVolume, false)}
+            {udhaarRecoveredVolume > 0 ? ` · +Udhaar: ${formatPKR(udhaarRecoveredVolume, false)}` : ''}
+            {unpaidDueVolume > 0.01 ? ` · Due: ${formatPKR(unpaidDueVolume, false)}` : ''}
+            {totalAdditionalCharges > 0 ? ` · Svc: ${formatPKR(totalAdditionalCharges, false)}` : ''}
           </span>
         </div>
 
@@ -666,11 +768,12 @@ export const SalesHistory: React.FC = () => {
                   <tr>
                     <th className="py-2.5 px-3">Date</th>
                     <th className="py-2.5 px-3 text-center">Invoices</th>
-                    <th className="py-2.5 px-3 text-right">Medicine Sales</th>
-                    <th className="py-2.5 px-3 text-right">Services</th>
-                    <th className="py-2.5 px-3 text-right">Discounts</th>
+                    <th className="py-2.5 px-3 text-right">Billed Total</th>
+                    <th className="py-2.5 px-3 text-right">POS Paid</th>
+                    <th className="py-2.5 px-3 text-right">Udhaar Rec.</th>
                     <th className="py-2.5 px-3 text-right">Returns</th>
-                    <th className="py-2.5 px-3 text-right">Net Daily Total</th>
+                    <th className="py-2.5 px-3 text-right">Unpaid Due</th>
+                    <th className="py-2.5 px-3 text-right">Net Daily Sale</th>
                     <th className="py-2.5 px-3 text-right">Drill-Down</th>
                   </tr>
                 </thead>
@@ -703,16 +806,19 @@ export const SalesHistory: React.FC = () => {
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
-                          {formatPKR(day.medicineGross)}
+                          {formatPKR(day.grossTotal)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-800 font-semibold">
+                          {formatPKR(day.posCollected)}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#0F766E] font-semibold">
-                          {day.servicesTotal > 0 ? formatPKR(day.servicesTotal) : '-'}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-700">
-                          {day.discountsTotal > 0 ? `-${formatPKR(day.discountsTotal)}` : '-'}
+                          {day.udhaarCollected > 0 ? `+${formatPKR(day.udhaarCollected)}` : '-'}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums text-amber-700 font-semibold">
                           {day.returnsDeducted > 0 ? `-${formatPKR(day.returnsDeducted)}` : '-'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-rose-700 font-semibold">
+                          {day.unpaidDue > 0.01 ? formatPKR(day.unpaidDue) : '-'}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums font-extrabold text-slate-900">
                           {formatPKR(day.netTotal)}

@@ -541,6 +541,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
               <span className="font-bold text-emerald-700 group-hover:text-white">
                 {formatPKR(salesStats.todayGrossProfit)}
               </span>
+              {salesStats.todayUdhaarCollected > 0.01 && (
+                <span className="ml-1.5 text-teal-700 group-hover:text-teal-100 font-semibold">
+                  · +Udhaar {formatPKR(salesStats.todayUdhaarCollected, false)}
+                </span>
+              )}
               {salesStats.todayUnpaidUdhaar > 0.01 && (
                 <span className="ml-1.5 text-amber-700 group-hover:text-amber-200 font-semibold">
                   · Due {formatPKR(salesStats.todayUnpaidUdhaar, false)}

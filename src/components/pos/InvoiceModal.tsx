@@ -21,6 +21,7 @@ import {
   getSaleOutstandingBalance,
   getSalePaymentMethodDisplay,
   getSalePaymentStatus,
+  getSaleRecoveredPaid,
 } from '../../utils/helpers';
 
 interface InvoiceModalProps {
@@ -60,6 +61,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const saleAdditionalCharges = getSaleAdditionalCharges(sale);
   const additionalChargesTotal = getSaleAdditionalChargesTotal(sale);
   const appliedPaid = getSaleAppliedPaid(sale);
+  const recoveredPaid = getSaleRecoveredPaid(sale);
+  const totalSettledOnBill = Number((appliedPaid + recoveredPaid).toFixed(2));
+  const amountReceivedDisplay =
+    recoveredPaid > 0.01
+      ? totalSettledOnBill
+      : Number(sale.amountPaid || 0) > 0
+      ? Number(sale.amountPaid)
+      : appliedPaid;
   const outstandingDue = getSaleOutstandingBalance(sale);
   const salePaymentStatus = getSalePaymentStatus(sale);
   const paymentDisplay = getSalePaymentMethodDisplay(sale);
@@ -407,8 +416,21 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       y += sumStep;
 
       doc.text('Amount Received:', sumLeftX, y);
-      doc.text(formatPKR(sale.amountPaid > 0 ? sale.amountPaid : appliedPaid), sumRightX, y, { align: 'right' });
+      doc.text(formatPKR(amountReceivedDisplay), sumRightX, y, { align: 'right' });
       y += sumStep;
+      if (recoveredPaid > 0.01) {
+        doc.setFontSize(isA4 ? 7.5 : isThermal58 ? 5.6 : 6.4);
+        doc.setTextColor(15, 118, 110);
+        doc.text(
+          `POS: ${formatPKR(appliedPaid, false)} + Udhaar Rec: ${formatPKR(recoveredPaid, false)}`,
+          sumRightX,
+          y,
+          { align: 'right' }
+        );
+        y += sumStep;
+        doc.setFontSize(isA4 ? 8.5 : isThermal58 ? 6.2 : 7.1);
+        doc.setTextColor(30, 41, 59);
+      }
 
       if (Number(sale.changeGiven || 0) > 0) {
         doc.setFont('helvetica', 'bold');
@@ -657,8 +679,22 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                       #{sale.invoiceNumber}
                     </span>
                   </div>
-                  <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-[10px] uppercase">
-                    {sale.status || 'COMPLETED'}
+                  <span
+                    className={`px-2 py-0.5 rounded-md border font-bold text-[10px] uppercase ${
+                      sale.status === 'returned'
+                        ? 'bg-slate-200 text-slate-800 border-slate-300'
+                        : salePaymentStatus === 'Paid'
+                        ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                        : salePaymentStatus === 'Partial Paid'
+                        ? 'bg-amber-100 text-amber-900 border-amber-300'
+                        : 'bg-rose-100 text-rose-900 border-rose-300'
+                    }`}
+                  >
+                    {sale.status === 'returned'
+                      ? 'RETURNED'
+                      : salePaymentStatus === 'Paid'
+                      ? sale.status || 'PAID'
+                      : salePaymentStatus.toUpperCase()}
                   </span>
                 </div>
 
@@ -825,9 +861,17 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                     <div className="flex justify-between text-slate-800">
                       <span className="font-semibold">Amount Received:</span>
                       <span className="font-mono font-bold text-slate-950">
-                        {formatPKR(sale.amountPaid > 0 ? sale.amountPaid : appliedPaid)}
+                        {formatPKR(amountReceivedDisplay)}
                       </span>
                     </div>
+                    {recoveredPaid > 0.01 && (
+                      <div className="flex justify-between text-[10px] text-[#0F766E] font-semibold">
+                        <span>Breakdown (POS + Udhaar):</span>
+                        <span className="font-mono">
+                          {formatPKR(appliedPaid, false)} + {formatPKR(recoveredPaid, false)}
+                        </span>
+                      </div>
+                    )}
                     {Number(sale.changeGiven || 0) > 0 && (
                       <div className="flex justify-between text-slate-950 font-bold">
                         <span>Change Returned:</span>

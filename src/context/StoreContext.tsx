@@ -1964,8 +1964,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     // Step 4: Record customer purchase, paid amount, and outstanding balance if registered customer exists
     if (saleInput.customerId) {
-      setCustomers(prev =>
-        prev.map(c => {
+      setCustomers(prev => {
+        const next = prev.map(c => {
           if (c.id !== saleInput.customerId) return c;
           const prevPaid =
             c.totalPaid !== undefined && c.totalPaid !== null
@@ -1979,8 +1979,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             lastPurchaseDate: dateStr,
             lastPaymentDate: appliedPaid > 0.009 ? dateStr : c.lastPaymentDate,
           };
-        })
-      );
+        });
+        try {
+          localStorage.setItem('pharmacare_customers', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
     }
 
     // Step 4B: Record initial payment entry if any amount was received at POS (tagged isInitialSalePayment: true)
@@ -2002,24 +2006,49 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         createdByName: staffName,
         notes: `POS payment for ${invoiceNumber}`,
       };
-      setPayments(prev => [initialPaymentRecord, ...prev]);
+      setPayments(prev => {
+        const next = [initialPaymentRecord, ...prev];
+        try {
+          localStorage.setItem('pharmacare_payments', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
     }
 
     // Step 5: Save Sale record locally
     const ver = markLocalDirty();
-    setSales(prev => [newSale, ...prev]);
+    setSales(prev => {
+      const next = [newSale, ...prev];
+      try {
+        localStorage.setItem('pharmacare_sales', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
 
     // Step 6: Post to server or enqueue in IndexedDB if offline
     if (isOnline) {
       fetch('/api/sale', {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify(newSale),
+        body: JSON.stringify({
+          ...newSale,
+          customerPhone: saleInput.customerPhone || '',
+          customerAddress: saleInput.customerAddress || '',
+        }),
       })
-        .then(res => {
+        .then(async res => {
           if (res.ok || res.status === 409) {
             ackDedicatedMutation(ver);
             broadcastFullRefresh();
+          } else if (res.status === 400) {
+            let errMsg = `Sale sync rejected (${invoiceNumber})`;
+            try {
+              const j = await res.json();
+              if (j?.error) errMsg = j.error;
+            } catch {}
+            addNotification('payment_due', 'Sale Sync Notice', errMsg, 'warning', newSale.id);
+            ackDedicatedMutation(ver);
+            pullLatestDatabaseState(true);
           } else {
             enqueueOfflineSale(newSale).then(refreshPendingQueueCount);
           }
@@ -2662,7 +2691,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       outstandingBalance: opening,
       createdAt: getStoreTodayDateStr(),
     };
-    setCustomers(prev => [newCust, ...prev]);
+    setCustomers(prev => {
+      const next = [newCust, ...prev];
+      try {
+        localStorage.setItem('pharmacare_customers', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
     fetch('/api/customer', {
       method: 'POST',
       headers: getAuthHeaders(),
@@ -3158,10 +3193,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         receiptNumber,
       }),
     })
-      .then(res => {
+      .then(async res => {
         if (res.ok) {
           ackDedicatedMutation(ver);
           broadcastFullRefresh();
+        } else {
+          let errMsg = `Could not save Udhaar payment (${receiptNumber}) on server.`;
+          try {
+            const j = await res.json();
+            if (j?.error) errMsg = j.error;
+          } catch {}
+          addNotification('payment_due', 'Payment Sync Error', errMsg, 'warning', payId);
+          ackDedicatedMutation(ver);
+          pullLatestDatabaseState(true);
         }
       })
       .catch(() => {});

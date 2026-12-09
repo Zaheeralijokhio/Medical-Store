@@ -163,12 +163,6 @@ export function normalizeSale(raw: any): Sale | null {
   } else {
     paymentStatus = 'Unpaid';
   }
-  if (
-    (raw.paymentStatus === 'Paid' || raw.paymentStatus === 'Partial Paid' || raw.paymentStatus === 'Unpaid') &&
-    outstandingBalance > 0.009
-  ) {
-    paymentStatus = raw.paymentStatus;
-  }
 
   return {
     ...raw,

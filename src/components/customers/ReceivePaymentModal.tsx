@@ -39,10 +39,17 @@ export const ReceivePaymentModal: React.FC<ReceivePaymentModalProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const lastInitKeyRef = React.useRef<string>('');
   const outstanding = Number(Math.max(0, Number(customer?.outstandingBalance || 0)).toFixed(2));
 
   useEffect(() => {
-    if (isOpen && customer) {
+    if (!isOpen || !customer) {
+      lastInitKeyRef.current = '';
+      return;
+    }
+    const initKey = `${customer.id}`;
+    if (lastInitKeyRef.current !== initKey) {
+      lastInitKeyRef.current = initKey;
       setAmountStr(outstanding > 0 ? String(outstanding) : '');
       setPaymentMethod('Cash');
       setPaymentDate(getStoreTodayDateStr());
@@ -59,6 +66,8 @@ export const ReceivePaymentModal: React.FC<ReceivePaymentModalProps> = ({
     Number.isFinite(parsedAmount) && parsedAmount > 0
       ? Number(Math.max(0, outstanding - parsedAmount).toFixed(2))
       : outstanding;
+  const isPartialProjection =
+    Number.isFinite(parsedAmount) && parsedAmount > 0 && projectedRemaining > 0.01;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -228,18 +237,46 @@ export const ReceivePaymentModal: React.FC<ReceivePaymentModalProps> = ({
           </div>
 
           {/* Live Projection */}
-          <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between tabular-nums">
-            <span className="font-semibold text-emerald-900 flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-[#0F766E]" />
-              Balance After Payment:
-            </span>
-            <span
-              className={`font-mono font-black text-sm ${
-                projectedRemaining <= 0.01 ? 'text-emerald-700' : 'text-amber-800'
-              }`}
-            >
-              {projectedRemaining <= 0.01 ? 'Rs. 0.00 (Paid)' : formatPKR(projectedRemaining)}
-            </span>
+          <div
+            className={`p-3 rounded-xl border flex items-center justify-between gap-2 tabular-nums ${
+              isPartialProjection
+                ? 'bg-amber-50/80 border-amber-200'
+                : 'bg-emerald-50/70 border-emerald-200'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <CheckCircle2
+                className={`w-4 h-4 shrink-0 ${
+                  isPartialProjection ? 'text-amber-700' : 'text-[#0F766E]'
+                }`}
+              />
+              <div>
+                <span className="font-semibold text-slate-900 block">
+                  Balance After Payment:
+                </span>
+                <span className="text-[10px] text-slate-600">
+                  Will automatically reflect in Today&apos;s Sale &amp; Customer Ledger
+                </span>
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <span
+                className={`font-mono font-black text-sm block ${
+                  projectedRemaining <= 0.01 ? 'text-emerald-700' : 'text-amber-800'
+                }`}
+              >
+                {projectedRemaining <= 0.01 ? 'Rs. 0.00' : formatPKR(projectedRemaining)}
+              </span>
+              <span
+                className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  projectedRemaining <= 0.01
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-amber-100 text-amber-800'
+                }`}
+              >
+                {projectedRemaining <= 0.01 ? 'Paid (Settled)' : 'Partial Paid'}
+              </span>
+            </div>
           </div>
 
           <div className="flex gap-2 pt-1">
@@ -255,7 +292,11 @@ export const ReceivePaymentModal: React.FC<ReceivePaymentModalProps> = ({
               disabled={isSubmitting || outstanding <= 0.009}
               className="flex-1 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] disabled:opacity-50 text-white font-bold shadow-xs"
             >
-              {isSubmitting ? 'Saving...' : 'Confirm & Receipt'}
+              {isSubmitting
+                ? 'Saving...'
+                : isPartialProjection
+                ? 'Confirm Partial Payment'
+                : 'Confirm Full Settlement'}
             </button>
           </div>
         </form>

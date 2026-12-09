@@ -508,8 +508,7 @@ function sanitizeDatabaseState(array $data): array {
             $sale['recoveredPaid'] = $recoveredPaid;
         }
         $sale['outstandingBalance'] = $saleOut;
-        $sale['paymentStatus'] = $sale['paymentStatus'] ?? $saleStatusPay;
-        if ($saleOut <= 0.01 || $grand <= 0) $sale['paymentStatus'] = 'Paid';
+        $sale['paymentStatus'] = $saleStatusPay;
 
         $cashMemos[] = [
             'id' => 'memo-' . $sale['id'],
@@ -1917,10 +1916,15 @@ try {
         ]);
         array_unshift($db['sales'], $saleRecord);
 
-        // Update linked customer ledger
+        // Update linked customer ledger (auto-upsert if POS created customer concurrently)
         if ($custId !== '') {
+            if (!empty($db['deletedIds']) && is_array($db['deletedIds'])) {
+                $db['deletedIds'] = array_values(array_filter($db['deletedIds'], fn($d) => $d !== $custId));
+            }
+            $custFound = false;
             foreach ($db['customers'] as &$cust) {
                 if (($cust['id'] ?? '') === $custId) {
+                    $custFound = true;
                     $prevPaid = isset($cust['totalPaid'])
                         ? (float)$cust['totalPaid']
                         : max(0.0, (float)($cust['totalPurchases'] ?? 0) - (float)($cust['outstandingBalance'] ?? 0));
@@ -1936,6 +1940,23 @@ try {
                 }
             }
             unset($cust);
+            if (!$custFound) {
+                array_unshift($db['customers'], [
+                    'id' => $custId,
+                    'storeId' => DEFAULT_STORE_ID,
+                    'name' => $custName !== '' ? $custName : 'Customer',
+                    'phone' => trim((string)($sale['customerPhone'] ?? '')),
+                    'address' => trim((string)($sale['customerAddress'] ?? '')),
+                    'openingBalance' => 0.0,
+                    'totalPurchases' => round($grandTotal, 2),
+                    'totalPaid' => round($appliedPaid, 2),
+                    'outstandingBalance' => round($outstandingBalance, 2),
+                    'lastPurchaseDate' => $saleRecord['date'] ?? $todayStr,
+                    'lastPaymentDate' => $appliedPaid > 0 ? ($saleRecord['date'] ?? $todayStr) : null,
+                    'createdBy' => $staffId,
+                    'createdAt' => $todayStr,
+                ]);
+            }
         }
 
         // Record Payment ONLY for actual received money (appliedPaid > 0); unpaid credit is never counted as cash collected

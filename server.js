@@ -1122,7 +1122,7 @@ function sanitizeDatabaseState(data) {
       amountPaid: paid,
       ...recoveredPaid > 0 ? { recoveredPaid } : {},
       outstandingBalance: saleOut,
-      paymentStatus: saleOut <= 0.01 || grand <= 0 ? "Paid" : s.paymentStatus || statusPay
+      paymentStatus: statusPay
     };
   });
   const cleanPurchases = (Array.isArray(data.purchases) ? data.purchases : []).filter((p) => p && p.id && !deletedSet.has(p.id)).map((p) => ({
@@ -2056,6 +2056,9 @@ async function startServer() {
       };
       db2.sales.unshift(saleRecord);
       if (custId) {
+        if (Array.isArray(db2.deletedIds)) {
+          db2.deletedIds = db2.deletedIds.filter((d) => d !== custId);
+        }
         const cust = db2.customers.find((c) => c.id === custId);
         if (cust) {
           const prevPaid = cust.totalPaid !== void 0 ? Number(cust.totalPaid) : Math.max(0, Number(cust.totalPurchases || 0) - Number(cust.outstandingBalance || 0));
@@ -2068,6 +2071,22 @@ async function startServer() {
           if (outstandingBalance > 0) {
             cust.outstandingBalance = Number((Number(cust.outstandingBalance || 0) + outstandingBalance).toFixed(2));
           }
+        } else {
+          db2.customers.unshift({
+            id: custId,
+            storeId: DEFAULT_STORE_ID2,
+            name: custName || "Customer",
+            phone: String(sale.customerPhone || "").trim(),
+            address: String(sale.customerAddress || "").trim(),
+            openingBalance: 0,
+            totalPurchases: Number(grandTotal.toFixed(2)),
+            totalPaid: Number(appliedPaid.toFixed(2)),
+            outstandingBalance: Number(outstandingBalance.toFixed(2)),
+            lastPurchaseDate: saleRecord.date || todayStr,
+            lastPaymentDate: appliedPaid > 0 ? saleRecord.date || todayStr : void 0,
+            createdBy: saleRecord.staffId || "usr-owner-1",
+            createdAt: todayStr
+          });
         }
       }
       if (appliedPaid > 0) {
