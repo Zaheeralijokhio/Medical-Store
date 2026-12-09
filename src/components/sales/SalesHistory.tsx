@@ -37,6 +37,7 @@ import {
   getSaleOutstandingBalance,
   getSalePaymentMethodDisplay,
   getSalePaymentStatus,
+  getSaleRecoveredPaid,
 } from '../../utils/helpers';
 import { InvoiceModal } from '../pos/InvoiceModal';
 import { SaleReturnModal } from '../pos/SaleReturnModal';
@@ -339,7 +340,7 @@ export const SalesHistory: React.FC = () => {
         GrandTotal: s.grandTotal,
         PaymentMethod: getSalePaymentMethodDisplay(s),
         PaymentStatus: getSalePaymentStatus(s),
-        AmountReceived: getSaleAppliedPaid(s),
+        AmountReceived: Number((getSaleAppliedPaid(s) + getSaleRecoveredPaid(s)).toFixed(2)),
         OutstandingBalance: getSaleOutstandingBalance(s),
         Status: s.status,
       };
@@ -807,7 +808,7 @@ export const SalesHistory: React.FC = () => {
                 <div className="flex items-center gap-2">
                   {outstanding > 0.01 && (
                     <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-mono font-bold text-[10px] tabular-nums">
-                      Paid: {formatPKR(appliedPaid, false)} · Due: {formatPKR(outstanding)}
+                      Paid: {formatPKR(appliedPaid + getSaleRecoveredPaid(sale), false)} · Due: {formatPKR(outstanding)}
                     </span>
                   )}
                   {getSaleAdditionalChargesTotal(sale) > 0 && (
@@ -917,7 +918,7 @@ export const SalesHistory: React.FC = () => {
                       </span>
                       {outstanding > 0.01 && (
                         <span className="block mt-1 text-[10px] font-mono text-slate-500">
-                          Paid: {formatPKR(appliedPaid, false)}
+                          Paid: {formatPKR(appliedPaid + getSaleRecoveredPaid(sale), false)}
                         </span>
                       )}
                     </td>

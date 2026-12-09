@@ -148,7 +148,8 @@ export function normalizeSale(raw: any): Sale | null {
       : grandTotal;
   const amountPaid = Number(Math.max(0, isNaN(rawPaid) ? 0 : rawPaid).toFixed(2));
   const appliedPaid = Number(Math.min(grandTotal, amountPaid).toFixed(2));
-  const computedOutstanding = Number(Math.max(0, grandTotal - appliedPaid).toFixed(2));
+  const recoveredPaid = Number(Math.max(0, Number(raw.recoveredPaid || 0)).toFixed(2));
+  const computedOutstanding = Number(Math.max(0, grandTotal - appliedPaid - recoveredPaid).toFixed(2));
   const outstandingBalance =
     raw.outstandingBalance !== undefined && raw.outstandingBalance !== null
       ? Number(Math.max(0, Number(raw.outstandingBalance)).toFixed(2))
@@ -157,7 +158,7 @@ export function normalizeSale(raw: any): Sale | null {
   let paymentStatus: BillPaymentStatus;
   if (outstandingBalance <= 0.009 || grandTotal <= 0) {
     paymentStatus = 'Paid';
-  } else if (appliedPaid > 0.009) {
+  } else if (appliedPaid + recoveredPaid > 0.009) {
     paymentStatus = 'Partial Paid';
   } else {
     paymentStatus = 'Unpaid';
@@ -193,6 +194,7 @@ export function normalizeSale(raw: any): Sale | null {
     paymentMethod,
     paymentSplits: rawSplits.length > 0 ? rawSplits : undefined,
     amountPaid,
+    recoveredPaid: recoveredPaid > 0 ? recoveredPaid : undefined,
     changeGiven: Number(Math.max(0, Number(raw.changeGiven || 0)).toFixed(2)),
     outstandingBalance,
     paymentStatus,
@@ -394,6 +396,14 @@ export function normalizePayment(raw: any): PaymentRecord | null {
         ? Number(Number(raw.balanceAfter).toFixed(2))
         : undefined,
     isInitialSalePayment: Boolean(raw.isInitialSalePayment),
+    allocations: Array.isArray(raw.allocations)
+      ? raw.allocations
+          .filter((a: any) => a && a.saleId && Number(a.amount || 0) > 0)
+          .map((a: any) => ({
+            saleId: String(a.saleId),
+            amount: Number(Number(a.amount || 0).toFixed(2)),
+          }))
+      : undefined,
     createdBy: String(raw.createdBy || OWNER_ACCOUNT.id),
     createdByName: String(raw.createdByName || 'Store Staff'),
   };

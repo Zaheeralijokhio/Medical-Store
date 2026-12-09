@@ -943,6 +943,25 @@ if (!fs.existsSync(BACKUPS_DIR)) {
 function hashPassword(plain) {
   return crypto.createHash("sha256").update(String(plain).trim()).digest("hex");
 }
+function getServerTodayDateStr() {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Karachi",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(/* @__PURE__ */ new Date());
+  } catch {
+    return (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
+  }
+}
+function getServerTimeStr() {
+  try {
+    return (/* @__PURE__ */ new Date()).toLocaleTimeString("en-PK", { timeZone: "Asia/Karachi", hour12: false });
+  } catch {
+    return (/* @__PURE__ */ new Date()).toTimeString().slice(0, 8);
+  }
+}
 var DEFAULT_CATEGORIES = [
   "Analgesics & Antipyretics",
   "Antibiotics",
@@ -1092,14 +1111,16 @@ function sanitizeDatabaseState(data) {
     const rawPaid = s.amountPaid !== void 0 && s.amountPaid !== null ? Number(s.amountPaid) : pMethod === "Credit" ? 0 : grand;
     const paid = Number(Math.max(0, rawPaid).toFixed(2));
     const applied = Math.min(grand, paid);
-    const calcOut = Number(Math.max(0, grand - applied).toFixed(2));
+    const recoveredPaid = Number(Math.max(0, Number(s.recoveredPaid || 0)).toFixed(2));
+    const calcOut = Number(Math.max(0, grand - applied - recoveredPaid).toFixed(2));
     const saleOut = s.outstandingBalance !== void 0 && s.outstandingBalance !== null ? Number(Math.max(0, Number(s.outstandingBalance)).toFixed(2)) : calcOut;
-    const statusPay = saleOut <= 0.01 || grand <= 0 ? "Paid" : applied > 0.01 ? "Partial Paid" : "Unpaid";
+    const statusPay = saleOut <= 0.01 || grand <= 0 ? "Paid" : applied + recoveredPaid > 0.01 ? "Partial Paid" : "Unpaid";
     return {
       ...s,
       storeId: s.storeId || DEFAULT_STORE_ID2,
       createdBy: s.createdBy || s.staffId || "usr-owner-1",
       amountPaid: paid,
+      ...recoveredPaid > 0 ? { recoveredPaid } : {},
       outstandingBalance: saleOut,
       paymentStatus: saleOut <= 0.01 || grand <= 0 ? "Paid" : s.paymentStatus || statusPay
     };
@@ -1900,7 +1921,7 @@ async function startServer() {
       const incomingCharges = Array.isArray(sale?.additionalCharges) ? sale.additionalCharges : [];
       const validCharges = [];
       let chargesTotal = 0;
-      const todayStr = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
+      const todayStr = getServerTodayDateStr();
       const saleId = String(sale?.id || `sal-${Date.now()}`);
       for (let idx = 0; idx < incomingCharges.length; idx++) {
         const chg = incomingCharges[idx];
@@ -2229,10 +2250,11 @@ async function startServer() {
         if (cust) {
           const grandTotal = Number(targetSale.grandTotal || 0);
           const paid = Math.min(grandTotal, Math.max(0, Number(targetSale.amountPaid || 0)));
+          const recoveredPaid = Math.max(0, Number(targetSale.recoveredPaid || 0));
           const purchaseDrop = Math.max(0, grandTotal - alreadyReturnedPurchases);
           cust.totalPurchases = Number(Math.max(0, Number(cust.totalPurchases || 0) - purchaseDrop).toFixed(2));
           cust.totalPaid = Number(Math.max(0, Number(cust.totalPaid || 0) - paid).toFixed(2));
-          const unpaidAmount = Math.max(0, grandTotal - paid);
+          const unpaidAmount = Math.max(0, grandTotal - paid - recoveredPaid);
           const creditDrop = Math.max(0, unpaidAmount - alreadyCreditAdj);
           if (targetSale.paymentMethod === "Credit" || creditDrop > 0) {
             cust.outstandingBalance = Number(Math.max(0, Number(cust.outstandingBalance || 0) - creditDrop).toFixed(2));
@@ -2582,21 +2604,57 @@ async function startServer() {
     try {
       const { id } = req.params;
       const db2 = readDatabase();
+      const headerUserId = String(req.headers["x-user-id"] || "").trim();
       const actor = getActorFromReq(req, db2);
+      const matchedStaff = headerUserId ? db2.staffMembers.find((u) => u.id === headerUserId || u.username === headerUserId) : void 0;
+      const isExplicitAdmin = headerUserId === "usr-owner-1" || Boolean(
+        matchedStaff && (matchedStaff.role === "admin" || matchedStaff.id === "usr-owner-1") && matchedStaff.status !== "inactive"
+      );
       if (actor && actor.role !== "admin" && !actor.permissions?.canAddCustomer) {
         return res.status(403).json({ success: false, error: "Unauthorized to delete customer" });
       }
       const target = db2.customers.find((c) => c.id === id);
       if (!target) return res.status(404).json({ success: false, error: "Customer not found" });
+      const isForce = req.query.force === "1" || req.query.force === "true" || req.body?.force === true;
       if (Number(target.outstandingBalance || 0) > 0.01) {
-        return res.status(400).json({
-          success: false,
-          error: "Cannot delete customer with outstanding Udhaar balance"
-        });
+        if (isForce && !isExplicitAdmin) {
+          return res.status(403).json({
+            success: false,
+            error: "Unauthorized: Only Admin / Store Owner can delete a customer with outstanding balance"
+          });
+        }
+        if (!isForce) {
+          return res.status(400).json({
+            success: false,
+            error: "Cannot delete customer with outstanding Udhaar balance"
+          });
+        }
       }
-      db2.customers = db2.customers.filter((c) => c.id !== id);
       if (!Array.isArray(db2.deletedIds)) db2.deletedIds = [];
       if (!db2.deletedIds.includes(id)) db2.deletedIds.push(id);
+      const saleIdSet = new Set(db2.sales.map((s) => s.id));
+      const orphanPayIds = [];
+      db2.payments = db2.payments.filter((p) => {
+        const isOrphanCustomerRecovery = p.type === "customer_payment" && p.partyId === id && !p.isInitialSalePayment && (p.referenceId === id || !saleIdSet.has(p.referenceId));
+        if (isOrphanCustomerRecovery && p.id) {
+          orphanPayIds.push(p.id);
+          return false;
+        }
+        return true;
+      });
+      orphanPayIds.forEach((pid) => {
+        if (!db2.deletedIds.includes(pid)) db2.deletedIds.push(pid);
+      });
+      db2.customers = db2.customers.filter((c) => c.id !== id);
+      db2.auditLogs.unshift({
+        id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
+        action: "CUSTOMER_DELETED",
+        description: `Deleted customer ${target.name} (${id})${isForce ? " [Admin Entry Delete]" : ""}`,
+        userId: actor?.id || "usr-owner-1",
+        userName: actor?.fullName || "Store Admin",
+        userRole: actor?.role || "admin",
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
       const saved = writeDatabase(db2, "CUSTOMER_DELETED");
       res.json({ success: true, data: saved });
     } catch (err) {
@@ -2643,14 +2701,47 @@ async function startServer() {
       }
       const actualPay = Number(Math.min(payAmt, currentOut).toFixed(2));
       const balanceAfter = Number(Math.max(0, currentOut - actualPay).toFixed(2));
-      const payDate = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date.trim()) ? date.trim() : (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
-      const payTime = typeof time === "string" && time.trim() ? time.trim() : (/* @__PURE__ */ new Date()).toTimeString().slice(0, 8);
+      const payDate = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date.trim()) ? date.trim() : getServerTodayDateStr();
+      const payTime = typeof time === "string" && time.trim() ? time.trim() : getServerTimeStr();
       const rcpNo = typeof receiptNumber === "string" && receiptNumber.trim() ? receiptNumber.trim() : `RCP-${(/* @__PURE__ */ new Date()).getFullYear()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
       const cleanRemarks = String(remarks || notes || "").trim();
       const prevPaid = cust.totalPaid !== void 0 && cust.totalPaid !== null ? Math.max(0, Number(cust.totalPaid)) : Math.max(0, Number(cust.totalPurchases || 0) - currentOut);
       cust.outstandingBalance = balanceAfter;
       cust.totalPaid = Number((prevPaid + actualPay).toFixed(2));
       cust.lastPaymentDate = payDate;
+      const openBills = (db2.sales || []).filter((s) => {
+        if (!s || s.customerId !== cust.id || s.status === "returned") return false;
+        const grand = Math.max(0, Number(s.grandTotal || 0));
+        const applied = Math.min(grand, Math.max(0, Number(s.amountPaid || 0)));
+        const rec = Math.max(0, Number(s.recoveredPaid || 0));
+        const out = s.outstandingBalance !== void 0 && s.outstandingBalance !== null ? Math.max(0, Number(s.outstandingBalance)) : Math.max(0, grand - applied - rec);
+        return out > 9e-3;
+      }).sort((a, b) => {
+        const dc = String(a.date || "").localeCompare(String(b.date || ""));
+        if (dc !== 0) return dc;
+        const tc = String(a.time || "").localeCompare(String(b.time || ""));
+        if (tc !== 0) return tc;
+        return String(a.id || "").localeCompare(String(b.id || ""));
+      });
+      let remAlloc = actualPay;
+      const allocations = [];
+      for (const bill of openBills) {
+        if (remAlloc <= 9e-3) break;
+        const grand = Math.max(0, Number(bill.grandTotal || 0));
+        const applied = Math.min(grand, Math.max(0, Number(bill.amountPaid || 0)));
+        const prevRec = Math.max(0, Number(bill.recoveredPaid || 0));
+        const billOut = bill.outstandingBalance !== void 0 && bill.outstandingBalance !== null ? Math.max(0, Number(bill.outstandingBalance)) : Math.max(0, grand - applied - prevRec);
+        const take = Number(Math.min(remAlloc, billOut).toFixed(2));
+        if (take > 0) {
+          const nextRec = Number((prevRec + take).toFixed(2));
+          const nextOut = Number(Math.max(0, billOut - take).toFixed(2));
+          bill.recoveredPaid = nextRec;
+          bill.outstandingBalance = nextOut;
+          bill.paymentStatus = nextOut <= 0.01 ? "Paid" : applied + nextRec > 0.01 ? "Partial Paid" : "Unpaid";
+          allocations.push({ saleId: bill.id, amount: take });
+          remAlloc = Number((remAlloc - take).toFixed(2));
+        }
+      }
       const paymentRecord = {
         id: reqPayId ? String(reqPayId) : `pay-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         storeId: DEFAULT_STORE_ID2,
@@ -2669,6 +2760,7 @@ async function startServer() {
         balanceBefore: currentOut,
         balanceAfter,
         isInitialSalePayment: false,
+        ...allocations.length > 0 ? { allocations } : {},
         createdBy: actor?.id || "usr-owner-1",
         createdByName: actor?.fullName || "Store Staff"
       };
@@ -2684,6 +2776,121 @@ async function startServer() {
       });
       const saved = writeDatabase(db2, "CUSTOMER_PAYMENT");
       res.json({ success: true, payment: paymentRecord, customer: cust, data: saved });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+  app.delete("/api/payment/:id", (req, res) => {
+    try {
+      const { id } = req.params;
+      const db2 = readDatabase();
+      const headerUserId = String(req.headers["x-user-id"] || "").trim();
+      const matchedStaff = headerUserId ? db2.staffMembers.find((u) => u.id === headerUserId || u.username === headerUserId) : void 0;
+      const isExplicitAdmin = headerUserId === "usr-owner-1" || Boolean(
+        matchedStaff && (matchedStaff.role === "admin" || matchedStaff.id === "usr-owner-1") && matchedStaff.status !== "inactive"
+      );
+      if (!isExplicitAdmin) {
+        return res.status(403).json({
+          success: false,
+          error: "Unauthorized: Only Admin / Store Owner can delete payment entries."
+        });
+      }
+      const targetPay = db2.payments.find((p) => p.id === id);
+      if (!targetPay) {
+        return res.status(404).json({ success: false, error: "Payment record not found" });
+      }
+      const payAmt = Number(Math.max(0, Number(targetPay.amount || 0)).toFixed(2));
+      db2.payments = db2.payments.filter((p) => p.id !== id);
+      if (!Array.isArray(db2.deletedIds)) db2.deletedIds = [];
+      if (!db2.deletedIds.includes(id)) db2.deletedIds.push(id);
+      if (targetPay.type === "customer_payment" && targetPay.partyId) {
+        const cust = db2.customers.find((c) => c.id === targetPay.partyId);
+        if (cust) {
+          const prevPaid = cust.totalPaid !== void 0 && cust.totalPaid !== null ? Number(cust.totalPaid) : Math.max(0, Number(cust.totalPurchases || 0) - Number(cust.outstandingBalance || 0));
+          const nextTotalPaid = Number(Math.max(0, prevPaid - payAmt).toFixed(2));
+          const maxReceivable = Math.max(
+            0,
+            Number(cust.openingBalance || 0) + Number(cust.totalPurchases || 0) - nextTotalPaid
+          );
+          cust.totalPaid = nextTotalPaid;
+          cust.outstandingBalance = Number(
+            Math.min(Number(cust.outstandingBalance || 0) + payAmt, maxReceivable).toFixed(2)
+          );
+        }
+      }
+      if (targetPay.isInitialSalePayment && targetPay.referenceId) {
+        const linkedSale = db2.sales.find((s) => s.id === targetPay.referenceId);
+        if (linkedSale) {
+          const grandTotal = Number(Math.max(0, Number(linkedSale.grandTotal || 0)).toFixed(2));
+          const nextPaid = Number(Math.max(0, Number(linkedSale.amountPaid || 0) - payAmt).toFixed(2));
+          const recovered = Number(Math.max(0, Number(linkedSale.recoveredPaid || 0)).toFixed(2));
+          const nextOut = Number(Math.max(0, grandTotal - Math.min(grandTotal, nextPaid) - recovered).toFixed(2));
+          linkedSale.amountPaid = nextPaid;
+          linkedSale.outstandingBalance = nextOut;
+          linkedSale.paymentStatus = nextOut <= 0.01 ? "Paid" : nextPaid + recovered > 0.01 ? "Partial Paid" : "Unpaid";
+        }
+      } else if (targetPay.type === "customer_payment" && targetPay.partyId) {
+        const explicitAllocs = Array.isArray(targetPay.allocations) ? targetPay.allocations : [];
+        if (explicitAllocs.length > 0) {
+          for (const alloc of explicitAllocs) {
+            if (!alloc || !alloc.saleId) continue;
+            const linkedSale = db2.sales.find((s) => s.id === alloc.saleId);
+            if (!linkedSale) continue;
+            const grandTotal = Number(Math.max(0, Number(linkedSale.grandTotal || 0)).toFixed(2));
+            const applied = Math.min(grandTotal, Math.max(0, Number(linkedSale.amountPaid || 0)));
+            const prevRec = Math.max(0, Number(linkedSale.recoveredPaid || 0));
+            const reqRev = Math.max(0, Number(alloc.amount || 0));
+            const restored = Math.min(prevRec > 0 ? prevRec : reqRev, reqRev);
+            const nextRec = Number(Math.max(0, prevRec - restored).toFixed(2));
+            const curOut = linkedSale.outstandingBalance !== void 0 && linkedSale.outstandingBalance !== null ? Math.max(0, Number(linkedSale.outstandingBalance)) : Math.max(0, grandTotal - applied - prevRec);
+            const maxOut = Number(Math.max(0, grandTotal - applied - nextRec).toFixed(2));
+            const nextOut = Number(Math.min(maxOut, curOut + restored).toFixed(2));
+            if (nextRec > 0) linkedSale.recoveredPaid = nextRec;
+            else delete linkedSale.recoveredPaid;
+            linkedSale.outstandingBalance = nextOut;
+            linkedSale.paymentStatus = nextOut <= 0.01 ? "Paid" : applied + nextRec > 0.01 ? "Partial Paid" : "Unpaid";
+          }
+        } else {
+          const candidates = (db2.sales || []).filter(
+            (s) => s && s.customerId === targetPay.partyId && s.status !== "returned" && Number(s.recoveredPaid || 0) > 9e-3
+          ).sort((a, b) => {
+            const dc = String(b.date || "").localeCompare(String(a.date || ""));
+            if (dc !== 0) return dc;
+            const tc = String(b.time || "").localeCompare(String(a.time || ""));
+            if (tc !== 0) return tc;
+            return String(b.id || "").localeCompare(String(a.id || ""));
+          });
+          let remRev = payAmt;
+          for (const linkedSale of candidates) {
+            if (remRev <= 9e-3) break;
+            const grandTotal = Number(Math.max(0, Number(linkedSale.grandTotal || 0)).toFixed(2));
+            const applied = Math.min(grandTotal, Math.max(0, Number(linkedSale.amountPaid || 0)));
+            const prevRec = Math.max(0, Number(linkedSale.recoveredPaid || 0));
+            const take = Number(Math.min(remRev, prevRec).toFixed(2));
+            if (take <= 0) continue;
+            const nextRec = Number(Math.max(0, prevRec - take).toFixed(2));
+            const curOut = linkedSale.outstandingBalance !== void 0 && linkedSale.outstandingBalance !== null ? Math.max(0, Number(linkedSale.outstandingBalance)) : Math.max(0, grandTotal - applied - prevRec);
+            const maxOut = Number(Math.max(0, grandTotal - applied - nextRec).toFixed(2));
+            const nextOut = Number(Math.min(maxOut, curOut + take).toFixed(2));
+            if (nextRec > 0) linkedSale.recoveredPaid = nextRec;
+            else delete linkedSale.recoveredPaid;
+            linkedSale.outstandingBalance = nextOut;
+            linkedSale.paymentStatus = nextOut <= 0.01 ? "Paid" : applied + nextRec > 0.01 ? "Partial Paid" : "Unpaid";
+            remRev = Number((remRev - take).toFixed(2));
+          }
+        }
+      }
+      db2.auditLogs.unshift({
+        id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
+        action: "CUSTOMER_PAYMENT_DELETED",
+        description: `Admin deleted payment entry ${targetPay.receiptNumber || id} (Rs. ${payAmt}) for ${targetPay.partyName || "Customer"}`,
+        userId: matchedStaff?.id || headerUserId,
+        userName: matchedStaff?.fullName || "Store Admin",
+        userRole: matchedStaff?.role || "admin",
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      const saved = writeDatabase(db2, "CUSTOMER_PAYMENT_DELETED");
+      res.json({ success: true, data: saved });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }

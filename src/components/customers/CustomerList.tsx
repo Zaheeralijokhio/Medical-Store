@@ -16,6 +16,7 @@ import {
   BookOpen,
   AlertCircle,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { useStore } from '../../context/StoreContext';
 import { BillPaymentStatus, Customer, PaymentRecord } from '../../types/pharmacy';
 import {
@@ -28,6 +29,7 @@ import { PaymentReceiptModal } from './PaymentReceiptModal';
 import { CustomerLedgerModal } from './CustomerLedgerModal';
 
 export const CustomerList: React.FC = () => {
+  const { isAdmin } = useAuth();
   const {
     customers,
     sales,
@@ -139,7 +141,7 @@ export const CustomerList: React.FC = () => {
   const handleConfirmDelete = () => {
     if (!deleteTarget) return;
     setDeleteError('');
-    const res = deleteCustomer(deleteTarget.id);
+    const res = deleteCustomer(deleteTarget.id, { force: isAdmin });
     if (!res.success) {
       setDeleteError(res.error || 'Cannot delete customer.');
       return;
@@ -452,7 +454,12 @@ export const CustomerList: React.FC = () => {
           <div className="bg-white rounded-2xl max-w-sm w-full p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
             <h4 className="font-bold text-sm text-slate-900">Delete Customer Account?</h4>
             <p className="text-slate-600">
-              Remove <strong>{deleteTarget.name}</strong> from the customer directory? Customers with an active Udhaar balance cannot be deleted.
+              Remove <strong>{deleteTarget.name}</strong> from the customer directory?{' '}
+              {Number(deleteTarget.outstandingBalance || 0) > 0.01
+                ? isAdmin
+                  ? `Warning: This customer has ${formatPKR(deleteTarget.outstandingBalance)} outstanding Udhaar balance, which will also be cleared.`
+                  : 'Customers with an active Udhaar balance cannot be deleted by non-admin staff.'
+                : 'Any orphan Udhaar recovery records for this customer will also be cleaned up.'}
             </p>
             {deleteError && (
               <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold flex items-center gap-2">

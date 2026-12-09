@@ -167,6 +167,7 @@ export interface Sale {
   taxTotal: number;
   grandTotal: number;
   amountPaid: number;
+  recoveredPaid?: number;
   changeGiven: number;
   outstandingBalance?: number;
   paymentStatus?: BillPaymentStatus;
@@ -437,6 +438,7 @@ export interface PaymentRecord {
   balanceBefore?: number;
   balanceAfter?: number;
   isInitialSalePayment?: boolean;
+  allocations?: { saleId: string; amount: number }[];
   createdBy: string;
   createdByName: string;
   notes?: string;

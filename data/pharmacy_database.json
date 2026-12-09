@@ -1,151 +1,5 @@
 {
-  "sales": [
-    {
-      "id": "sal-test-credit",
-      "date": "2026-11-30",
-      "time": "11:00:00",
-      "items": [],
-      "status": "completed",
-      "staffId": "usr-owner-1",
-      "storeId": "store-1",
-      "subtotal": 0,
-      "taxTotal": 0,
-      "createdBy": "usr-owner-1",
-      "staffName": "Owner",
-      "amountPaid": 0,
-      "customerId": "cust-test-ac",
-      "grandTotal": 500,
-      "changeGiven": 0,
-      "customerName": "Test Patient",
-      "discountTotal": 0,
-      "invoiceNumber": "INV-TEST-3",
-      "paymentMethod": "Credit",
-      "additionalCharges": [
-        {
-          "id": "sal-test-credit-chg-1",
-          "storeId": "store-1",
-          "saleId": "sal-test-credit",
-          "invoiceNumber": "INV-TEST-3",
-          "chargeName": "Doctor Fees",
-          "category": "Doctor Fees",
-          "isCustom": false,
-          "amount": 500,
-          "date": "2026-11-30",
-          "time": "11:00:00",
-          "staffId": "usr-owner-1",
-          "staffName": "Owner"
-        }
-      ],
-      "additionalChargesTotal": 500
-    },
-    {
-      "id": "sal-test-medonly",
-      "date": "2026-11-30",
-      "time": "10:00:00",
-      "items": [
-        {
-          "batchId": "bat-test-ac",
-          "quantity": 2,
-          "unitPrice": 50,
-          "medicineId": "med-test-ac",
-          "batchNumber": "B-AC1",
-          "totalAmount": 100,
-          "medicineName": "Panadol Test",
-          "purchaseCost": 30
-        }
-      ],
-      "status": "completed",
-      "staffId": "usr-owner-1",
-      "storeId": "store-1",
-      "subtotal": 100,
-      "taxTotal": 0,
-      "createdBy": "usr-owner-1",
-      "staffName": "Owner",
-      "amountPaid": 100,
-      "grandTotal": 100,
-      "changeGiven": 0,
-      "discountTotal": 0,
-      "invoiceNumber": "INV-TEST-1",
-      "paymentMethod": "Cash",
-      "additionalCharges": [],
-      "additionalChargesTotal": 0
-    },
-    {
-      "id": "sal-e2e-1794630434998",
-      "date": "2026-11-13",
-      "time": "16:00:00",
-      "items": [
-        {
-          "batchId": "bat-e2e-1794630434998",
-          "quantity": 20,
-          "unitPrice": 30,
-          "expiryDate": "2028-12-31",
-          "medicineId": "med-e2e-1794630434998",
-          "batchNumber": "BAT-E2E-1",
-          "genericName": "Amoxicillin Trihydrate",
-          "totalAmount": 600,
-          "medicineName": "E2E Test Amoxicillin",
-          "purchaseCost": 20,
-          "discountAmount": 0
-        }
-      ],
-      "status": "returned",
-      "staffId": "usr-staff-e2e-1794630434998",
-      "storeId": "store-1",
-      "subtotal": 600,
-      "taxTotal": 0,
-      "createdBy": "usr-staff-e2e-1794630434998",
-      "staffName": "E2E Verification Staff",
-      "amountPaid": 400,
-      "customerId": "cust-e2e-1794630434998",
-      "grandTotal": 600,
-      "changeGiven": 0,
-      "customerName": "E2E Walk-in Patient",
-      "discountTotal": 0,
-      "invoiceNumber": "INV-E2E-4998",
-      "paymentMethod": "Credit",
-      "additionalCharges": [],
-      "additionalChargesTotal": 0
-    },
-    {
-      "id": "sal-test-dup",
-      "date": "2026-11-13",
-      "time": "12:00 PM",
-      "items": [
-        {
-          "batchId": "bat-test-1",
-          "quantity": 1,
-          "taxAmount": 0,
-          "unitPrice": 350,
-          "medicineId": "med-test-1",
-          "batchNumber": "N/A",
-          "genericName": "",
-          "totalAmount": 350,
-          "medicineName": "Medicine",
-          "purchaseCost": 0,
-          "discountAmount": 0
-        }
-      ],
-      "status": "completed",
-      "staffId": "usr-owner-1",
-      "storeId": "store-1",
-      "subtotal": 350,
-      "taxTotal": 0,
-      "createdBy": "usr-owner-1",
-      "netProfit": 350,
-      "staffName": "Store Staff",
-      "totalCost": 0,
-      "amountPaid": 350,
-      "grandTotal": 350,
-      "changeGiven": 0,
-      "customerName": "Walk-in Customer",
-      "discountTotal": 0,
-      "invoiceNumber": "INV-2026-9001",
-      "paymentMethod": "Cash",
-      "additionalCharges": [],
-      "additionalChargesTotal": 0
-    }
-  ],
+  "sales": [],
   "users": [
     {
       "id": "usr-owner-1",
@@ -158,7 +12,7 @@
       "password": "admin",
       "designation": "Store Owner & Administrator",
       "status": "active",
-      "joiningDate": "2026-11-11",
+      "joiningDate": "2026-12-09",
       "permissions": {
         "canMakeSales": true,
         "canViewInventory": true,
@@ -170,34 +24,7 @@
       },
       "storeId": "store-1",
       "createdBy": "usr-owner-1",
-      "lastLogin": "2026-11-13T04:06:57.338Z",
       "passwordHash": "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918"
-    },
-    {
-      "id": "usr-staff-1794402296131",
-      "pin": "5678",
-      "role": "staff",
-      "email": "shafique@pharmacare.pk",
-      "phone": "+92 300 0000000",
-      "status": "active",
-      "storeId": "store-1",
-      "fullName": "shafique",
-      "password": "1234",
-      "username": "shafique",
-      "createdBy": "usr-owner-1",
-      "lastLogin": "2026-11-14T05:00:45.448Z",
-      "designation": "Medicine Seller & Inventory Staff",
-      "joiningDate": "2026-11-11",
-      "permissions": {
-        "canMakeSales": true,
-        "canViewInventory": true,
-        "canAddCustomer": true,
-        "canViewReports": false,
-        "canAdjustStock": true,
-        "canManagePurchases": true,
-        "canModifyPrices": true
-      },
-      "passwordHash": "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4"
     }
   ],
   "stores": [
@@ -211,176 +38,11 @@
       "city": "Pakistan",
       "phone": "",
       "email": "admin@pharmacare.pk",
-      "createdAt": "2026-11-12T03:56:30.383Z"
+      "createdAt": "2026-12-09T11:22:33.295Z"
     }
   ],
   "expenses": [],
-  "payments": [
-    {
-      "id": "pay-1796100460798-87h",
-      "date": "2026-11-30",
-      "type": "customer_payment",
-      "notes": "Payment for Invoice INV-TEST-1",
-      "amount": 100,
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "partyName": "Walk-in Customer",
-      "referenceId": "sal-test-medonly",
-      "createdByName": "Owner",
-      "paymentMethod": "Cash"
-    },
-    {
-      "id": "pay-1794630435093-7n5",
-      "date": "2026-11-13",
-      "type": "expense_payment",
-      "notes": "E2E Test Expense",
-      "amount": 500,
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "partyName": "Utilities & Electricity",
-      "referenceId": "exp-e2e-1794630434998",
-      "createdByName": "Dr. Abdul Rehman (Owner)",
-      "paymentMethod": "Cash"
-    },
-    {
-      "id": "pay-1794630435067",
-      "date": "2026-11-14",
-      "type": "customer_payment",
-      "notes": "Customer credit recovery from E2E Walk-in Patient",
-      "amount": 200,
-      "partyId": "cust-e2e-1794630434998",
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "partyName": "E2E Walk-in Patient",
-      "referenceId": "cust-e2e-1794630434998",
-      "createdByName": "Store User",
-      "paymentMethod": "Cash"
-    },
-    {
-      "id": "pay-1794630435062-vmk",
-      "date": "2026-11-13",
-      "type": "customer_payment",
-      "notes": "Payment for Invoice INV-E2E-4998",
-      "amount": 400,
-      "partyId": "cust-e2e-1794630434998",
-      "storeId": "store-1",
-      "createdBy": "usr-staff-e2e-1794630434998",
-      "partyName": "E2E Walk-in Patient",
-      "referenceId": "sal-e2e-1794630434998",
-      "createdByName": "E2E Verification Staff",
-      "paymentMethod": "Credit"
-    },
-    {
-      "id": "pay-1794630435047",
-      "date": "2026-11-14",
-      "type": "purchase_payment",
-      "notes": "Installment payment for PO PO-E2E-4998",
-      "amount": 400,
-      "partyId": "sup-e2e-1794630434998",
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "partyName": "E2E Pharma Distributors",
-      "referenceId": "pur-e2e-1794630434998",
-      "createdByName": "Store Owner",
-      "paymentMethod": "Cash"
-    },
-    {
-      "id": "pay-1794630435040-s7j",
-      "date": "2026-11-13",
-      "type": "purchase_payment",
-      "notes": "Payment on PO PO-E2E-4998",
-      "amount": 600,
-      "partyId": "sup-e2e-1794630434998",
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "partyName": "E2E Pharma Distributors",
-      "referenceId": "pur-e2e-1794630434998",
-      "createdByName": "E2E Verification Staff",
-      "paymentMethod": "Cash"
-    },
-    {
-      "id": "pay-1794455922487-w9k",
-      "date": "2026-11-12",
-      "type": "expense_payment",
-      "notes": "Cold Storage UPS Backup Maintenance",
-      "amount": 400,
-      "storeId": "store-1",
-      "createdBy": "usr-staff-1794402296131",
-      "partyName": "Electricity",
-      "referenceId": "exp-test-1",
-      "createdByName": "Muhammad Shafique",
-      "paymentMethod": "Cash"
-    },
-    {
-      "id": "pay-1794455922464-hsg",
-      "date": "2026-11-12",
-      "type": "customer_payment",
-      "notes": "Payment for Invoice INV-2026-9001",
-      "amount": 3400,
-      "partyId": "cust-test-1",
-      "storeId": "store-1",
-      "createdBy": "usr-staff-1794402296131",
-      "partyName": "Kamran Akmal",
-      "referenceId": "sal-test-1",
-      "createdByName": "Muhammad Shafique",
-      "paymentMethod": "Cash"
-    },
-    {
-      "id": "pay-1794455922452-tlc",
-      "date": "2026-11-12",
-      "type": "purchase_payment",
-      "notes": "Payment on PO PO-2026-0001",
-      "amount": 5000,
-      "partyId": "sup-test-1",
-      "storeId": "store-1",
-      "createdBy": "usr-staff-1794402296131",
-      "partyName": "Getz Pharma Pakistan",
-      "referenceId": "po-test-1",
-      "createdByName": "Muhammad Shafique",
-      "paymentMethod": "Cash"
-    },
-    {
-      "id": "pay-1794455828561-a8m",
-      "date": "2026-11-12",
-      "type": "expense_payment",
-      "notes": "Cold Storage UPS Backup Maintenance",
-      "amount": 400,
-      "storeId": "store-1",
-      "createdBy": "usr-staff-shafique",
-      "partyName": "Electricity",
-      "referenceId": "exp-test-1",
-      "createdByName": "Muhammad Shafique",
-      "paymentMethod": "Cash"
-    },
-    {
-      "id": "pay-1794455828523-odl",
-      "date": "2026-11-12",
-      "type": "customer_payment",
-      "notes": "Payment for Invoice INV-2026-9001",
-      "amount": 3400,
-      "partyId": "cust-test-1",
-      "storeId": "store-1",
-      "createdBy": "usr-staff-shafique",
-      "partyName": "Kamran Akmal",
-      "referenceId": "sal-test-1",
-      "createdByName": "Muhammad Shafique",
-      "paymentMethod": "Cash"
-    },
-    {
-      "id": "pay-1794455828496-cgx",
-      "date": "2026-11-12",
-      "type": "purchase_payment",
-      "notes": "Payment on PO PO-2026-0001",
-      "amount": 5000,
-      "partyId": "sup-test-1",
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "partyName": "Getz Pharma Pakistan",
-      "referenceId": "po-test-1",
-      "createdByName": "Muhammad Shafique",
-      "paymentMethod": "Cash"
-    }
-  ],
+  "payments": [],
   "settings": {
     "storeName": "PharmaCare Medical & General Store",
     "storeTagline": "Quality Medicines • Licensed Pharmacist on Duty • 24/7 Service",
@@ -406,469 +68,53 @@
   },
   "auditLogs": [
     {
-      "id": "log-1796100460837",
-      "action": "SALE_DELETED",
-      "userId": "usr-owner-1",
-      "userName": "Dr. Abdul Rehman (Owner)",
-      "userRole": "admin",
-      "timestamp": "2026-12-01T04:47:40.837Z",
-      "description": "Owner permanently deleted invoice INV-TEST-2 (Rs. 1880)"
-    },
-    {
-      "id": "log-1796100460815",
-      "action": "SALE_COMPLETED",
-      "userId": "usr-owner-1",
-      "userName": "Owner",
-      "userRole": "staff",
-      "timestamp": "2026-12-01T04:47:40.815Z",
-      "description": "Dispensed invoice INV-TEST-3 for Rs. 500 via Credit"
-    },
-    {
-      "id": "log-1796100460807",
-      "action": "SALE_COMPLETED",
-      "userId": "usr-owner-1",
-      "userName": "Owner",
-      "userRole": "staff",
-      "timestamp": "2026-12-01T04:47:40.807Z",
-      "description": "Dispensed invoice INV-TEST-2 for Rs. 1880 via Cash"
-    },
-    {
-      "id": "log-1796100460798",
-      "action": "SALE_COMPLETED",
-      "userId": "usr-owner-1",
-      "userName": "Owner",
-      "userRole": "staff",
-      "timestamp": "2026-12-01T04:47:40.798Z",
-      "description": "Dispensed invoice INV-TEST-1 for Rs. 100 via Cash"
-    },
-    {
-      "id": "log-1796100460775",
+      "id": "log-1796815353529",
       "action": "MEDICINE_CREATED",
       "userId": "usr-owner-1",
       "userName": "Dr. Abdul Rehman (Owner)",
       "userRole": "admin",
-      "timestamp": "2026-12-01T04:47:40.775Z",
-      "description": "Registered formulation Panadol Test () with 20 units"
-    },
-    {
-      "id": "log-1794668145104",
-      "action": "MEDICINE_CREATED",
-      "userId": "usr-owner-1",
-      "userName": "Dr. Abdul Rehman (Owner)",
-      "userRole": "admin",
-      "timestamp": "2026-11-14T14:55:45.104Z",
-      "description": "Registered formulation Panadol 500mg () with 0 units"
-    },
-    {
-      "id": "log-1794634028487",
-      "action": "MEDICINE_CREATED",
-      "userId": "usr-staff-1794402296131",
-      "userName": "shafique",
-      "userRole": "staff",
-      "timestamp": "2026-11-14T05:27:08+00:00",
-      "description": "Saved medicine Augmentin 625mg (Qty: 50)"
-    },
-    {
-      "id": "log-1794630435119",
-      "action": "MEDICINE_DELETED",
-      "userId": "usr-owner-1",
-      "userName": "Dr. Abdul Rehman (Owner)",
-      "userRole": "admin",
-      "timestamp": "2026-11-14T04:27:15.119Z",
-      "description": "Removed medicine formulation E2E Test Amoxicillin"
-    },
-    {
-      "id": "log-1794630435081",
-      "action": "STOCK_ADJUSTED",
-      "userId": "usr-owner-1",
-      "userName": "Dr. Abdul Rehman (Owner)",
-      "userRole": "admin",
-      "timestamp": "2026-11-14T04:27:15.081Z",
-      "description": "Adjusted E2E Test Amoxicillin (BAT-E2E-1): 185 -> 180 (damage)"
-    },
-    {
-      "id": "log-1794630435074",
-      "action": "SALE_RETURN",
-      "userId": "usr-staff-e2e-1794630434998",
-      "userName": "E2E Verification Staff",
-      "userRole": "staff",
-      "timestamp": "2026-11-14T04:27:15.074Z",
-      "description": "Processed return for Invoice INV-E2E-4998 (Refund Rs. 150)"
-    },
-    {
-      "id": "log-1794630435062",
-      "action": "SALE_COMPLETED",
-      "userId": "usr-staff-e2e-1794630434998",
-      "userName": "E2E Verification Staff",
-      "userRole": "staff",
-      "timestamp": "2026-11-14T04:27:15.062Z",
-      "description": "Dispensed invoice INV-E2E-4998 for Rs. 600 via Credit"
-    },
-    {
-      "id": "log-1794630435041",
-      "action": "PURCHASE_RECORDED",
-      "userId": "usr-owner-1",
-      "userName": "E2E Verification Staff",
-      "userRole": "admin",
-      "timestamp": "2026-11-14T04:27:15.041Z",
-      "description": "Received PO PO-E2E-4998 from E2E Pharma Distributors (Rs. 1000)"
-    },
-    {
-      "id": "log-1794630435025",
-      "action": "MEDICINE_UPDATED",
-      "userId": "usr-staff-e2e-1794630434998",
-      "userName": "E2E Verification Staff",
-      "userRole": "staff",
-      "timestamp": "2026-11-14T04:27:15.025Z",
-      "description": "Updated medicine E2E Test Amoxicillin (Stock: 150)"
-    },
-    {
-      "id": "log-1794630435018",
-      "action": "MEDICINE_CREATED",
-      "userId": "usr-staff-e2e-1794630434998",
-      "userName": "E2E Verification Staff",
-      "userRole": "staff",
-      "timestamp": "2026-11-14T04:27:15.018Z",
-      "description": "Registered formulation E2E Test Amoxicillin (500mg) with 100 units"
-    },
-    {
-      "id": "log-1794630434999",
-      "action": "STAFF_CREATED",
-      "userId": "usr-owner-1",
-      "userName": "Dr. Abdul Rehman (Owner)",
-      "userRole": "admin",
-      "timestamp": "2026-11-14T04:27:14.999Z",
-      "description": "Owner saved staff account for E2E Verification Staff (@e2estaff_4998)"
-    },
-    {
-      "id": "log-1794630308328",
-      "action": "STAFF_CREATED",
-      "userId": "usr-owner-1",
-      "userName": "Dr. Abdul Rehman (Owner)",
-      "userRole": "admin",
-      "timestamp": "2026-11-14T04:25:08.328Z",
-      "description": "Owner saved staff account for E2E Verification Staff (@e2estaff_8312)"
-    },
-    {
-      "id": "log-1794571555497",
-      "action": "MEDICINE_DELETED",
-      "userId": "usr-owner-1",
-      "userName": "Dr. Abdul Rehman (Owner)",
-      "userRole": "admin",
-      "timestamp": "2026-11-13T12:05:55.497Z",
-      "description": "Removed medicine formulation Local E2E Med"
-    },
-    {
-      "id": "log-1794571555484",
-      "action": "MEDICINE_CREATED",
-      "userId": "usr-staff-local-e2e-1794571555",
-      "userName": "Local E2E Staff",
-      "userRole": "staff",
-      "timestamp": "2026-11-13T12:05:55.484Z",
-      "description": "Registered formulation Local E2E Med () with 10 units"
-    },
-    {
-      "id": "log-1794571555475",
-      "action": "STAFF_CREATED",
-      "userId": "usr-owner-1",
-      "userName": "Dr. Abdul Rehman (Owner)",
-      "userRole": "admin",
-      "timestamp": "2026-11-13T12:05:55.475Z",
-      "description": "Owner saved staff account for Local E2E Staff (@local_e2e_staff)"
-    },
-    {
-      "id": "log-1794403881383-2zs5",
-      "action": "MEDICINE_ADDED",
-      "userId": "usr-owner-1",
-      "details": {
-        "medId": "med-1794403881382"
-      },
-      "userName": "Dr. Abdul Rehman (Owner)",
-      "userRole": "admin",
-      "timestamp": "11 Nov 2026, 06:31:21 pm",
-      "description": "Added new medicine: Panadol (500mg) - Fixed Price Rs. 20"
-    },
-    {
-      "id": "log-1794396431001-jgkh",
-      "action": "STAFF_UPDATED",
-      "userId": "usr-owner-1",
-      "userName": "Dr. Abdul Rehman (Owner)",
-      "userRole": "admin",
-      "timestamp": "11 Nov 2026, 04:27:11 pm",
-      "description": "Updated staff account details for ID usr-owner-1"
-    },
-    {
-      "id": "log-1794396370448-7lag",
-      "action": "STAFF_CREATED",
-      "userId": "usr-owner-1",
-      "userName": "Dr. Abdul Rehman (Owner)",
-      "userRole": "admin",
-      "timestamp": "11 Nov 2026, 04:26:10 pm",
-      "description": "Dr. Abdul Rehman (Owner) created new account for Shafique (Medicine Seller & Inventory Staff)"
+      "timestamp": "2026-12-09T11:22:33.529Z",
+      "description": "Registered formulation Test Antibiotic () with 20 units"
     }
   ],
-  "cashMemos": [
-    {
-      "id": "memo-sal-test-credit",
-      "storeId": "store-1",
-      "saleId": "sal-test-credit",
-      "invoiceNumber": "INV-TEST-3",
-      "date": "2026-11-30",
-      "time": "11:00:00",
-      "createdBy": "usr-owner-1",
-      "createdByName": "Owner",
-      "customerId": "cust-test-ac",
-      "customerName": "Test Patient",
-      "subtotal": 0,
-      "discountTotal": 0,
-      "taxTotal": 0,
-      "additionalChargesTotal": 500,
-      "grandTotal": 500,
-      "amountPaid": 0,
-      "changeGiven": 0,
-      "paymentMethod": "Credit",
-      "itemsCount": 0,
-      "status": "completed"
-    },
-    {
-      "id": "memo-sal-test-medonly",
-      "storeId": "store-1",
-      "saleId": "sal-test-medonly",
-      "invoiceNumber": "INV-TEST-1",
-      "date": "2026-11-30",
-      "time": "10:00:00",
-      "createdBy": "usr-owner-1",
-      "createdByName": "Owner",
-      "subtotal": 100,
-      "discountTotal": 0,
-      "taxTotal": 0,
-      "additionalChargesTotal": 0,
-      "grandTotal": 100,
-      "amountPaid": 100,
-      "changeGiven": 0,
-      "paymentMethod": "Cash",
-      "itemsCount": 1,
-      "status": "completed"
-    },
-    {
-      "id": "memo-sal-e2e-1794630434998",
-      "storeId": "store-1",
-      "saleId": "sal-e2e-1794630434998",
-      "invoiceNumber": "INV-E2E-4998",
-      "date": "2026-11-13",
-      "time": "16:00:00",
-      "createdBy": "usr-staff-e2e-1794630434998",
-      "createdByName": "E2E Verification Staff",
-      "customerId": "cust-e2e-1794630434998",
-      "customerName": "E2E Walk-in Patient",
-      "subtotal": 600,
-      "discountTotal": 0,
-      "taxTotal": 0,
-      "additionalChargesTotal": 0,
-      "grandTotal": 600,
-      "amountPaid": 400,
-      "changeGiven": 0,
-      "paymentMethod": "Credit",
-      "itemsCount": 1,
-      "status": "returned"
-    },
-    {
-      "id": "memo-sal-test-dup",
-      "storeId": "store-1",
-      "saleId": "sal-test-dup",
-      "invoiceNumber": "INV-2026-9001",
-      "date": "2026-11-13",
-      "time": "12:00 PM",
-      "createdBy": "usr-owner-1",
-      "createdByName": "Store Staff",
-      "customerName": "Walk-in Customer",
-      "subtotal": 350,
-      "discountTotal": 0,
-      "taxTotal": 0,
-      "additionalChargesTotal": 0,
-      "grandTotal": 350,
-      "amountPaid": 350,
-      "changeGiven": 0,
-      "paymentMethod": "Cash",
-      "itemsCount": 1,
-      "status": "completed"
-    }
-  ],
+  "cashMemos": [],
   "customers": [
     {
-      "id": "cust-test-ac",
-      "name": "Test Patient",
-      "phone": "03001234567",
+      "id": "cust-test-1",
+      "name": "Majid Kerio Test",
+      "phone": "",
+      "address": "",
       "storeId": "store-1",
-      "createdAt": "2026-12-01",
+      "createdAt": "2026-12-09",
       "createdBy": "usr-owner-1",
-      "totalPurchases": 500,
-      "lastPurchaseDate": "2026-11-30",
-      "outstandingBalance": 500
+      "totalPaid": 0,
+      "openingBalance": 0,
+      "totalPurchases": 0,
+      "outstandingBalance": 0
     }
   ],
   "medicines": [
     {
-      "id": "med-test-ac",
-      "name": "Panadol Test",
+      "id": "med-test-1",
+      "name": "Test Antibiotic",
       "batches": [
         {
-          "id": "bat-test-ac",
-          "quantity": 18,
-          "salePrice": 50,
-          "expiryDate": "2028-12-31",
-          "batchNumber": "B-AC1",
-          "purchasePrice": 30
-        }
-      ],
-      "storeId": "store-1",
-      "category": "Pain Relief",
-      "createdBy": "usr-owner-1",
-      "genericName": "Paracetamol",
-      "totalQuantity": 18,
-      "fixedSalePrice": 50,
-      "fixedPurchasePrice": 30
-    },
-    {
-      "id": "med-test",
-      "code": "med-test",
-      "name": "Panadol 500mg",
-      "status": "active",
-      "barcode": "med-test",
-      "batches": [],
-      "storeId": "store-1",
-      "category": "General",
-      "strength": "",
-      "brandName": "Panadol",
-      "createdBy": "usr-owner-1",
-      "genericName": "Panadol 500mg",
-      "packingSize": "Pack",
-      "manufacturer": "Standard Pharma",
-      "medicineType": "Tablet",
-      "minStockLevel": 15,
-      "totalQuantity": 0,
-      "fixedSalePrice": 0,
-      "storageLocation": "General Shelf",
-      "fixedPurchasePrice": 0,
-      "requiresPrescription": false
-    },
-    {
-      "id": "med-1794403881382",
-      "code": "MED-944",
-      "name": "Panadol",
-      "status": "active",
-      "barcode": "8964000434379",
-      "batches": [
-        {
-          "id": "bat-1794403881382",
-          "mfgDate": "2025-01-10",
-          "quantity": 100,
-          "salePrice": 20,
-          "expiryDate": "2027-12-31",
-          "medicineId": "med-1794403881382",
-          "batchNumber": "BAT-26X62",
-          "receivedDate": "2026-11-11",
-          "purchasePrice": 15,
-          "wholesalePrice": 18,
-          "initialQuantity": 100
+          "id": "bat-test-1",
+          "quantity": 20,
+          "salePrice": 140,
+          "expiryDate": "2029-12-31",
+          "batchNumber": "B101",
+          "purchasePrice": 100
         }
       ],
       "storeId": "store-1",
       "category": "Antibiotics",
-      "strength": "500mg",
-      "brandName": "Panadol",
       "createdBy": "usr-owner-1",
-      "description": "",
-      "genericName": "Panadol",
-      "packingSize": "Box of 100 Tablets",
-      "manufacturer": "GlaxoSmithKline (GSK)",
-      "medicineType": "Tablet",
-      "minStockLevel": 25,
-      "totalQuantity": 100,
-      "fixedSalePrice": 20,
-      "storageLocation": "Shelf A-1",
-      "fixedPurchasePrice": 15,
-      "requiresPrescription": false
+      "totalQuantity": 20
     }
   ],
-  "purchases": [
-    {
-      "id": "pur-e2e-1794630434998",
-      "items": [
-        {
-          "total": 1000,
-          "mfgDate": "2025-01-01",
-          "quantity": 50,
-          "salePrice": 30,
-          "expiryDate": "2028-12-31",
-          "medicineId": "med-e2e-1794630434998",
-          "batchNumber": "BAT-E2E-1",
-          "medicineName": "E2E Test Amoxicillin",
-          "purchasePrice": 20
-        }
-      ],
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "paidAmount": 1000,
-      "receivedBy": "E2E Verification Staff",
-      "supplierId": "sup-e2e-1794630434998",
-      "totalAmount": 1000,
-      "purchaseDate": "2026-11-13",
-      "supplierName": "E2E Pharma Distributors",
-      "balanceAmount": 0,
-      "invoiceNumber": "BILL-4998",
-      "paymentMethod": "Cash",
-      "paymentStatus": "Paid",
-      "purchaseNumber": "PO-E2E-4998"
-    }
-  ],
-  "saleItems": [
-    {
-      "batchId": "bat-test-ac",
-      "quantity": 2,
-      "unitPrice": 50,
-      "medicineId": "med-test-ac",
-      "batchNumber": "B-AC1",
-      "totalAmount": 100,
-      "medicineName": "Panadol Test",
-      "purchaseCost": 30,
-      "id": "sal-test-medonly-item-1",
-      "saleId": "sal-test-medonly",
-      "storeId": "store-1"
-    },
-    {
-      "batchId": "bat-e2e-1794630434998",
-      "quantity": 20,
-      "unitPrice": 30,
-      "expiryDate": "2028-12-31",
-      "medicineId": "med-e2e-1794630434998",
-      "batchNumber": "BAT-E2E-1",
-      "genericName": "Amoxicillin Trihydrate",
-      "totalAmount": 600,
-      "medicineName": "E2E Test Amoxicillin",
-      "purchaseCost": 20,
-      "discountAmount": 0,
-      "id": "sal-e2e-1794630434998-item-1",
-      "saleId": "sal-e2e-1794630434998",
-      "storeId": "store-1"
-    },
-    {
-      "batchId": "bat-test-1",
-      "quantity": 1,
-      "taxAmount": 0,
-      "unitPrice": 350,
-      "medicineId": "med-test-1",
-      "batchNumber": "N/A",
-      "genericName": "",
-      "totalAmount": 350,
-      "medicineName": "Medicine",
-      "purchaseCost": 0,
-      "discountAmount": 0,
-      "id": "sal-test-dup-item-1",
-      "saleId": "sal-test-dup",
-      "storeId": "store-1"
-    }
-  ],
+  "purchases": [],
+  "saleItems": [],
   "suppliers": [],
   "categories": [
     {
@@ -876,128 +122,69 @@
       "storeId": "store-1",
       "name": "Analgesics & Antipyretics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-08T08:19:59.792Z"
+      "createdAt": "2026-12-09T11:22:36.478Z"
     },
     {
       "id": "cat-2",
       "storeId": "store-1",
       "name": "Antibiotics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-08T08:19:59.792Z"
+      "createdAt": "2026-12-09T11:22:36.478Z"
     },
     {
       "id": "cat-3",
       "storeId": "store-1",
       "name": "Gastrointestinal",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-08T08:19:59.792Z"
+      "createdAt": "2026-12-09T11:22:36.478Z"
     },
     {
       "id": "cat-4",
       "storeId": "store-1",
       "name": "Antihistamines & Respiratory",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-08T08:19:59.792Z"
+      "createdAt": "2026-12-09T11:22:36.478Z"
     },
     {
       "id": "cat-5",
       "storeId": "store-1",
       "name": "Cardiovascular & Hypertension",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-08T08:19:59.792Z"
+      "createdAt": "2026-12-09T11:22:36.478Z"
     },
     {
       "id": "cat-6",
       "storeId": "store-1",
       "name": "Antidiabetics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-08T08:19:59.792Z"
+      "createdAt": "2026-12-09T11:22:36.478Z"
     },
     {
       "id": "cat-7",
       "storeId": "store-1",
       "name": "Vitamins & Supplements",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-08T08:19:59.792Z"
+      "createdAt": "2026-12-09T11:22:36.478Z"
     },
     {
       "id": "cat-8",
       "storeId": "store-1",
       "name": "Dermatological",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-08T08:19:59.792Z"
+      "createdAt": "2026-12-09T11:22:36.478Z"
     },
     {
       "id": "cat-9",
       "storeId": "store-1",
       "name": "Surgical & First Aid",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-08T08:19:59.792Z"
-    },
-    {
-      "id": "cat-10",
-      "storeId": "store-1",
-      "name": "Pain Relief",
-      "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-08T08:19:59.792Z"
-    },
-    {
-      "id": "cat-11",
-      "storeId": "store-1",
-      "name": "General",
-      "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-08T08:19:59.792Z"
+      "createdAt": "2026-12-09T11:22:36.478Z"
     }
   ],
-  "deletedIds": [
-    "sal-test-multi"
-  ],
-  "adjustments": [
-    {
-      "id": "adj-e2e-1794630434998",
-      "reason": "Damaged blister pack during audit",
-      "batchId": "bat-e2e-1794630434998",
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "timestamp": "2026-11-14T04:27:15.081Z",
-      "medicineId": "med-e2e-1794630434998",
-      "batchNumber": "BAT-E2E-1",
-      "newQuantity": 180,
-      "performedBy": "usr-owner-1",
-      "medicineName": "E2E Test Amoxicillin",
-      "adjustmentType": "damage",
-      "performedByName": "Dr. Abdul Rehman (Owner)",
-      "adjustedQuantity": -5,
-      "previousQuantity": 185
-    }
-  ],
-  "lastUpdated": "2026-12-08T08:19:59.792Z",
-  "saleReturns": [
-    {
-      "id": "ret-e2e-1794630434998",
-      "items": [
-        {
-          "reason": "Customer returned unopened strip",
-          "batchId": "bat-e2e-1794630434998",
-          "quantity": 5,
-          "unitPrice": 30,
-          "medicineId": "med-e2e-1794630434998",
-          "batchNumber": "BAT-E2E-1",
-          "medicineName": "E2E Test Amoxicillin",
-          "refundAmount": 150
-        }
-      ],
-      "saleId": "sal-e2e-1794630434998",
-      "staffId": "usr-staff-e2e-1794630434998",
-      "storeId": "store-1",
-      "createdBy": "usr-staff-e2e-1794630434998",
-      "staffName": "E2E Verification Staff",
-      "returnDate": "2026-11-13",
-      "returnTime": "16:05:00",
-      "totalRefund": 150,
-      "invoiceNumber": "INV-E2E-4998"
-    }
-  ],
+  "deletedIds": [],
+  "adjustments": [],
+  "lastUpdated": "2026-12-09T11:22:36.478Z",
+  "saleReturns": [],
   "cleanVersion": "pharmacare_clean_v3",
   "staffMembers": [
     {
@@ -1011,7 +198,7 @@
       "password": "admin",
       "designation": "Store Owner & Administrator",
       "status": "active",
-      "joiningDate": "2026-11-11",
+      "joiningDate": "2026-12-09",
       "permissions": {
         "canMakeSales": true,
         "canViewInventory": true,
@@ -1023,77 +210,11 @@
       },
       "storeId": "store-1",
       "createdBy": "usr-owner-1",
-      "lastLogin": "2026-11-13T04:06:57.338Z",
       "passwordHash": "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918"
-    },
-    {
-      "id": "usr-staff-1794402296131",
-      "pin": "5678",
-      "role": "staff",
-      "email": "shafique@pharmacare.pk",
-      "phone": "+92 300 0000000",
-      "status": "active",
-      "storeId": "store-1",
-      "fullName": "shafique",
-      "password": "1234",
-      "username": "shafique",
-      "createdBy": "usr-owner-1",
-      "lastLogin": "2026-11-14T05:00:45.448Z",
-      "designation": "Medicine Seller & Inventory Staff",
-      "joiningDate": "2026-11-11",
-      "permissions": {
-        "canMakeSales": true,
-        "canViewInventory": true,
-        "canAddCustomer": true,
-        "canViewReports": false,
-        "canAdjustStock": true,
-        "canManagePurchases": true,
-        "canModifyPrices": true
-      },
-      "passwordHash": "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4"
     }
   ],
-  "notifications": [
-    {
-      "id": "notif-1794396370449",
-      "date": "2026-11-11",
-      "read": false,
-      "type": "staff_activity",
-      "title": "New Staff Account Created",
-      "message": "Shafique (@shafique) was added as Medicine Seller & Inventory Staff.",
-      "severity": "info",
-      "timestamp": "11/11/2026, 4:26:10 pm"
-    },
-    {
-      "id": "notif-1794403881387",
-      "date": "2026-11-11",
-      "read": false,
-      "type": "stock_adjustment",
-      "title": "New Medicine Registered",
-      "message": "Panadol added to inventory catalog at Fixed Price Rs. 20.",
-      "severity": "info",
-      "timestamp": "11/11/2026, 6:31:21 pm",
-      "referenceId": "med-1794403881382"
-    }
-  ],
-  "purchaseItems": [
-    {
-      "total": 1000,
-      "mfgDate": "2025-01-01",
-      "quantity": 50,
-      "salePrice": 30,
-      "expiryDate": "2028-12-31",
-      "medicineId": "med-e2e-1794630434998",
-      "batchNumber": "BAT-E2E-1",
-      "medicineName": "E2E Test Amoxicillin",
-      "purchasePrice": 20,
-      "id": "pur-e2e-1794630434998-pitem-1",
-      "purchaseId": "pur-e2e-1794630434998",
-      "storeId": "store-1"
-    }
-  ],
-  "forceReplaceAll": true,
-  "resetDeletedIds": true,
+  "notifications": [],
+  "purchaseItems": [],
   "staffPermissions": [
     {
       "id": "perm-usr-owner-1",
@@ -1108,360 +229,25 @@
       "canAdjustStock": true,
       "canManagePurchases": true,
       "canModifyPrices": true
-    },
-    {
-      "id": "perm-usr-staff-1794402296131",
-      "storeId": "store-1",
-      "userId": "usr-staff-1794402296131",
-      "username": "shafique",
-      "role": "staff",
-      "canMakeSales": true,
-      "canViewInventory": true,
-      "canAddCustomer": true,
-      "canViewReports": false,
-      "canAdjustStock": true,
-      "canManagePurchases": true,
-      "canModifyPrices": true
     }
   ],
-  "forceStaffReplace": false,
   "stockTransactions": [
     {
-      "id": "stx-1796100460837-8t8j",
-      "type": "adjustment",
-      "batchId": "bat-test-ac",
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "timestamp": "2026-12-01T04:47:40.837Z",
-      "medicineId": "med-test-ac",
-      "batchNumber": "B-AC1",
-      "newQuantity": 18,
-      "referenceId": "sal-test-multi",
-      "medicineName": "Panadol Test",
-      "createdByName": "Store Owner",
-      "quantityChange": 3,
-      "previousQuantity": 15
-    },
-    {
-      "id": "stx-1796100460807-7zfa",
-      "type": "sale",
-      "batchId": "bat-test-ac",
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "timestamp": "2026-12-01T04:47:40.807Z",
-      "medicineId": "med-test-ac",
-      "batchNumber": "B-AC1",
-      "newQuantity": 15,
-      "referenceId": "sal-test-multi",
-      "medicineName": "Panadol Test",
-      "createdByName": "Owner",
-      "quantityChange": -3,
-      "previousQuantity": 18
-    },
-    {
-      "id": "stx-1796100460798-atpc",
-      "type": "sale",
-      "batchId": "bat-test-ac",
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "timestamp": "2026-12-01T04:47:40.798Z",
-      "medicineId": "med-test-ac",
-      "batchNumber": "B-AC1",
-      "newQuantity": 18,
-      "referenceId": "sal-test-medonly",
-      "medicineName": "Panadol Test",
-      "createdByName": "Owner",
-      "quantityChange": -2,
-      "previousQuantity": 20
-    },
-    {
-      "id": "stx-1796100460775-q6sp",
+      "id": "stx-1796815353529-zzc7",
       "type": "opening",
-      "batchId": "bat-test-ac",
+      "batchId": "bat-test-1",
       "storeId": "store-1",
       "createdBy": "usr-owner-1",
-      "timestamp": "2026-12-01T04:47:40.775Z",
-      "medicineId": "med-test-ac",
-      "batchNumber": "B-AC1",
+      "timestamp": "2026-12-09T11:22:33.529Z",
+      "medicineId": "med-test-1",
+      "batchNumber": "B101",
       "newQuantity": 20,
-      "referenceId": "med-test-ac",
-      "medicineName": "Panadol Test",
+      "referenceId": "med-test-1",
+      "medicineName": "Test Antibiotic",
       "createdByName": "Dr. Abdul Rehman (Owner)",
       "quantityChange": 20,
       "previousQuantity": 0
-    },
-    {
-      "id": "stx-1794630435081-lxd5",
-      "type": "adjustment",
-      "batchId": "bat-e2e-1794630434998",
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "timestamp": "2026-11-14T04:27:15.081Z",
-      "medicineId": "med-e2e-1794630434998",
-      "batchNumber": "BAT-E2E-1",
-      "newQuantity": 180,
-      "referenceId": "adj-e2e-1794630434998",
-      "medicineName": "E2E Test Amoxicillin",
-      "createdByName": "Dr. Abdul Rehman (Owner)",
-      "quantityChange": -5,
-      "previousQuantity": 185
-    },
-    {
-      "id": "stx-1794630435074-nkrk",
-      "type": "return",
-      "batchId": "bat-e2e-1794630434998",
-      "storeId": "store-1",
-      "createdBy": "usr-staff-e2e-1794630434998",
-      "timestamp": "2026-11-14T04:27:15.074Z",
-      "medicineId": "med-e2e-1794630434998",
-      "batchNumber": "BAT-E2E-1",
-      "newQuantity": 185,
-      "referenceId": "ret-e2e-1794630434998",
-      "medicineName": "E2E Test Amoxicillin",
-      "createdByName": "E2E Verification Staff",
-      "quantityChange": 5,
-      "previousQuantity": 180
-    },
-    {
-      "id": "stx-1794630435062-xl1l",
-      "type": "sale",
-      "batchId": "bat-e2e-1794630434998",
-      "storeId": "store-1",
-      "createdBy": "usr-staff-e2e-1794630434998",
-      "timestamp": "2026-11-14T04:27:15.062Z",
-      "medicineId": "med-e2e-1794630434998",
-      "batchNumber": "BAT-E2E-1",
-      "newQuantity": 180,
-      "referenceId": "sal-e2e-1794630434998",
-      "medicineName": "E2E Test Amoxicillin",
-      "createdByName": "E2E Verification Staff",
-      "quantityChange": -20,
-      "previousQuantity": 200
-    },
-    {
-      "id": "stx-1794630435040-obx6",
-      "type": "purchase",
-      "batchId": "bat-e2e-1794630434998",
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "timestamp": "2026-11-14T04:27:15.040Z",
-      "medicineId": "med-e2e-1794630434998",
-      "batchNumber": "BAT-E2E-1",
-      "newQuantity": 200,
-      "referenceId": "pur-e2e-1794630434998",
-      "medicineName": "E2E Test Amoxicillin",
-      "createdByName": "E2E Verification Staff",
-      "quantityChange": 50,
-      "previousQuantity": 150
-    },
-    {
-      "id": "stx-1794630435018-v7wg",
-      "type": "opening",
-      "batchId": "bat-e2e-1794630434998",
-      "storeId": "store-1",
-      "createdBy": "usr-staff-e2e-1794630434998",
-      "timestamp": "2026-11-14T04:27:15.018Z",
-      "medicineId": "med-e2e-1794630434998",
-      "batchNumber": "BAT-E2E-1",
-      "newQuantity": 100,
-      "referenceId": "med-e2e-1794630434998",
-      "medicineName": "E2E Test Amoxicillin",
-      "createdByName": "E2E Verification Staff",
-      "quantityChange": 100,
-      "previousQuantity": 0
-    },
-    {
-      "id": "stx-1794571555484-5whq",
-      "type": "opening",
-      "batchId": "bat-local-e2e-1794571555",
-      "storeId": "store-1",
-      "createdBy": "usr-staff-local-e2e-1794571555",
-      "timestamp": "2026-11-13T12:05:55.484Z",
-      "medicineId": "med-local-e2e-1794571555",
-      "batchNumber": "LOC-001",
-      "newQuantity": 10,
-      "referenceId": "med-local-e2e-1794571555",
-      "medicineName": "Local E2E Med",
-      "createdByName": "Local E2E Staff",
-      "quantityChange": 10,
-      "previousQuantity": 0
-    },
-    {
-      "id": "stx-1794547212596-g36d",
-      "type": "opening",
-      "batchId": "bat-e2e",
-      "storeId": "store-1",
-      "createdBy": "usr-staff-e2e-check",
-      "timestamp": "2026-11-13T05:20:12.596Z",
-      "medicineId": "med-e2e-check",
-      "batchNumber": "BAT-E2E",
-      "newQuantity": 50,
-      "referenceId": "med-e2e-check",
-      "medicineName": "Augmentin 625mg Test",
-      "createdByName": "E2E Test Seller",
-      "quantityChange": 50,
-      "previousQuantity": 0
-    },
-    {
-      "id": "stx-1794455922497-ah00",
-      "type": "adjustment",
-      "batchId": "bat-test-1",
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "timestamp": "2026-11-12T03:58:42.496Z",
-      "medicineId": "med-test-1",
-      "batchNumber": "RSK-2026A",
-      "newQuantity": 74,
-      "referenceId": "adj-test-1",
-      "medicineName": "Risek 40mg Capsule",
-      "createdByName": "Dr. Abdul Rehman",
-      "quantityChange": 5,
-      "previousQuantity": 69
-    },
-    {
-      "id": "stx-1794455922470-gslg",
-      "type": "sale",
-      "batchId": "bat-test-1",
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "timestamp": "2026-11-12T03:58:42.470Z",
-      "medicineId": "med-test-1",
-      "batchNumber": "RSK-2026A",
-      "newQuantity": 69,
-      "referenceId": "sal-test-dup",
-      "medicineName": "Risek 40mg Capsule",
-      "createdByName": "Store Dispenser",
-      "quantityChange": -1,
-      "previousQuantity": 70
-    },
-    {
-      "id": "stx-1794455922464-uhep",
-      "type": "sale",
-      "batchId": "bat-test-1",
-      "storeId": "store-1",
-      "createdBy": "usr-staff-1794402296131",
-      "timestamp": "2026-11-12T03:58:42.464Z",
-      "medicineId": "med-test-1",
-      "batchNumber": "RSK-2026A",
-      "newQuantity": 70,
-      "referenceId": "sal-test-1",
-      "medicineName": "Risek 40mg Capsule",
-      "createdByName": "Muhammad Shafique",
-      "quantityChange": -10,
-      "previousQuantity": 80
-    },
-    {
-      "id": "stx-1794455922451-dyug",
-      "type": "purchase",
-      "batchId": "bat-test-1",
-      "storeId": "store-1",
-      "createdBy": "usr-staff-1794402296131",
-      "timestamp": "2026-11-12T03:58:42.451Z",
-      "medicineId": "med-test-1",
-      "batchNumber": "RSK-2026A",
-      "newQuantity": 80,
-      "referenceId": "po-test-1",
-      "medicineName": "Risek 40mg Capsule",
-      "createdByName": "Muhammad Shafique",
-      "quantityChange": 30,
-      "previousQuantity": 50
-    },
-    {
-      "id": "stx-1794455922445-pdks",
-      "type": "opening",
-      "batchId": "bat-test-1",
-      "storeId": "store-1",
-      "createdBy": "usr-staff-1794402296131",
-      "timestamp": "2026-11-12T03:58:42.445Z",
-      "medicineId": "med-test-1",
-      "batchNumber": "RSK-2026A",
-      "newQuantity": 50,
-      "referenceId": "med-test-1",
-      "medicineName": "Risek 40mg Capsule",
-      "createdByName": "Muhammad Shafique",
-      "quantityChange": 50,
-      "previousQuantity": 0
-    },
-    {
-      "id": "stx-1794455828580-k2tq",
-      "type": "adjustment",
-      "batchId": "bat-test-1",
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "timestamp": "2026-11-12T03:57:08.580Z",
-      "medicineId": "med-test-1",
-      "batchNumber": "RSK-2026A",
-      "newQuantity": 75,
-      "referenceId": "adj-test-1",
-      "medicineName": "Risek 40mg Capsule",
-      "createdByName": "Dr. Abdul Rehman",
-      "quantityChange": 5,
-      "previousQuantity": 70
-    },
-    {
-      "id": "stx-1794455828522-1t0w",
-      "type": "sale",
-      "batchId": "bat-test-1",
-      "storeId": "store-1",
-      "createdBy": "usr-staff-shafique",
-      "timestamp": "2026-11-12T03:57:08.523Z",
-      "medicineId": "med-test-1",
-      "batchNumber": "RSK-2026A",
-      "newQuantity": 70,
-      "referenceId": "sal-test-1",
-      "medicineName": "Risek 40mg Capsule",
-      "createdByName": "Muhammad Shafique",
-      "quantityChange": -10,
-      "previousQuantity": 80
-    },
-    {
-      "id": "stx-1794455828495-wx60",
-      "type": "purchase",
-      "batchId": "bat-test-1",
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "timestamp": "2026-11-12T03:57:08.495Z",
-      "medicineId": "med-test-1",
-      "batchNumber": "RSK-2026A",
-      "newQuantity": 80,
-      "referenceId": "po-test-1",
-      "medicineName": "Risek 40mg Capsule",
-      "createdByName": "Muhammad Shafique",
-      "quantityChange": 30,
-      "previousQuantity": 50
-    },
-    {
-      "id": "stx-1794455828483-99bi",
-      "type": "opening",
-      "batchId": "bat-test-1",
-      "storeId": "store-1",
-      "createdBy": "usr-owner-1",
-      "timestamp": "2026-11-12T03:57:08.483Z",
-      "medicineId": "med-test-1",
-      "batchNumber": "RSK-2026A",
-      "newQuantity": 50,
-      "referenceId": "med-test-1",
-      "medicineName": "Risek 40mg Capsule",
-      "createdByName": "Dr. Abdul Rehman (Owner)",
-      "quantityChange": 50,
-      "previousQuantity": 0
     }
   ],
-  "forceMedicineReplace": true,
-  "saleAdditionalCharges": [
-    {
-      "id": "sal-test-credit-chg-1",
-      "storeId": "store-1",
-      "saleId": "sal-test-credit",
-      "invoiceNumber": "INV-TEST-3",
-      "chargeName": "Doctor Fees",
-      "category": "Doctor Fees",
-      "isCustom": false,
-      "amount": 500,
-      "date": "2026-11-30",
-      "time": "11:00:00",
-      "staffId": "usr-owner-1",
-      "staffName": "Owner"
-    }
-  ]
+  "saleAdditionalCharges": []
 }

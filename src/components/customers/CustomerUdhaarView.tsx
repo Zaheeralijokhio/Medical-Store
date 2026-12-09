@@ -11,6 +11,7 @@ import {
   BookOpen,
   Eye,
   Edit2,
+  Trash2,
   X,
   ArrowUpDown,
   Wallet,
@@ -19,6 +20,7 @@ import {
   AlertCircle,
   Download,
 } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { useStore } from '../../context/StoreContext';
 import { BillPaymentStatus, Customer, PaymentRecord } from '../../types/pharmacy';
 import {
@@ -29,6 +31,7 @@ import {
   getSaleAppliedPaid,
   getSaleOutstandingBalance,
   getSalePaymentStatus,
+  getSaleRecoveredPaid,
   getStoreTodayDateStr,
 } from '../../utils/helpers';
 import { ReceivePaymentModal } from './ReceivePaymentModal';
@@ -39,6 +42,7 @@ type FilterStatus = 'All' | BillPaymentStatus;
 type SortOption = 'highest_outstanding' | 'lowest_outstanding' | 'recent' | 'name';
 
 export const CustomerUdhaarView: React.FC = () => {
+  const { isAdmin } = useAuth();
   const {
     customers,
     sales,
@@ -46,6 +50,8 @@ export const CustomerUdhaarView: React.FC = () => {
     settings,
     addCustomer,
     updateCustomer,
+    deleteCustomer,
+    deleteCustomerPayment,
   } = useStore();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -69,6 +75,16 @@ export const CustomerUdhaarView: React.FC = () => {
   const [formAddress, setFormAddress] = useState('');
   const [formOpeningBalance, setFormOpeningBalance] = useState('');
   const [formError, setFormError] = useState('');
+
+  // Admin Delete Confirmation Modals
+  const [deleteTarget, setDeleteTarget] = useState<{
+    customer: Customer;
+    outstandingBalance: number;
+    recoveryCount: number;
+    recoveryAmount: number;
+  } | null>(null);
+  const [deletePaymentTarget, setDeletePaymentTarget] = useState<PaymentRecord | null>(null);
+  const [deleteError, setDeleteError] = useState('');
 
   const todayStr = getStoreTodayDateStr();
 
@@ -176,6 +192,58 @@ export const CustomerUdhaarView: React.FC = () => {
     }
 
     setShowAddEditModal(false);
+  };
+
+  const openDeleteModal = (cust: Customer, outstandingBalance: number) => {
+    const knownSaleIds = new Set(sales.map(s => s.id));
+    const orphanRecoveries = payments.filter(
+      p =>
+        p.type === 'customer_payment' &&
+        p.partyId === cust.id &&
+        !p.isInitialSalePayment &&
+        (p.referenceId === cust.id || !knownSaleIds.has(p.referenceId))
+    );
+    const recoveryAmount = Number(
+      orphanRecoveries.reduce((sum, p) => sum + Number(p.amount || 0), 0).toFixed(2)
+    );
+    setDeleteError('');
+    setDeleteTarget({
+      customer: cust,
+      outstandingBalance,
+      recoveryCount: orphanRecoveries.length,
+      recoveryAmount,
+    });
+  };
+
+  const handleConfirmDeleteCustomer = () => {
+    if (!deleteTarget) return;
+    setDeleteError('');
+    const res = deleteCustomer(deleteTarget.customer.id, { force: isAdmin });
+    if (!res.success) {
+      setDeleteError(res.error || 'Could not delete customer entry.');
+      return;
+    }
+    if (detailCustomer?.id === deleteTarget.customer.id) {
+      setDetailCustomer(null);
+    }
+    if (ledgerCustomer?.id === deleteTarget.customer.id) {
+      setLedgerCustomer(null);
+    }
+    setDeleteTarget(null);
+  };
+
+  const handleConfirmDeletePayment = () => {
+    if (!deletePaymentTarget) return;
+    setDeleteError('');
+    const res = deleteCustomerPayment(deletePaymentTarget.id);
+    if (!res.success) {
+      setDeleteError(res.error || 'Could not delete payment entry.');
+      return;
+    }
+    if (receiptData?.payment.id === deletePaymentTarget.id) {
+      setReceiptData(null);
+    }
+    setDeletePaymentTarget(null);
   };
 
   const handleExportCSV = () => {
@@ -426,6 +494,16 @@ export const CustomerUdhaarView: React.FC = () => {
                 >
                   <Eye className="w-4 h-4" />
                 </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => openDeleteModal(customer, summary.outstandingBalance)}
+                    className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 min-h-[40px] min-w-[40px] flex items-center justify-center"
+                    title="Delete Entry"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
           ))
@@ -528,6 +606,16 @@ export const CustomerUdhaarView: React.FC = () => {
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => openDeleteModal(customer, summary.outstandingBalance)}
+                            className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100"
+                            title="Delete Entry"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -610,6 +698,15 @@ export const CustomerUdhaarView: React.FC = () => {
                 >
                   <Edit2 className="w-4 h-4" /> Edit Customer Info
                 </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => openDeleteModal(detailLiveCustomer, detailSummary.outstandingBalance)}
+                    className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold flex items-center gap-1.5"
+                  >
+                    <Trash2 className="w-4 h-4" /> Delete Entry
+                  </button>
+                )}
               </div>
 
               {/* Invoices History */}
@@ -622,7 +719,7 @@ export const CustomerUdhaarView: React.FC = () => {
                         <th className="p-2.5">Invoice #</th>
                         <th className="p-2.5">Date</th>
                         <th className="p-2.5 text-right">Bill Total</th>
-                        <th className="p-2.5 text-right">Paid at POS</th>
+                        <th className="p-2.5 text-right">Paid (POS + Rec)</th>
                         <th className="p-2.5 text-right">Bill Due</th>
                         <th className="p-2.5 text-center">Status</th>
                       </tr>
@@ -637,12 +734,22 @@ export const CustomerUdhaarView: React.FC = () => {
                       ) : (
                         detailSales.map(s => {
                           const bStatus = getSalePaymentStatus(s);
+                          const posPaid = getSaleAppliedPaid(s);
+                          const recPaid = getSaleRecoveredPaid(s);
+                          const totalBillPaid = Number((posPaid + recPaid).toFixed(2));
                           return (
                             <tr key={s.id}>
                               <td className="p-2.5 font-mono font-bold text-[#0F766E]">{s.invoiceNumber}</td>
                               <td className="p-2.5 font-mono">{s.date}</td>
                               <td className="p-2.5 text-right font-mono font-semibold">{formatPKR(s.grandTotal)}</td>
-                              <td className="p-2.5 text-right font-mono text-emerald-700">{formatPKR(getSaleAppliedPaid(s))}</td>
+                              <td className="p-2.5 text-right font-mono text-emerald-700">
+                                {formatPKR(totalBillPaid)}
+                                {recPaid > 0.01 && (
+                                  <span className="block text-[9px] text-emerald-600">
+                                    +{formatPKR(recPaid, false)} rec
+                                  </span>
+                                )}
+                              </td>
                               <td className="p-2.5 text-right font-mono font-bold text-rose-700">
                                 {formatPKR(getSaleOutstandingBalance(s))}
                               </td>
@@ -697,13 +804,28 @@ export const CustomerUdhaarView: React.FC = () => {
                             </td>
                             <td className="p-2.5 text-slate-600">{p.remarks || p.notes || '—'}</td>
                             <td className="p-2.5 text-right">
-                              <button
-                                type="button"
-                                onClick={() => setReceiptData({ payment: p, customer: detailLiveCustomer })}
-                                className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[10px]"
-                              >
-                                View Receipt
-                              </button>
+                              <div className="inline-flex items-center gap-1.5 justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() => setReceiptData({ payment: p, customer: detailLiveCustomer })}
+                                  className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[10px]"
+                                >
+                                  View Receipt
+                                </button>
+                                {isAdmin && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setDeleteError('');
+                                      setDeletePaymentTarget(p);
+                                    }}
+                                    className="p-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-600"
+                                    title="Delete Payment Entry"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -848,6 +970,125 @@ export const CustomerUdhaarView: React.FC = () => {
           setReceivePaymentCustomer(cust);
         }}
       />
+
+      {/* Admin Delete Customer Entry Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[60] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+              <h4 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                <Trash2 className="w-4 h-4 text-rose-600" /> Delete Customer Entry?
+              </h4>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-slate-600 leading-relaxed">
+              Permanently remove <strong>{deleteTarget.customer.name}</strong>{' '}
+              <span className="font-mono text-[11px] text-slate-500">({deleteTarget.customer.id})</span> from
+              Customer Udhaar Management?
+            </p>
+
+            {(deleteTarget.outstandingBalance > 0.01 || deleteTarget.recoveryCount > 0) && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
+                {deleteTarget.outstandingBalance > 0.01 && (
+                  <p className="font-semibold">
+                    Outstanding Udhaar Balance: {formatPKR(deleteTarget.outstandingBalance)}
+                  </p>
+                )}
+                {deleteTarget.recoveryCount > 0 && (
+                  <p>
+                    Linked Udhaar recovery payment{deleteTarget.recoveryCount === 1 ? '' : 's'} ({deleteTarget.recoveryCount}, totaling{' '}
+                    <strong>{formatPKR(deleteTarget.recoveryAmount)}</strong>) will also be removed so dashboard totals stay accurate.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {deleteError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{deleteError}</span>
+              </div>
+            )}
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteCustomer}
+                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold"
+              >
+                Delete Entry
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Delete Individual Recovery Payment Modal */}
+      {deletePaymentTarget && (
+        <div className="fixed inset-0 z-[60] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+              <h4 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                <Trash2 className="w-4 h-4 text-rose-600" /> Delete Payment Entry?
+              </h4>
+              <button
+                type="button"
+                onClick={() => setDeletePaymentTarget(null)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-slate-600 leading-relaxed">
+              Delete payment receipt{' '}
+              <strong className="font-mono">
+                {deletePaymentTarget.receiptNumber || deletePaymentTarget.id}
+              </strong>{' '}
+              of <strong>{formatPKR(deletePaymentTarget.amount)}</strong> ({deletePaymentTarget.paymentMethod},{' '}
+              {deletePaymentTarget.date})? Customer payment totals and balances will be recalculated automatically.
+            </p>
+
+            {deleteError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{deleteError}</span>
+              </div>
+            )}
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeletePaymentTarget(null)}
+                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeletePayment}
+                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold"
+              >
+                Delete Payment
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

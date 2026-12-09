@@ -36,7 +36,9 @@ import {
   getDashboardCreditAndCollectionStats,
   getEffectiveSaleReturns,
   getSaleAdditionalChargesTotal,
+  getSaleCollectedBreakdown,
   getSaleMedicineRevenue,
+  getSaleOutstandingBalance,
   getStoreTodayDateStr,
   isExpired,
   isNearExpiry,
@@ -129,35 +131,63 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
     [sales, saleReturns]
   );
 
-  // Financial & Sales Aggregations (Part 4 Strict Definitions)
+  // Index subsequent Udhaar recovery payments by YYYY-MM-DD (excludes duplicate initial POS payment records)
+  const recoveryCollections = useMemo(() => {
+    const saleIdSet = new Set((sales || []).filter(Boolean).map(s => s.id));
+    const byDate = new Map<string, number>();
+    let totalAll = 0;
+
+    (payments || []).forEach(p => {
+      if (
+        !p ||
+        p.type !== 'customer_payment' ||
+        p.isInitialSalePayment ||
+        saleIdSet.has(p.referenceId)
+      ) {
+        return;
+      }
+      const amt = Number(Math.max(0, Number(p.amount || 0)).toFixed(2));
+      if (amt <= 0) return;
+      const d = String(p.date || '').slice(0, 10);
+      if (d) {
+        byDate.set(d, Number(((byDate.get(d) || 0) + amt).toFixed(2)));
+      }
+      totalAll = Number((totalAll + amt).toFixed(2));
+    });
+
+    return { byDate, totalAll };
+  }, [sales, payments]);
+
+  // Financial & Sales Aggregations (Collected Revenue + Udhaar Recoveries - Cash Refunds)
   const salesStats = useMemo(() => {
-    let todaySales = 0;
+    let todayPosCollected = 0;
     let todayMedicineSales = 0;
     let todayAdditionalChargesTotal = 0;
+    let todayUnpaidUdhaar = 0;
     let todayNetSales = 0;
     let todayCost = 0;
-    let monthSales = 0;
+    let monthPosCollected = 0;
     let monthAdditionalChargesTotal = 0;
     let monthNetSales = 0;
     let monthCost = 0;
-    let totalRevenue = 0;
+    let totalCollectedRevenue = 0;
     let totalAdditionalCharges = 0;
     let totalNetSales = 0;
     let totalCOGS = 0;
 
     const allSales = (sales || []).filter(Boolean);
-    const todayAllSales = allSales.filter(s => String(s.date || '') === todayStr);
+    const todayAllSales = allSales.filter(s => String(s.date || '').slice(0, 10) === todayStr);
 
     allSales.forEach(sale => {
-      const saleDate = String(sale.date || '');
+      const saleDate = String(sale.date || '').slice(0, 10);
       const isToday = saleDate === todayStr;
       const isThisMonth = saleDate.startsWith(currentMonthStr);
 
-      const saleGrand = Number(sale.grandTotal || 0);
       const saleAdditional = getSaleAdditionalChargesTotal(sale);
       const saleMedicineRev = getSaleMedicineRevenue(sale);
+      const collected = getSaleCollectedBreakdown(sale);
 
-      // Net sales excluding discounts (medicine net + additional service revenue)
+      // Accrual net sales excluding discounts for profit margin tracking
       const lineDiscounts = (sale.items || []).reduce((sum, i) => sum + Number(i?.discountAmount || 0), 0);
       const medicineNetExclDiscount = Math.max(
         0,
@@ -165,8 +195,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       );
       const netSaleExclDiscount = medicineNetExclDiscount + saleAdditional;
 
-      totalRevenue += saleGrand;
-      totalAdditionalCharges += saleAdditional;
+      totalCollectedRevenue += collected.totalCollected;
+      totalAdditionalCharges += collected.chargesCollected;
       totalNetSales += netSaleExclDiscount;
 
       // Exact COGS based on batch unit purchase cost (medicine items only)
@@ -177,52 +207,70 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       totalCOGS += saleCogs;
 
       if (isToday) {
-        todaySales += saleGrand;
-        todayMedicineSales += saleMedicineRev;
-        todayAdditionalChargesTotal += saleAdditional;
+        todayPosCollected += collected.totalCollected;
+        todayMedicineSales += collected.medicineCollected;
+        todayAdditionalChargesTotal += collected.chargesCollected;
+        if (sale.status !== 'returned') {
+          todayUnpaidUdhaar += getSaleOutstandingBalance(sale);
+        }
         todayNetSales += netSaleExclDiscount;
         todayCost += saleCogs;
       }
       if (isThisMonth) {
-        monthSales += saleGrand;
-        monthAdditionalChargesTotal += saleAdditional;
+        monthPosCollected += collected.totalCollected;
+        monthAdditionalChargesTotal += collected.chargesCollected;
         monthNetSales += netSaleExclDiscount;
         monthCost += saleCogs;
       }
     });
 
-    // Automatically deduct returned medicine amounts (and restored COGS) on the return date
+    // Deduct cash refunds from collected sales; deduct full effective return from accrual net sales & COGS
     let todayReturnsAmount = 0;
+    let todayCashReturns = 0;
     let todayReturnsCogs = 0;
     let monthReturnsAmount = 0;
+    let monthCashReturns = 0;
     let monthReturnsCogs = 0;
     let totalReturnsAmount = 0;
+    let totalCashReturns = 0;
     let totalReturnsCogs = 0;
 
     effectiveReturns.forEach(er => {
       if (er.effectiveRefund <= 0) return;
       totalReturnsAmount += er.effectiveRefund;
+      totalCashReturns += er.effectiveCashRefunded;
       totalReturnsCogs += er.effectiveCogs;
       if (er.returnDate === todayStr) {
         todayReturnsAmount += er.effectiveRefund;
+        todayCashReturns += er.effectiveCashRefunded;
         todayReturnsCogs += er.effectiveCogs;
       }
       if (er.returnDate.startsWith(currentMonthStr)) {
         monthReturnsAmount += er.effectiveRefund;
+        monthCashReturns += er.effectiveCashRefunded;
         monthReturnsCogs += er.effectiveCogs;
       }
     });
 
-    todaySales -= todayReturnsAmount;
-    todayMedicineSales -= todayReturnsAmount;
+    const todayUdhaarCollected = recoveryCollections.byDate.get(todayStr) || 0;
+    let monthUdhaarCollected = 0;
+    recoveryCollections.byDate.forEach((amt, dt) => {
+      if (dt.startsWith(currentMonthStr)) {
+        monthUdhaarCollected += amt;
+      }
+    });
+    const totalUdhaarCollected = recoveryCollections.totalAll;
+
+    const todaySales = todayPosCollected - todayCashReturns + todayUdhaarCollected;
+    todayMedicineSales -= todayCashReturns;
     todayNetSales -= todayReturnsAmount;
     todayCost = Math.max(0, todayCost - todayReturnsCogs);
 
-    monthSales -= monthReturnsAmount;
+    const monthSales = monthPosCollected - monthCashReturns + monthUdhaarCollected;
     monthNetSales -= monthReturnsAmount;
     monthCost = Math.max(0, monthCost - monthReturnsCogs);
 
-    totalRevenue -= totalReturnsAmount;
+    const totalRevenue = totalCollectedRevenue - totalCashReturns + totalUdhaarCollected;
     totalNetSales -= totalReturnsAmount;
     totalCOGS = Math.max(0, totalCOGS - totalReturnsCogs);
 
@@ -259,7 +307,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       todaySales: Number(todaySales.toFixed(2)),
       todayMedicineSales: Number(todayMedicineSales.toFixed(2)),
       todayReturnsAmount: Number(todayReturnsAmount.toFixed(2)),
+      todayCashReturns: Number(todayCashReturns.toFixed(2)),
       todayAdditionalChargesTotal: Number(todayAdditionalChargesTotal.toFixed(2)),
+      todayUdhaarCollected: Number(todayUdhaarCollected.toFixed(2)),
+      todayUnpaidUdhaar: Number(todayUnpaidUdhaar.toFixed(2)),
       todayAdditionalBreakdown,
       todayBillsCount: todayAllSales.filter(s => s.status !== 'returned').length,
       todayPurchases,
@@ -276,7 +327,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       totalGrossProfit: Number(totalGrossProfit.toFixed(2)),
       totalNetProfit: Number(totalNetProfit.toFixed(2)),
     };
-  }, [sales, effectiveReturns, purchases, expenses, todayStr, currentMonthStr]);
+  }, [sales, effectiveReturns, recoveryCollections, purchases, expenses, todayStr, currentMonthStr]);
 
   // Top Best-Selling Medicines (excluding returned sales)
   const topSellingMedicines = useMemo(() => {
@@ -368,13 +419,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       }).format(d);
       const label = d.toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric' });
 
-      const grossDaySales = (sales || [])
-        .filter(s => s && s.date === dateStr)
-        .reduce((sum, s) => sum + Number(s.grandTotal || 0), 0);
-      const dayReturns = effectiveReturns
+      const collectedDaySales = (sales || [])
+        .filter(s => s && String(s.date || '').slice(0, 10) === dateStr)
+        .reduce((sum, s) => sum + getSaleCollectedBreakdown(s).totalCollected, 0);
+      const dayCashReturns = effectiveReturns
         .filter(er => er.returnDate === dateStr)
-        .reduce((sum, er) => sum + er.effectiveRefund, 0);
-      const daySales = Number(Math.max(0, grossDaySales - dayReturns).toFixed(2));
+        .reduce((sum, er) => sum + er.effectiveCashRefunded, 0);
+      const dayUdhaarRecovery = recoveryCollections.byDate.get(dateStr) || 0;
+      const daySales = Number(Math.max(0, collectedDaySales - dayCashReturns + dayUdhaarRecovery).toFixed(2));
 
       const dayPurchases = (purchases || [])
         .filter(p => p && p.purchaseDate === dateStr)
@@ -383,7 +435,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       days.push({ date: dateStr, label, sales: daySales, purchases: dayPurchases });
     }
     return days;
-  }, [sales, effectiveReturns, purchases]);
+  }, [sales, effectiveReturns, recoveryCollections, purchases]);
 
   const maxTrendVal = Math.max(
     ...last7DaysTrend.map(d => Math.max(Number(d.sales || 0), Number(d.purchases || 0))),
@@ -489,6 +541,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
               <span className="font-bold text-emerald-700 group-hover:text-white">
                 {formatPKR(salesStats.todayGrossProfit)}
               </span>
+              {salesStats.todayUnpaidUdhaar > 0.01 && (
+                <span className="ml-1.5 text-amber-700 group-hover:text-amber-200 font-semibold">
+                  · Due {formatPKR(salesStats.todayUnpaidUdhaar, false)}
+                </span>
+              )}
             </p>
           </div>
         </div>
@@ -689,8 +746,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
           </button>
         </div>
 
-        {/* 3 Reconciled Totals */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {/* 4 Reconciled Totals */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
               Today&apos;s Medicine Sales
@@ -699,9 +756,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
               {formatPKR(salesStats.todayMedicineSales)}
             </p>
             <span className="text-[10px] text-slate-500">
-              {salesStats.todayReturnsAmount > 0
-                ? `Net after ${formatPKR(salesStats.todayReturnsAmount)} return`
-                : 'Dispensed medicines (excl. service charges)'}
+              {salesStats.todayCashReturns > 0
+                ? `Collected net after ${formatPKR(salesStats.todayCashReturns)} refund`
+                : 'Collected POS medicines (excl. services)'}
             </span>
           </div>
 
@@ -713,7 +770,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
               {formatPKR(salesStats.todayAdditionalChargesTotal)}
             </p>
             <span className="text-[10px] text-teal-700">
-              {salesStats.todayAdditionalBreakdown.totalEntries} service charge{salesStats.todayAdditionalBreakdown.totalEntries !== 1 ? 's' : ''} billed today
+              {salesStats.todayAdditionalBreakdown.totalEntries} service charge{salesStats.todayAdditionalBreakdown.totalEntries !== 1 ? 's' : ''} collected today
+            </span>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
+            <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">
+              Today&apos;s Udhaar Collections
+            </span>
+            <p className="text-lg sm:text-xl font-black font-mono text-emerald-700 mt-1 tabular-nums">
+              {formatPKR(salesStats.todayUdhaarCollected)}
+            </p>
+            <span className="text-[10px] text-emerald-700">
+              {salesStats.todayUnpaidUdhaar > 0.01
+                ? `Today unpaid due: ${formatPKR(salesStats.todayUnpaidUdhaar, false)}`
+                : 'Customer Udhaar recovered today'}
             </span>
           </div>
 
@@ -724,7 +795,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
             <p className="text-lg sm:text-xl font-black font-mono text-white mt-1 tabular-nums">
               {formatPKR(salesStats.todaySales)}
             </p>
-            <span className="text-[10px] text-emerald-200">Medicine Sales + Additional Charges</span>
+            <span className="text-[10px] text-emerald-200">Medicines + Services + Udhaar Collections</span>
           </div>
         </div>
 

@@ -370,6 +370,8 @@ export interface EffectiveSaleReturn {
   sale: Sale;
   returnDate: string;
   effectiveRefund: number;
+  effectiveCashRefunded: number;
+  effectiveCreditAdjusted: number;
   effectiveCogs: number;
 }
 
@@ -437,11 +439,31 @@ export function getEffectiveSaleReturns(
       });
     }
 
+    const hasExplicitSplit =
+      ret.cashRefunded !== undefined || ret.creditAdjusted !== undefined;
+    let effectiveCreditAdjusted = 0;
+    let effectiveCashRefunded = effectiveRefund;
+    if (effectiveRefund > 0) {
+      if (hasExplicitSplit) {
+        effectiveCreditAdjusted = Number(
+          Math.min(effectiveRefund, Math.max(0, Number(ret.creditAdjusted || 0))).toFixed(2)
+        );
+        effectiveCashRefunded = Number(
+          Math.max(0, effectiveRefund - effectiveCreditAdjusted).toFixed(2)
+        );
+      } else if (sale.paymentMethod === 'Credit' && getSaleAppliedPaid(sale) <= 0.01) {
+        effectiveCreditAdjusted = effectiveRefund;
+        effectiveCashRefunded = 0;
+      }
+    }
+
     results.push({
       returnRecord: ret,
       sale,
       returnDate: String(ret.returnDate || '').slice(0, 10),
       effectiveRefund,
+      effectiveCashRefunded,
+      effectiveCreditAdjusted,
       effectiveCogs: Number(effectiveCogs.toFixed(2)),
     });
   });
@@ -485,7 +507,39 @@ export function getSaleAppliedPaid(sale?: Sale | null): number {
   return Number(Math.min(grandTotal, rawPaid).toFixed(2));
 }
 
-// Outstanding balance created on a specific sale (accounts for credit adjustments on returns)
+// Subsequent Udhaar recovery payments allocated to this specific sale (never added to amountPaid to avoid double counting POS cash)
+export function getSaleRecoveredPaid(sale?: Sale | null): number {
+  if (!sale) return 0;
+  const val = Number(sale.recoveredPaid || 0);
+  if (!Number.isFinite(val) || val <= 0) return 0;
+  return Number(val.toFixed(2));
+}
+
+// Collected POS payment split proportionally across medicine sales vs additional charges without rounding drift
+export function getSaleCollectedBreakdown(sale?: Sale | null): {
+  medicineCollected: number;
+  chargesCollected: number;
+  totalCollected: number;
+} {
+  if (!sale) return { medicineCollected: 0, chargesCollected: 0, totalCollected: 0 };
+  const totalCollected = getSaleAppliedPaid(sale);
+  const grandTotal = Math.max(0, Number(sale.grandTotal || 0));
+  if (totalCollected <= 0 || grandTotal <= 0) {
+    return { medicineCollected: 0, chargesCollected: 0, totalCollected: 0 };
+  }
+  const chargesTotal = getSaleAdditionalChargesTotal(sale);
+  if (totalCollected >= grandTotal - 0.005) {
+    const chargesCollected = Number(Math.min(totalCollected, chargesTotal).toFixed(2));
+    const medicineCollected = Number(Math.max(0, totalCollected - chargesCollected).toFixed(2));
+    return { medicineCollected, chargesCollected, totalCollected };
+  }
+  const ratio = totalCollected / grandTotal;
+  const chargesCollected = Number(Math.min(totalCollected, chargesTotal * ratio).toFixed(2));
+  const medicineCollected = Number(Math.max(0, totalCollected - chargesCollected).toFixed(2));
+  return { medicineCollected, chargesCollected, totalCollected };
+}
+
+// Outstanding balance created on a specific sale (accounts for initial payment, subsequent Udhaar recoveries & return adjustments)
 export function getSaleOutstandingBalance(sale?: Sale | null): number {
   if (!sale) return 0;
   const grandTotal = Math.max(0, Number(sale.grandTotal || 0));
@@ -493,17 +547,18 @@ export function getSaleOutstandingBalance(sale?: Sale | null): number {
     return Number(Math.max(0, Number(sale.outstandingBalance)).toFixed(2));
   }
   const applied = getSaleAppliedPaid(sale);
-  return Number(Math.max(0, grandTotal - applied).toFixed(2));
+  const recovered = getSaleRecoveredPaid(sale);
+  return Number(Math.max(0, grandTotal - applied - recovered).toFixed(2));
 }
 
 export function getSalePaymentStatus(sale?: Sale | null): BillPaymentStatus {
   if (!sale) return 'Paid';
   const outstanding = getSaleOutstandingBalance(sale);
-  const applied = getSaleAppliedPaid(sale);
+  const totalSettled = getSaleAppliedPaid(sale) + getSaleRecoveredPaid(sale);
   if (outstanding <= 0.01 || Number(sale.grandTotal || 0) <= 0) {
     return 'Paid';
   }
-  if (applied > 0.01) {
+  if (totalSettled > 0.01) {
     return 'Partial Paid';
   }
   return 'Unpaid';
@@ -760,7 +815,7 @@ export function buildCustomerLedger(
   const storedOutstanding = Number(Math.max(0, Number(customer.outstandingBalance || 0)).toFixed(2));
   const explicitOpening = Number(Math.max(0, Number(customer.openingBalance || 0)).toFixed(2));
   const openingBalance =
-    explicitOpening > 0
+    customer.openingBalance !== undefined && customer.openingBalance !== null
       ? explicitOpening
       : Number(Math.max(0, storedOutstanding - netFromEvents).toFixed(2));
 

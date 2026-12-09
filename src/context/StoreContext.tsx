@@ -50,6 +50,7 @@ import {
   getSaleAppliedPaid,
   getSaleMedicineRevenue,
   getSaleOutstandingBalance,
+  getSaleRecoveredPaid,
   getSaleReturnedQtyMap,
   getStoreTodayDateStr,
   isExpired,
@@ -178,7 +179,8 @@ interface StoreContextType {
     }
   ) => { success: boolean; customer?: Customer; error?: string };
   updateCustomer: (id: string, updated: Partial<Customer>) => { success: boolean; error?: string };
-  deleteCustomer: (id: string) => { success: boolean; error?: string };
+  deleteCustomer: (id: string, options?: { force?: boolean }) => { success: boolean; error?: string };
+  deleteCustomerPayment: (paymentId: string) => { success: boolean; error?: string };
   recordCustomerPayment: (
     customerId: string,
     amount: number,
@@ -2279,8 +2281,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           if (c.id !== targetSale.customerId) return c;
           const grandTotal = Number(targetSale.grandTotal || 0);
           const appliedPaid = getSaleAppliedPaid(targetSale);
+          const recoveredPaid = getSaleRecoveredPaid(targetSale);
           const purchaseDrop = Math.max(0, grandTotal - alreadyReturnedPurchases);
-          const unpaid = Math.max(0, grandTotal - appliedPaid);
+          const unpaid = Math.max(0, grandTotal - appliedPaid - recoveredPaid);
           const creditDrop = Math.max(0, unpaid - alreadyCreditAdj);
           const isCredit = targetSale.paymentMethod === 'Credit' || creditDrop > 0;
           const prevPaid =
@@ -2729,12 +2732,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return { success: true };
   };
 
-  const deleteCustomer = (id: string): { success: boolean; error?: string } => {
+  const deleteCustomer = (id: string, options?: { force?: boolean }): { success: boolean; error?: string } => {
     const target = customers.find(c => c.id === id);
     if (!target) {
       return { success: false, error: 'Customer not found.' };
     }
-    if (Number(target.outstandingBalance || 0) > 0.01) {
+    const isAdminActor = currentUser?.role === 'admin' || currentUser?.id === OWNER_ACCOUNT.id;
+    const allowForce = Boolean(options?.force && isAdminActor);
+
+    if (Number(target.outstandingBalance || 0) > 0.01 && !allowForce) {
       return {
         success: false,
         error: `Cannot delete ${target.name} while Rs. ${Number(target.outstandingBalance).toLocaleString('en-PK')} Udhaar balance is outstanding.`,
@@ -2743,8 +2749,43 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const ver = markLocalDirty();
     recordDeletedId(id);
-    setCustomers(prev => prev.filter(c => c.id !== id));
-    fetch(`/api/customer/${encodeURIComponent(id)}`, {
+
+    // Clean up orphaned Udhaar recovery payments belonging to this customer
+    const knownSaleIds = new Set(sales.map(s => s.id));
+    const orphanRecoveryIds = payments
+      .filter(
+        p =>
+          p.type === 'customer_payment' &&
+          p.partyId === id &&
+          !p.isInitialSalePayment &&
+          (p.referenceId === id || !knownSaleIds.has(p.referenceId))
+      )
+      .map(p => p.id);
+
+    orphanRecoveryIds.forEach(pid => {
+      if (pid) recordDeletedId(pid);
+    });
+
+    if (orphanRecoveryIds.length > 0) {
+      const orphanSet = new Set(orphanRecoveryIds);
+      setPayments(prev => {
+        const next = prev.filter(p => !orphanSet.has(p.id));
+        try {
+          localStorage.setItem('pharmacare_payments', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
+
+    setCustomers(prev => {
+      const next = prev.filter(c => c.id !== id);
+      try {
+        localStorage.setItem('pharmacare_customers', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
+    fetch(`/api/customer/${encodeURIComponent(id)}${allowForce ? '?force=1' : ''}`, {
       method: 'DELETE',
       headers: getAuthHeaders(),
     })
@@ -2755,7 +2796,195 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       })
       .catch(() => {});
-    logActivity('CUSTOMER_DELETED', `Deleted customer ${target.name} (${id})`);
+    logActivity(
+      'CUSTOMER_DELETED',
+      `Deleted customer ${target.name} (${id})${allowForce ? ' [Admin Entry Delete]' : ''}`
+    );
+    return { success: true };
+  };
+
+  const deleteCustomerPayment = (paymentId: string): { success: boolean; error?: string } => {
+    const isAdminActor = currentUser?.role === 'admin' || currentUser?.id === OWNER_ACCOUNT.id;
+    if (!isAdminActor) {
+      return { success: false, error: 'Only Admin / Store Owner can delete payment entries.' };
+    }
+
+    const targetPay = payments.find(p => p.id === paymentId);
+    if (!targetPay) {
+      return { success: false, error: 'Payment record not found.' };
+    }
+
+    const payAmt = Number(Math.max(0, Number(targetPay.amount || 0)).toFixed(2));
+    const ver = markLocalDirty();
+    recordDeletedId(paymentId);
+
+    setPayments(prev => {
+      const next = prev.filter(p => p.id !== paymentId);
+      try {
+        localStorage.setItem('pharmacare_payments', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
+    if (targetPay.type === 'customer_payment' && targetPay.partyId) {
+      setCustomers(prev => {
+        const next = prev.map(c => {
+          if (c.id !== targetPay.partyId) return c;
+          const prevPaid =
+            c.totalPaid !== undefined && c.totalPaid !== null
+              ? Number(c.totalPaid)
+              : Math.max(0, Number(c.totalPurchases || 0) - Number(c.outstandingBalance || 0));
+          const nextTotalPaid = Number(Math.max(0, prevPaid - payAmt).toFixed(2));
+          const maxReceivable = Math.max(
+            0,
+            Number(c.openingBalance || 0) + Number(c.totalPurchases || 0) - nextTotalPaid
+          );
+          const nextOutstanding = Number(
+            Math.min(Number(c.outstandingBalance || 0) + payAmt, maxReceivable).toFixed(2)
+          );
+          return {
+            ...c,
+            totalPaid: nextTotalPaid,
+            outstandingBalance: nextOutstanding,
+          };
+        });
+        try {
+          localStorage.setItem('pharmacare_customers', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
+
+    if (targetPay.isInitialSalePayment && targetPay.referenceId) {
+      setSales(prev => {
+        const next = prev.map(s => {
+          if (s.id !== targetPay.referenceId) return s;
+          const grandTotal = Number(Math.max(0, Number(s.grandTotal || 0)).toFixed(2));
+          const nextPaid = Number(Math.max(0, Number(s.amountPaid || 0) - payAmt).toFixed(2));
+          const recovered = getSaleRecoveredPaid(s);
+          const nextOut = Number(Math.max(0, grandTotal - Math.min(grandTotal, nextPaid) - recovered).toFixed(2));
+          const paymentStatus: BillPaymentStatus =
+            nextOut <= 0.01 ? 'Paid' : nextPaid + recovered > 0.01 ? 'Partial Paid' : 'Unpaid';
+          return {
+            ...s,
+            amountPaid: nextPaid,
+            outstandingBalance: nextOut,
+            paymentStatus,
+          };
+        });
+        try {
+          localStorage.setItem('pharmacare_sales', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    } else if (targetPay.type === 'customer_payment' && targetPay.partyId) {
+      const explicitAllocs = Array.isArray(targetPay.allocations) ? targetPay.allocations : [];
+      setSales(prev => {
+        let next = prev;
+        if (explicitAllocs.length > 0) {
+          const allocMap = new Map<string, number>();
+          explicitAllocs.forEach(a => {
+            if (a && a.saleId && Number(a.amount || 0) > 0) {
+              allocMap.set(a.saleId, Number(((allocMap.get(a.saleId) || 0) + Number(a.amount || 0)).toFixed(2)));
+            }
+          });
+          next = prev.map(s => {
+            const revAmt = allocMap.get(s.id);
+            if (!revAmt) return s;
+            const grandTotal = Number(Math.max(0, Number(s.grandTotal || 0)).toFixed(2));
+            const applied = getSaleAppliedPaid(s);
+            const prevRec = getSaleRecoveredPaid(s);
+            const restored = Math.min(prevRec > 0 ? prevRec : revAmt, revAmt);
+            const nextRec = Number(Math.max(0, prevRec - restored).toFixed(2));
+            const curOut = getSaleOutstandingBalance(s);
+            const maxOut = Number(Math.max(0, grandTotal - applied - nextRec).toFixed(2));
+            const nextOut = Number(Math.min(maxOut, curOut + restored).toFixed(2));
+            const paymentStatus: BillPaymentStatus =
+              nextOut <= 0.01 ? 'Paid' : applied + nextRec > 0.01 ? 'Partial Paid' : 'Unpaid';
+            return {
+              ...s,
+              recoveredPaid: nextRec > 0 ? nextRec : undefined,
+              outstandingBalance: nextOut,
+              paymentStatus,
+            };
+          });
+        } else {
+          // Safe LIFO fallback for legacy recovery payments recorded before per-bill allocations
+          const candidateIds = prev
+            .filter(
+              s =>
+                s &&
+                s.customerId === targetPay.partyId &&
+                s.status !== 'returned' &&
+                getSaleRecoveredPaid(s) > 0.009
+            )
+            .sort((a, b) => {
+              const dc = String(b.date || '').localeCompare(String(a.date || ''));
+              if (dc !== 0) return dc;
+              const tc = String(b.time || '').localeCompare(String(a.time || ''));
+              if (tc !== 0) return tc;
+              return String(b.id || '').localeCompare(String(a.id || ''));
+            })
+            .map(s => s.id);
+
+          if (candidateIds.length > 0) {
+            let remRev = payAmt;
+            const revBySaleId = new Map<string, number>();
+            const saleById = new Map(prev.map(s => [s.id, s]));
+            for (const sid of candidateIds) {
+              if (remRev <= 0.009) break;
+              const s = saleById.get(sid);
+              if (!s) continue;
+              const take = Number(Math.min(remRev, getSaleRecoveredPaid(s)).toFixed(2));
+              if (take > 0) {
+                revBySaleId.set(sid, take);
+                remRev = Number((remRev - take).toFixed(2));
+              }
+            }
+            next = prev.map(s => {
+              const take = revBySaleId.get(s.id);
+              if (!take) return s;
+              const grandTotal = Number(Math.max(0, Number(s.grandTotal || 0)).toFixed(2));
+              const applied = getSaleAppliedPaid(s);
+              const nextRec = Number(Math.max(0, getSaleRecoveredPaid(s) - take).toFixed(2));
+              const curOut = getSaleOutstandingBalance(s);
+              const maxOut = Number(Math.max(0, grandTotal - applied - nextRec).toFixed(2));
+              const nextOut = Number(Math.min(maxOut, curOut + take).toFixed(2));
+              const paymentStatus: BillPaymentStatus =
+                nextOut <= 0.01 ? 'Paid' : applied + nextRec > 0.01 ? 'Partial Paid' : 'Unpaid';
+              return {
+                ...s,
+                recoveredPaid: nextRec > 0 ? nextRec : undefined,
+                outstandingBalance: nextOut,
+                paymentStatus,
+              };
+            });
+          }
+        }
+        try {
+          localStorage.setItem('pharmacare_sales', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
+
+    fetch(`/api/payment/${encodeURIComponent(paymentId)}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    })
+      .then(res => {
+        if (res.ok) {
+          ackDedicatedMutation(ver);
+          broadcastFullRefresh();
+        }
+      })
+      .catch(() => {});
+
+    logActivity(
+      'CUSTOMER_PAYMENT_DELETED',
+      `Admin deleted payment entry ${targetPay.receiptNumber || paymentId} (Rs. ${payAmt}) for ${targetPay.partyName || 'Customer'}`
+    );
+
     return { success: true };
   };
 
@@ -2816,6 +3045,37 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const cleanRemarks = String(options?.remarks || '').trim();
     const payId = options?.id || `pay-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
 
+    // FIFO allocate payment across this customer's unpaid / partial-paid bills (oldest first)
+    const openBills = (sales || [])
+      .filter(
+        s =>
+          s &&
+          s.customerId === customerId &&
+          s.status !== 'returned' &&
+          getSaleOutstandingBalance(s) > 0.009
+      )
+      .sort((a, b) => {
+        const dc = String(a.date || '').localeCompare(String(b.date || ''));
+        if (dc !== 0) return dc;
+        const tc = String(a.time || '').localeCompare(String(b.time || ''));
+        if (tc !== 0) return tc;
+        return String(a.id || '').localeCompare(String(b.id || ''));
+      });
+
+    let remToAllocate = actualPay;
+    const allocations: { saleId: string; amount: number }[] = [];
+    const allocMap = new Map<string, number>();
+    for (const bill of openBills) {
+      if (remToAllocate <= 0.009) break;
+      const billOut = getSaleOutstandingBalance(bill);
+      const take = Number(Math.min(remToAllocate, billOut).toFixed(2));
+      if (take > 0) {
+        allocations.push({ saleId: bill.id, amount: take });
+        allocMap.set(bill.id, take);
+        remToAllocate = Number((remToAllocate - take).toFixed(2));
+      }
+    }
+
     const paymentRecord: PaymentRecord = {
       id: payId,
       storeId: currentUser?.storeId || targetCustomer.storeId || 'store-main',
@@ -2833,6 +3093,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       balanceBefore: currentOutstanding,
       balanceAfter,
       isInitialSalePayment: false,
+      allocations: allocations.length > 0 ? allocations : undefined,
       createdBy: currentUser?.id || 'usr-owner-1',
       createdByName: currentUser?.fullName || 'Store Staff',
     };
@@ -2845,8 +3106,44 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
 
     const ver = markLocalDirty();
-    setCustomers(prev => prev.map(c => (c.id === customerId ? updatedCustomer : c)));
-    setPayments(prev => [paymentRecord, ...prev]);
+    setCustomers(prev => {
+      const next = prev.map(c => (c.id === customerId ? updatedCustomer : c));
+      try {
+        localStorage.setItem('pharmacare_customers', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    if (allocMap.size > 0) {
+      setSales(prev => {
+        const next = prev.map(s => {
+          const take = allocMap.get(s.id);
+          if (!take) return s;
+          const applied = getSaleAppliedPaid(s);
+          const nextRec = Number((getSaleRecoveredPaid(s) + take).toFixed(2));
+          const curOut = getSaleOutstandingBalance(s);
+          const nextOut = Number(Math.max(0, curOut - take).toFixed(2));
+          const paymentStatus: BillPaymentStatus =
+            nextOut <= 0.01 ? 'Paid' : applied + nextRec > 0.01 ? 'Partial Paid' : 'Unpaid';
+          return {
+            ...s,
+            recoveredPaid: nextRec,
+            outstandingBalance: nextOut,
+            paymentStatus,
+          };
+        });
+        try {
+          localStorage.setItem('pharmacare_sales', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
+    setPayments(prev => {
+      const next = [paymentRecord, ...prev];
+      try {
+        localStorage.setItem('pharmacare_payments', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
 
     fetch(`/api/customer/${encodeURIComponent(customerId)}/payment`, {
       method: 'POST',
@@ -3306,6 +3603,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         addCustomer,
         updateCustomer,
         deleteCustomer,
+        deleteCustomerPayment,
         recordCustomerPayment,
 
         addExpense,

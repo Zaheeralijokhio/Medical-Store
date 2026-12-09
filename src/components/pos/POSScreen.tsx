@@ -1765,6 +1765,14 @@ export const POSScreen: React.FC = () => {
                       : 'Received amount cannot exceed total payable for non-cash or split payments.'}
                   </p>
                 )}
+                {outstandingBalance > 0.01 &&
+                  (!selectedCustomerId ||
+                    !customerName.trim() ||
+                    customerName.trim().toLowerCase() === 'walk-in customer') && (
+                    <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
+                      Select or add a customer in the Customer Information box above to record Udhaar (Rs. {outstandingBalance.toLocaleString('en-PK')}).
+                    </p>
+                  )}
               </div>
 
               {/* Payment Method Tabs */}

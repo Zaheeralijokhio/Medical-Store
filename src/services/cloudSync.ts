@@ -34,6 +34,7 @@ export interface CloudStorePayload {
   purchases?: any[];
   expenses?: any[];
   adjustments?: any[];
+  payments?: any[];
   staffMembers?: User[];
 }
 
@@ -226,6 +227,7 @@ export async function pushCloudStoreState(
     purchases: (state.purchases || []).filter(p => p && !deletedIds.has(p.id)),
     expenses: (state.expenses || []).filter(e => e && !deletedIds.has(e.id)),
     adjustments: (state.adjustments || []).filter(a => a && !deletedIds.has(a.id)),
+    payments: (state.payments || []).filter(p => p && !deletedIds.has(p.id)),
     staffMembers: sanitizeStaffAccounts(
       (state.staffMembers || []).filter(u => u && !deletedIds.has(u.id))
     ),

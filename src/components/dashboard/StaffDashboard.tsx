@@ -34,6 +34,8 @@ import {
   getEffectiveSaleReturns,
   getMedicineStockStatus,
   getSaleAdditionalChargesTotal,
+  getSaleAppliedPaid,
+  getSaleCollectedBreakdown,
   getSaleMedicineRevenue,
   getSaleOutstandingBalance,
   getSalePaymentMethodDisplay,
@@ -74,7 +76,7 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) =>
   );
 
   const todayReturnsTotal = useMemo(
-    () => Number(todayEffectiveReturns.reduce((sum, er) => sum + er.effectiveRefund, 0).toFixed(2)),
+    () => Number(todayEffectiveReturns.reduce((sum, er) => sum + er.effectiveCashRefunded, 0).toFixed(2)),
     [todayEffectiveReturns]
   );
 
@@ -83,7 +85,7 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) =>
       Number(
         todayEffectiveReturns
           .filter(er => er.returnRecord.staffId === currentUser?.id)
-          .reduce((sum, er) => sum + er.effectiveRefund, 0)
+          .reduce((sum, er) => sum + er.effectiveCashRefunded, 0)
           .toFixed(2)
       ),
     [todayEffectiveReturns, currentUser?.id]
@@ -109,22 +111,11 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) =>
     [storeTodayAllSales, currentUser?.id]
   );
 
-  const storeTotalRevenueToday = useMemo(
-    () =>
-      Number(
-        (
-          storeTodayAllSales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0) -
-          todayReturnsTotal
-        ).toFixed(2)
-      ),
-    [storeTodayAllSales, todayReturnsTotal]
-  );
-
   const storeMedicineSalesToday = useMemo(
     () =>
       Number(
         (
-          storeTodayAllSales.reduce((sum, s) => sum + getSaleMedicineRevenue(s), 0) -
+          storeTodayAllSales.reduce((sum, s) => sum + getSaleCollectedBreakdown(s).medicineCollected, 0) -
           todayReturnsTotal
         ).toFixed(2)
       ),
@@ -132,8 +123,20 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) =>
   );
 
   const storeAdditionalChargesToday = useMemo(
-    () => Number(storeTodayAllSales.reduce((sum, s) => sum + getSaleAdditionalChargesTotal(s), 0).toFixed(2)),
+    () => Number(storeTodayAllSales.reduce((sum, s) => sum + getSaleCollectedBreakdown(s).chargesCollected, 0).toFixed(2)),
     [storeTodayAllSales]
+  );
+
+  const storeTotalRevenueToday = useMemo(
+    () =>
+      Number(
+        (
+          storeMedicineSalesToday +
+          storeAdditionalChargesToday +
+          creditCollectionStats.recoveryPaymentsToday
+        ).toFixed(2)
+      ),
+    [storeMedicineSalesToday, storeAdditionalChargesToday, creditCollectionStats.recoveryPaymentsToday]
   );
 
   const todayAdditionalBreakdown = useMemo(
@@ -141,15 +144,34 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) =>
     [storeTodayAllSales]
   );
 
+  const myRecoveryToday = useMemo(() => {
+    const saleIdSet = new Set((sales || []).filter(Boolean).map(s => s.id));
+    return Number(
+      (payments || [])
+        .filter(
+          p =>
+            p &&
+            p.type === 'customer_payment' &&
+            !p.isInitialSalePayment &&
+            !saleIdSet.has(p.referenceId) &&
+            String(p.date || '').slice(0, 10) === todayStr &&
+            p.createdBy === currentUser?.id
+        )
+        .reduce((sum, p) => sum + Math.max(0, Number(p.amount || 0)), 0)
+        .toFixed(2)
+    );
+  }, [sales, payments, todayStr, currentUser?.id]);
+
   const myTotalRevenueToday = useMemo(
     () =>
       Number(
         (
-          myTodaySales.reduce((sum, s) => sum + Number(s.grandTotal || 0), 0) -
-          myTodayReturnsTotal
+          myTodaySales.reduce((sum, s) => sum + getSaleAppliedPaid(s), 0) -
+          myTodayReturnsTotal +
+          myRecoveryToday
         ).toFixed(2)
       ),
-    [myTodaySales, myTodayReturnsTotal]
+    [myTodaySales, myTodayReturnsTotal, myRecoveryToday]
   );
 
   const displayedInvoices = useMemo(() => {
@@ -338,6 +360,9 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) =>
             </span>
             <span className="px-2.5 py-1 rounded-lg bg-teal-50 text-[#0F766E] border border-teal-200 font-semibold">
               Services: <strong className="font-mono">{formatPKR(storeAdditionalChargesToday)}</strong>
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+              Udhaar Collected: <strong className="font-mono">{formatPKR(creditCollectionStats.recoveryPaymentsToday)}</strong>
             </span>
             <span className="px-2.5 py-1 rounded-lg bg-[#0B191E] text-emerald-300 font-bold">
               Grand Total: <strong className="font-mono text-white">{formatPKR(storeTotalRevenueToday)}</strong>
