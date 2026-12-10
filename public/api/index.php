@@ -1818,21 +1818,70 @@ try {
         }
 
         $db = readDatabase($sqliteFile);
+
+        // Idempotent retry by sale ID: return existing saved sale cleanly
         foreach ($db['sales'] as $s) {
-            if (($s['id'] ?? '') === $saleId || (!empty($sale['invoiceNumber']) && ($s['invoiceNumber'] ?? '') === $sale['invoiceNumber'])) {
-                sendJson(['success' => false, 'error' => 'Duplicate invoice or sale ID'], 409);
+            if (($s['id'] ?? '') === $saleId) {
+                sendJson(['success' => true, 'duplicate' => true, 'sale' => $s, 'data' => $db]);
             }
         }
+
+        // Auto-resolve invoiceNumber if empty or already used by another sale (e.g. deleted invoice count lag or concurrent cashier)
+        $invYear = date('Y');
+        $invPrefix = 'INV-' . $invYear . '-';
+        $existingInvMap = [];
+        $maxInvSeq = 0;
+        foreach ($db['sales'] as $s) {
+            $eInv = trim((string)($s['invoiceNumber'] ?? ''));
+            if ($eInv === '') continue;
+            $existingInvMap[$eInv] = true;
+            if (strpos($eInv, $invPrefix) === 0) {
+                $tail = (int)substr($eInv, strlen($invPrefix));
+                if ($tail > $maxInvSeq) $maxInvSeq = $tail;
+            } elseif (preg_match('/^INV-\d+-(\d+)$/i', $eInv, $invM)) {
+                $tail = (int)$invM[1];
+                if ($tail > $maxInvSeq) $maxInvSeq = $tail;
+            }
+        }
+        $invNumber = trim((string)($sale['invoiceNumber'] ?? ''));
+        if ($invNumber === '' || isset($existingInvMap[$invNumber])) {
+            $nextSeq = max($maxInvSeq, count($db['sales']) + 100) + 1;
+            $invNumber = $invPrefix . str_pad((string)$nextSeq, 5, '0', STR_PAD_LEFT);
+            while (isset($existingInvMap[$invNumber])) {
+                $nextSeq += 1;
+                $invNumber = $invPrefix . str_pad((string)$nextSeq, 5, '0', STR_PAD_LEFT);
+            }
+        }
+        foreach ($validCharges as &$vc) {
+            $vc['invoiceNumber'] = $invNumber;
+        }
+        unset($vc);
 
         // Validate quantities and deduct stock atomically inside DB (ONLY for medicine items, never for additional charges)
         foreach ($incomingItems as $sItem) {
             $qty = (float)($sItem['quantity'] ?? 0);
             if ($qty <= 0) continue;
+            $targetBatchId = (string)($sItem['batchId'] ?? '');
+            $targetBatchNum = (string)($sItem['batchNumber'] ?? '');
             foreach ($db['medicines'] as &$med) {
                 if (($med['id'] ?? '') !== ($sItem['medicineId'] ?? '')) continue;
+                $hasExactBatchId = false;
+                if ($targetBatchId !== '') {
+                    foreach ($med['batches'] as $chkB) {
+                        if (($chkB['id'] ?? '') === $targetBatchId) {
+                            $hasExactBatchId = true;
+                            break;
+                        }
+                    }
+                }
                 $newTotal = 0;
+                $deducted = false;
                 foreach ($med['batches'] as &$b) {
-                    if (($b['id'] ?? '') === ($sItem['batchId'] ?? '') || (!empty($sItem['batchNumber']) && ($b['batchNumber'] ?? '') === $sItem['batchNumber'])) {
+                    $matchesBatch = $hasExactBatchId
+                        ? (($b['id'] ?? '') === $targetBatchId)
+                        : ($targetBatchNum !== '' && ($b['batchNumber'] ?? '') === $targetBatchNum);
+                    if (!$deducted && $matchesBatch) {
+                        $deducted = true;
                         $prevQty = (float)($b['quantity'] ?? 0);
                         $b['quantity'] = max(0, $prevQty - $qty);
                         array_unshift($db['stockTransactions'], [
@@ -1902,6 +1951,7 @@ try {
 
         $saleRecord = array_merge($sale, [
             'id' => $saleId,
+            'invoiceNumber' => $invNumber,
             'storeId' => DEFAULT_STORE_ID,
             'createdBy' => $staffId,
             'items' => $incomingItems,
@@ -2128,11 +2178,27 @@ try {
             foreach (($targetSale['items'] ?? []) as $sItem) {
                 $qty = (float)($sItem['quantity'] ?? 0);
                 if ($qty <= 0) continue;
+                $targetBatchId = (string)($sItem['batchId'] ?? '');
+                $targetBatchNum = (string)($sItem['batchNumber'] ?? '');
                 foreach ($db['medicines'] as &$med) {
                     if (($med['id'] ?? '') !== ($sItem['medicineId'] ?? '')) continue;
+                    $hasExactBatchId = false;
+                    if ($targetBatchId !== '') {
+                        foreach ($med['batches'] as $chkB) {
+                            if (($chkB['id'] ?? '') === $targetBatchId) {
+                                $hasExactBatchId = true;
+                                break;
+                            }
+                        }
+                    }
                     $newTotal = 0;
+                    $restoredOnce = false;
                     foreach ($med['batches'] as &$b) {
-                        if (($b['id'] ?? '') === ($sItem['batchId'] ?? '') || (!empty($sItem['batchNumber']) && ($b['batchNumber'] ?? '') === $sItem['batchNumber'])) {
+                        $matchesBatch = $hasExactBatchId
+                            ? (($b['id'] ?? '') === $targetBatchId)
+                            : ($targetBatchNum !== '' && ($b['batchNumber'] ?? '') === $targetBatchNum);
+                        if (!$restoredOnce && $matchesBatch) {
+                            $restoredOnce = true;
                             $prevQty = (float)($b['quantity'] ?? 0);
                             $b['quantity'] = $prevQty + $qty;
                             array_unshift($db['stockTransactions'], [
@@ -2468,13 +2534,14 @@ try {
             $cid = 'cust-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4);
         }
 
-        $isExistingUpdate = false;
+        $existingCustRow = null;
         foreach ($db['customers'] as $existingC) {
             if (($existingC['id'] ?? '') === $cid) {
-                $isExistingUpdate = true;
+                $existingCustRow = $existingC;
                 break;
             }
         }
+        $isExistingUpdate = $existingCustRow !== null;
 
         if (!$isExistingUpdate) {
             $normPhone = preg_replace('/\D+/', '', $cPhone);
@@ -2493,18 +2560,26 @@ try {
             }
         }
 
-        $custRecord = array_merge($cust, [
+        $baseRow = is_array($existingCustRow) ? $existingCustRow : [];
+        $custRecord = array_merge($baseRow, $cust, [
             'id' => $cid,
             'storeId' => DEFAULT_STORE_ID,
             'name' => $cName,
             'phone' => $cPhone,
             'address' => $cAddr,
-            'openingBalance' => round(max(0.0, (float)($cust['openingBalance'] ?? 0)), 2),
-            'totalPurchases' => round(max(0.0, (float)($cust['totalPurchases'] ?? 0)), 2),
-            'totalPaid' => round(max(0.0, (float)($cust['totalPaid'] ?? 0)), 2),
-            'outstandingBalance' => round(max(0.0, (float)($cust['outstandingBalance'] ?? ($cust['openingBalance'] ?? 0))), 2),
-            'createdBy' => $cust['createdBy'] ?? ($actor['id'] ?? 'usr-owner-1'),
-            'createdAt' => (string)($cust['createdAt'] ?? gmdate('Y-m-d')),
+            'openingBalance' => round(max(0.0, (float)($cust['openingBalance'] ?? ($baseRow['openingBalance'] ?? 0))), 2),
+            'totalPurchases' => round(max((float)($baseRow['totalPurchases'] ?? 0), max(0.0, (float)($cust['totalPurchases'] ?? 0))), 2),
+            'totalPaid' => round(max((float)($baseRow['totalPaid'] ?? 0), max(0.0, (float)($cust['totalPaid'] ?? 0))), 2),
+            'outstandingBalance' => round(
+                is_array($existingCustRow) && (float)($cust['totalPurchases'] ?? 0) <= 0
+                    ? max(0.0, (float)($baseRow['outstandingBalance'] ?? 0))
+                    : max(0.0, (float)($cust['outstandingBalance'] ?? ($cust['openingBalance'] ?? ($baseRow['outstandingBalance'] ?? 0)))),
+                2
+            ),
+            'lastPurchaseDate' => $baseRow['lastPurchaseDate'] ?? ($cust['lastPurchaseDate'] ?? null),
+            'lastPaymentDate' => $baseRow['lastPaymentDate'] ?? ($cust['lastPaymentDate'] ?? null),
+            'createdBy' => $cust['createdBy'] ?? ($baseRow['createdBy'] ?? ($actor['id'] ?? 'usr-owner-1')),
+            'createdAt' => (string)($baseRow['createdAt'] ?? ($cust['createdAt'] ?? gmdate('Y-m-d'))),
         ]);
 
         $db['deletedIds'] = array_values(array_filter($db['deletedIds'] ?? [], fn($d) => $d !== $cid));

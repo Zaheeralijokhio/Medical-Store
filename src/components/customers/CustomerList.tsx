@@ -294,7 +294,7 @@ export const CustomerList: React.FC = () => {
                 </div>
                 <div className="text-right">
                   <span className="text-[10px] text-slate-400 block">Last Activity</span>
-                  <strong className="font-mono text-slate-700">{summary.lastTransactionDate || 'Recent'}</strong>
+                  <strong className="font-mono text-slate-700">{summary.lastTransactionDate || 'No tx yet'}</strong>
                 </div>
               </div>
 

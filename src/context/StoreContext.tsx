@@ -147,6 +147,11 @@ interface StoreContextType {
     paymentSplits?: PaymentSplit[];
     amountPaid: number;
     notes?: string;
+    autoCreateCustomer?: {
+      name: string;
+      phone?: string;
+      address?: string;
+    };
   }) => { success: boolean; sale?: Sale; error?: string };
 
   processSaleReturn: (
@@ -333,6 +338,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     medicinesRef.current = medicines;
   }, [medicines]);
+
+  const salesRef = useRef<Sale[]>(sales);
+  useEffect(() => {
+    salesRef.current = sales;
+  }, [sales]);
+
+  const purchasesRef = useRef<Purchase[]>(purchases);
+  useEffect(() => {
+    purchasesRef.current = purchases;
+  }, [purchases]);
+
+  const customersRef = useRef<Customer[]>(customers);
+  useEffect(() => {
+    customersRef.current = customers;
+  }, [customers]);
 
   const staffMembersRef = useRef<User[]>(staffMembers);
   useEffect(() => {
@@ -1166,18 +1186,31 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             body: JSON.stringify(item.saleData),
           });
 
+          const resJson = await res.json().catch(() => null);
           if (res.ok) {
+            if (resJson?.sale?.id) {
+              const serverSale = normalizeSale(resJson.sale);
+              if (serverSale) {
+                setSales(prev => {
+                  const next = prev.map(s => (s.id === serverSale.id ? serverSale : s));
+                  salesRef.current = next;
+                  try {
+                    localStorage.setItem('pharmacare_sales', JSON.stringify(next));
+                  } catch {}
+                  return next;
+                });
+              }
+            }
             await removePendingSale(item.offlineId);
             synced++;
           } else {
-            const errJson = await res.json().catch(() => ({}));
-            if (res.status === 409) {
+            if (res.status === 409 && resJson?.duplicate) {
               // Already exists on server, safe to remove from local queue
               await removePendingSale(item.offlineId);
               synced++;
             } else {
               conflicts++;
-              console.warn(`Sync conflict on sale ${item.offlineId}:`, errJson.error);
+              console.warn(`Sync conflict on sale ${item.offlineId}:`, resJson?.error);
             }
           }
         } catch {
@@ -1726,6 +1759,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     paymentSplits?: PaymentSplit[];
     amountPaid: number;
     notes?: string;
+    autoCreateCustomer?: {
+      name: string;
+      phone?: string;
+      address?: string;
+    };
   }): { success: boolean; sale?: Sale; error?: string } => {
     const incomingItems = Array.isArray(saleInput.items) ? saleInput.items : [];
     const incomingCharges = Array.isArray(saleInput.additionalCharges) ? saleInput.additionalCharges : [];
@@ -1805,7 +1843,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const now = new Date();
     const dateStr = getStoreTodayDateStr();
     const timeStr = now.toLocaleTimeString('en-PK', { timeZone: 'Asia/Karachi', hour12: false });
-    const invoiceNumber = generateInvoiceNumber(sales.length);
+    const currentSales = salesRef.current.length > 0 ? salesRef.current : sales;
+    const invoiceNumber = generateInvoiceNumber(currentSales);
     const saleId = `sal-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const staffId = currentUser?.id || 'usr-staff-1';
     const staffName = currentUser?.fullName || 'Cashier Attendant';
@@ -1880,11 +1919,59 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         : 'Unpaid';
 
     const cleanCustomerName = String(saleInput.customerName || '').trim();
+    const currentCustomers = customersRef.current.length > 0 ? customersRef.current : customers;
+    let resolvedCustomerId = saleInput.customerId ? String(saleInput.customerId).trim() : '';
+    let resolvedCustomerName = cleanCustomerName || 'Walk-in Customer';
+    let resolvedCustomerPhone = saleInput.customerPhone ? String(saleInput.customerPhone).trim() : '';
+    let resolvedCustomerAddress = saleInput.customerAddress ? String(saleInput.customerAddress).trim() : '';
+    let newlyAutoCreatedCustomer: Customer | null = null;
+
+    if (!resolvedCustomerId && saleInput.autoCreateCustomer) {
+      const acName = String(saleInput.autoCreateCustomer.name || cleanCustomerName).trim();
+      const acPhone = String(saleInput.autoCreateCustomer.phone || resolvedCustomerPhone || '').trim();
+      const acAddr = String(saleInput.autoCreateCustomer.address || resolvedCustomerAddress || '').trim();
+      if (!acName || ['walk-in customer', 'walk-in', 'walkin'].includes(acName.toLowerCase())) {
+        return {
+          success: false,
+          error: 'Customer name is required for Credit or Partial Paid transactions. Please select or add a customer.',
+        };
+      }
+      const normPhone = acPhone.replace(/\D+/g, '');
+      if (normPhone) {
+        const dupPhone = currentCustomers.find(c => String(c.phone || '').replace(/\D+/g, '') === normPhone);
+        if (dupPhone) {
+          return {
+            success: false,
+            error: `A customer with this mobile number already exists (${dupPhone.name}). Please select them from the customer search.`,
+          };
+        }
+      }
+      const newCustId = `cust-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`;
+      resolvedCustomerId = newCustId;
+      resolvedCustomerName = acName;
+      resolvedCustomerPhone = acPhone;
+      resolvedCustomerAddress = acAddr;
+      newlyAutoCreatedCustomer = {
+        id: newCustId,
+        name: acName,
+        phone: acPhone,
+        email: '',
+        address: acAddr,
+        openingBalance: 0,
+        totalPurchases: grandTotal,
+        totalPaid: appliedPaid,
+        outstandingBalance,
+        lastPurchaseDate: dateStr,
+        lastPaymentDate: appliedPaid > 0.009 ? dateStr : undefined,
+        createdAt: dateStr,
+      };
+    }
+
     if (
       outstandingBalance > 0.01 &&
-      (!saleInput.customerId ||
-        !cleanCustomerName ||
-        cleanCustomerName.toLowerCase() === 'walk-in customer')
+      (!resolvedCustomerId ||
+        !resolvedCustomerName ||
+        ['walk-in customer', 'walk-in', 'walkin'].includes(resolvedCustomerName.toLowerCase()))
     ) {
       return {
         success: false,
@@ -1904,10 +1991,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       time: timeStr,
       staffId,
       staffName,
-      customerId: saleInput.customerId,
-      customerName: cleanCustomerName || 'Walk-in Customer',
-      customerPhone: saleInput.customerPhone,
-      customerAddress: saleInput.customerAddress,
+      customerId: resolvedCustomerId || undefined,
+      customerName: resolvedCustomerName || 'Walk-in Customer',
+      customerPhone: resolvedCustomerPhone || undefined,
+      customerAddress: resolvedCustomerAddress || undefined,
       items: processedSaleItems,
       additionalCharges: processedAdditionalCharges,
       additionalChargesTotal,
@@ -1962,29 +2049,43 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } catch {}
     }
 
-    // Step 4: Record customer purchase, paid amount, and outstanding balance if registered customer exists
-    if (saleInput.customerId) {
-      setCustomers(prev => {
-        const next = prev.map(c => {
-          if (c.id !== saleInput.customerId) return c;
-          const prevPaid =
-            c.totalPaid !== undefined && c.totalPaid !== null
-              ? Number(c.totalPaid)
-              : Math.max(0, Number(c.totalPurchases || 0) - Number(c.outstandingBalance || 0));
-          return {
-            ...c,
-            totalPurchases: Number((Number(c.totalPurchases || 0) + grandTotal).toFixed(2)),
-            totalPaid: Number((prevPaid + appliedPaid).toFixed(2)),
-            outstandingBalance: Number((Number(c.outstandingBalance || 0) + outstandingBalance).toFixed(2)),
-            lastPurchaseDate: dateStr,
-            lastPaymentDate: appliedPaid > 0.009 ? dateStr : c.lastPaymentDate,
-          };
-        });
+    // Step 4: Record customer purchase, paid amount, and outstanding balance if registered or auto-created customer exists
+    if (resolvedCustomerId) {
+      if (newlyAutoCreatedCustomer) {
+        const nextCustomers = [newlyAutoCreatedCustomer, ...currentCustomers.filter(c => c.id !== newlyAutoCreatedCustomer!.id)];
+        customersRef.current = nextCustomers;
+        setCustomers(nextCustomers);
         try {
-          localStorage.setItem('pharmacare_customers', JSON.stringify(next));
+          localStorage.setItem('pharmacare_customers', JSON.stringify(nextCustomers));
         } catch {}
-        return next;
-      });
+        logActivity(
+          'CUSTOMER_ADDED',
+          `Registered customer: ${newlyAutoCreatedCustomer.name}${newlyAutoCreatedCustomer.phone ? ` (${newlyAutoCreatedCustomer.phone})` : ''}`
+        );
+      } else {
+        setCustomers(prev => {
+          const next = prev.map(c => {
+            if (c.id !== resolvedCustomerId) return c;
+            const prevPaid =
+              c.totalPaid !== undefined && c.totalPaid !== null
+                ? Number(c.totalPaid)
+                : Math.max(0, Number(c.totalPurchases || 0) - Number(c.outstandingBalance || 0));
+            return {
+              ...c,
+              totalPurchases: Number((Number(c.totalPurchases || 0) + grandTotal).toFixed(2)),
+              totalPaid: Number((prevPaid + appliedPaid).toFixed(2)),
+              outstandingBalance: Number((Number(c.outstandingBalance || 0) + outstandingBalance).toFixed(2)),
+              lastPurchaseDate: dateStr,
+              lastPaymentDate: appliedPaid > 0.009 ? dateStr : c.lastPaymentDate,
+            };
+          });
+          customersRef.current = next;
+          try {
+            localStorage.setItem('pharmacare_customers', JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      }
     }
 
     // Step 4B: Record initial payment entry if any amount was received at POS (tagged isInitialSalePayment: true)
@@ -1994,7 +2095,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         storeId: currentUser?.storeId || 'store-main',
         type: 'customer_payment',
         referenceId: saleId,
-        partyId: saleInput.customerId || 'walk-in',
+        partyId: resolvedCustomerId || 'walk-in',
         partyName: newSale.customerName,
         amount: appliedPaid,
         paymentMethod: effectivePaymentMethod,
@@ -2015,15 +2116,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
     }
 
-    // Step 5: Save Sale record locally
+    // Step 5: Save Sale record locally (update ref synchronously so rapid sequential bills never collide)
     const ver = markLocalDirty();
-    setSales(prev => {
-      const next = [newSale, ...prev];
-      try {
-        localStorage.setItem('pharmacare_sales', JSON.stringify(next));
-      } catch {}
-      return next;
-    });
+    const optimisticNextSales = [newSale, ...currentSales.filter(s => s.id !== newSale.id)];
+    salesRef.current = optimisticNextSales;
+    setSales(optimisticNextSales);
+    try {
+      localStorage.setItem('pharmacare_sales', JSON.stringify(optimisticNextSales));
+    } catch {}
 
     // Step 6: Post to server or enqueue in IndexedDB if offline
     if (isOnline) {
@@ -2032,20 +2132,39 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         headers: getAuthHeaders(),
         body: JSON.stringify({
           ...newSale,
-          customerPhone: saleInput.customerPhone || '',
-          customerAddress: saleInput.customerAddress || '',
+          customerPhone: resolvedCustomerPhone || '',
+          customerAddress: resolvedCustomerAddress || '',
         }),
       })
         .then(async res => {
-          if (res.ok || res.status === 409) {
+          const json = await res.json().catch(() => null);
+          if (res.ok || (res.status === 409 && json?.duplicate)) {
+            const authSale = json?.sale ? normalizeSale(json.sale) : null;
+            if (authSale && authSale.id === newSale.id && authSale.invoiceNumber !== newSale.invoiceNumber) {
+              setSales(prev => {
+                const next = prev.map(s => (s.id === authSale.id ? authSale : s));
+                salesRef.current = next;
+                try {
+                  localStorage.setItem('pharmacare_sales', JSON.stringify(next));
+                } catch {}
+                return next;
+              });
+              setPayments(prev => {
+                const next = prev.map(p =>
+                  p.referenceId === authSale.id && p.isInitialSalePayment
+                    ? { ...p, notes: `POS payment for ${authSale.invoiceNumber}` }
+                    : p
+                );
+                try {
+                  localStorage.setItem('pharmacare_payments', JSON.stringify(next));
+                } catch {}
+                return next;
+              });
+            }
             ackDedicatedMutation(ver);
             broadcastFullRefresh();
-          } else if (res.status === 400) {
-            let errMsg = `Sale sync rejected (${invoiceNumber})`;
-            try {
-              const j = await res.json();
-              if (j?.error) errMsg = j.error;
-            } catch {}
+          } else if (res.status >= 400 && res.status < 500) {
+            const errMsg = json?.error || `Sale sync rejected (${invoiceNumber})`;
             addNotification('payment_due', 'Sale Sync Notice', errMsg, 'warning', newSale.id);
             ackDedicatedMutation(ver);
             pullLatestDatabaseState(true);
@@ -2205,16 +2324,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     // Reconcile linked customer purchases & outstanding Udhaar balance
     if (sale.customerId && effectiveRefund > 0) {
-      setCustomers(prev =>
-        prev.map(c => {
+      setCustomers(prev => {
+        const next = prev.map(c => {
           if (c.id !== sale.customerId) return c;
           return {
             ...c,
             totalPurchases: Number(Math.max(0, Number(c.totalPurchases || 0) - effectiveRefund).toFixed(2)),
             outstandingBalance: Number(Math.max(0, Number(c.outstandingBalance || 0) - creditAdjusted).toFixed(2)),
           };
-        })
-      );
+        });
+        customersRef.current = next;
+        try {
+          localStorage.setItem('pharmacare_customers', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
     }
 
     const ver = markLocalDirty();
@@ -2305,8 +2429,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const alreadyReturnedPurchases = linkedReturns.reduce((s, r) => s + Number(r.totalRefund || 0), 0);
       const alreadyCreditAdj = linkedReturns.reduce((s, r) => s + Number(r.creditAdjusted || 0), 0);
 
-      setCustomers(prev =>
-        prev.map(c => {
+      setCustomers(prev => {
+        const next = prev.map(c => {
           if (c.id !== targetSale.customerId) return c;
           const grandTotal = Number(targetSale.grandTotal || 0);
           const appliedPaid = getSaleAppliedPaid(targetSale);
@@ -2327,8 +2451,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               ? Number(Math.max(0, Number(c.outstandingBalance || 0) - creditDrop).toFixed(2))
               : c.outstandingBalance,
           };
-        })
-      );
+        });
+        customersRef.current = next;
+        try {
+          localStorage.setItem('pharmacare_customers', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
     }
 
     setPayments(prev => prev.filter(p => p.referenceId !== saleId));
@@ -2380,7 +2509,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Purchase Management
   const addPurchase = (purchaseData: Omit<Purchase, 'id' | 'purchaseNumber'>) => {
     const purchaseId = `pur-${Date.now()}`;
-    const purchaseNumber = generatePurchaseNumber(purchases.length);
+    const currentPurchases = purchasesRef.current.length > 0 ? purchasesRef.current : purchases;
+    const purchaseNumber = generatePurchaseNumber(currentPurchases);
 
     const newPurchase: Purchase = {
       ...purchaseData,
@@ -2470,7 +2600,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
 
     const ver = markLocalDirty();
-    setPurchases(prev => [newPurchase, ...prev]);
+    const nextPurchases = [newPurchase, ...currentPurchases];
+    purchasesRef.current = nextPurchases;
+    setPurchases(nextPurchases);
 
     // Send to server
     if (isOnline) {
@@ -2654,8 +2786,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const normName = cleanName.replace(/\s+/g, ' ').toLowerCase();
     const normAddr = cleanAddress.replace(/\s+/g, ' ').toLowerCase();
 
+    const currentCustomers = customersRef.current.length > 0 ? customersRef.current : customers;
     if (normPhone) {
-      const dupPhone = customers.find(c => String(c.phone || '').replace(/\D+/g, '') === normPhone);
+      const dupPhone = currentCustomers.find(c => String(c.phone || '').replace(/\D+/g, '') === normPhone);
       if (dupPhone) {
         return {
           success: false,
@@ -2664,7 +2797,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     }
 
-    const dupExact = customers.find(
+    const dupExact = currentCustomers.find(
       c =>
         String(c.name || '').replace(/\s+/g, ' ').toLowerCase() === normName &&
         String(c.address || '').replace(/\s+/g, ' ').toLowerCase() === normAddr &&
@@ -2691,13 +2824,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       outstandingBalance: opening,
       createdAt: getStoreTodayDateStr(),
     };
-    setCustomers(prev => {
-      const next = [newCust, ...prev];
-      try {
-        localStorage.setItem('pharmacare_customers', JSON.stringify(next));
-      } catch {}
-      return next;
-    });
+    const nextCustomers = [newCust, ...currentCustomers];
+    customersRef.current = nextCustomers;
+    setCustomers(nextCustomers);
+    try {
+      localStorage.setItem('pharmacare_customers', JSON.stringify(nextCustomers));
+    } catch {}
     fetch('/api/customer', {
       method: 'POST',
       headers: getAuthHeaders(),
@@ -2750,7 +2882,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
 
     const ver = markLocalDirty();
-    setCustomers(prev => prev.map(c => (c.id === id ? { ...c, ...sanitizedUpdate } : c)));
+    setCustomers(prev => {
+      const next = prev.map(c => (c.id === id ? { ...c, ...sanitizedUpdate } : c));
+      customersRef.current = next;
+      try {
+        localStorage.setItem('pharmacare_customers', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
     fetch(`/api/customer/${encodeURIComponent(id)}`, {
       method: 'PUT',
       headers: getAuthHeaders(),
@@ -2814,6 +2953,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     setCustomers(prev => {
       const next = prev.filter(c => c.id !== id);
+      customersRef.current = next;
       try {
         localStorage.setItem('pharmacare_customers', JSON.stringify(next));
       } catch {}
@@ -2883,6 +3023,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             outstandingBalance: nextOutstanding,
           };
         });
+        customersRef.current = next;
         try {
           localStorage.setItem('pharmacare_customers', JSON.stringify(next));
         } catch {}
@@ -3143,6 +3284,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const ver = markLocalDirty();
     setCustomers(prev => {
       const next = prev.map(c => (c.id === customerId ? updatedCustomer : c));
+      customersRef.current = next;
       try {
         localStorage.setItem('pharmacare_customers', JSON.stringify(next));
       } catch {}

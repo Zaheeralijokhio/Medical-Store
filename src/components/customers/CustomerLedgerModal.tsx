@@ -283,39 +283,39 @@ export const CustomerLedgerModal: React.FC<CustomerLedgerModalProps> = ({
                 {settings?.storeName || 'PharmaCare Medical Store'}
               </span>
               <span className="text-[11px] text-slate-500 font-mono">
-                Last Activity: {summary.lastTransactionDate || 'N/A'}
+                Last Activity: {summary.lastTransactionDate || 'No tx yet'}
               </span>
             </div>
           </div>
 
           {/* 4 Balance Summary Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 tabular-nums">
-            <div className="p-3 rounded-xl border border-slate-200 bg-white">
+            <div className="p-2.5 sm:p-3 rounded-xl border border-slate-200 bg-white min-w-0">
               <span className="text-[10px] font-semibold text-slate-500 uppercase block">
                 Opening Balance
               </span>
-              <strong className="text-sm font-black font-mono text-slate-900 mt-0.5 block">
+              <strong className="text-xs sm:text-sm font-black font-mono text-slate-900 mt-0.5 block whitespace-nowrap">
                 {formatPKR(ledger.openingBalance)}
               </strong>
             </div>
-            <div className="p-3 rounded-xl border border-slate-200 bg-white">
+            <div className="p-2.5 sm:p-3 rounded-xl border border-slate-200 bg-white min-w-0">
               <span className="text-[10px] font-semibold text-slate-500 uppercase block">
                 New Purchases (Debit)
               </span>
-              <strong className="text-sm font-black font-mono text-slate-900 mt-0.5 block">
+              <strong className="text-xs sm:text-sm font-black font-mono text-slate-900 mt-0.5 block whitespace-nowrap">
                 {formatPKR(Math.max(0, ledger.totalDebits - ledger.openingBalance))}
               </strong>
             </div>
-            <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/50">
+            <div className="p-2.5 sm:p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 min-w-0">
               <span className="text-[10px] font-semibold text-emerald-700 uppercase block">
                 Payments &amp; Credits
               </span>
-              <strong className="text-sm font-black font-mono text-[#0F766E] mt-0.5 block">
+              <strong className="text-xs sm:text-sm font-black font-mono text-[#0F766E] mt-0.5 block whitespace-nowrap">
                 {formatPKR(ledger.totalCredits)}
               </strong>
             </div>
             <div
-              className={`p-3 rounded-xl border ${
+              className={`p-2.5 sm:p-3 rounded-xl border min-w-0 ${
                 ledger.closingBalance > 0.01
                   ? 'border-rose-200 bg-rose-50/60'
                   : 'border-emerald-200 bg-emerald-50/60'
@@ -325,7 +325,7 @@ export const CustomerLedgerModal: React.FC<CustomerLedgerModalProps> = ({
                 Closing Balance
               </span>
               <strong
-                className={`text-sm font-black font-mono mt-0.5 block ${
+                className={`text-xs sm:text-sm font-black font-mono mt-0.5 block whitespace-nowrap ${
                   ledger.closingBalance > 0.01 ? 'text-rose-700' : 'text-emerald-700'
                 }`}
               >
@@ -335,27 +335,25 @@ export const CustomerLedgerModal: React.FC<CustomerLedgerModalProps> = ({
           </div>
 
           {/* Ledger Table */}
-          <div className="border border-slate-200 rounded-xl overflow-x-auto">
-            <table className="w-full text-left text-xs min-w-[640px]">
-              <thead>
-                <tr className="bg-slate-100 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-600">
-                  <th className="py-2.5 px-3">Date</th>
-                  <th className="py-2.5 px-3">Transaction / Bill #</th>
-                  <th className="py-2.5 px-3">Description</th>
-                  <th className="py-2.5 px-3 text-right">Debit (Credit Purchase)</th>
-                  <th className="py-2.5 px-3 text-right">Credit (Payment Recv)</th>
-                  <th className="py-2.5 px-3 text-right">Running Balance</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 tabular-nums">
-                {ledger.entries.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-10 text-center text-slate-400">
-                      No billing or payment transactions recorded yet for this customer.
-                    </td>
+          {ledger.entries.length === 0 ? (
+            <div className="border border-slate-200 rounded-xl px-4 py-8 text-center text-slate-400 bg-slate-50/50">
+              No billing or payment transactions recorded yet for this customer.
+            </div>
+          ) : (
+            <div className="border border-slate-200 rounded-xl overflow-x-auto">
+              <table className="w-full text-left text-xs min-w-[640px]">
+                <thead>
+                  <tr className="bg-slate-100 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                    <th className="py-2.5 px-3">Date</th>
+                    <th className="py-2.5 px-3">Transaction / Bill #</th>
+                    <th className="py-2.5 px-3">Description</th>
+                    <th className="py-2.5 px-3 text-right">Debit (Credit Purchase)</th>
+                    <th className="py-2.5 px-3 text-right">Credit (Payment Recv)</th>
+                    <th className="py-2.5 px-3 text-right">Running Balance</th>
                   </tr>
-                ) : (
-                  ledger.entries.map(entry => (
+                </thead>
+                <tbody className="divide-y divide-slate-100 tabular-nums">
+                  {ledger.entries.map(entry => (
                     <tr key={entry.id} className="hover:bg-slate-50/70">
                       <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                         <div>{entry.date}</div>
@@ -386,10 +384,8 @@ export const CustomerLedgerModal: React.FC<CustomerLedgerModalProps> = ({
                         {formatPKR(entry.runningBalance)}
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-              {ledger.entries.length > 0 && (
+                  ))}
+                </tbody>
                 <tfoot>
                   <tr className="bg-slate-50 border-t-2 border-slate-200 font-bold tabular-nums">
                     <td colSpan={3} className="py-2.5 px-3 text-right text-slate-700 uppercase text-[10px]">
@@ -410,9 +406,9 @@ export const CustomerLedgerModal: React.FC<CustomerLedgerModalProps> = ({
                     </td>
                   </tr>
                 </tfoot>
-              )}
-            </table>
-          </div>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </div>

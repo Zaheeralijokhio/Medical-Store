@@ -12,6 +12,7 @@ import {
   PaymentMethod,
   PaymentRecord,
   PaymentSplit,
+  Purchase,
   Sale,
   SaleAdditionalCharge,
   SaleReturn,
@@ -200,17 +201,89 @@ export function formatDateTime(isoOrDateStr: string): string {
   });
 }
 
-// Generates next sequence number
-export function generateInvoiceNumber(existingSalesCount: number): string {
+// Generates next sequence number safely even if historical records were deleted
+export function generateInvoiceNumber(salesOrCount: Sale[] | number): string {
   const year = new Date().getFullYear();
-  const seq = (existingSalesCount + 101).toString().padStart(5, '0');
-  return `INV-${year}-${seq}`;
+  const prefix = `INV-${year}-`;
+
+  if (typeof salesOrCount === 'number') {
+    const seq = (salesOrCount + 101).toString().padStart(5, '0');
+    return `${prefix}${seq}`;
+  }
+
+  const list = Array.isArray(salesOrCount) ? salesOrCount : [];
+  const existingSet = new Set<string>();
+  let maxSeq = 0;
+
+  for (const s of list) {
+    if (!s || !s.invoiceNumber) continue;
+    const inv = String(s.invoiceNumber).trim();
+    existingSet.add(inv);
+    if (inv.startsWith(prefix)) {
+      const tail = Number.parseInt(inv.slice(prefix.length), 10);
+      if (Number.isFinite(tail) && tail > maxSeq) {
+        maxSeq = tail;
+      }
+    } else {
+      const m = /^INV-\d+-(\d+)$/i.exec(inv);
+      if (m) {
+        const tail = Number.parseInt(m[1], 10);
+        if (Number.isFinite(tail) && tail > maxSeq) {
+          maxSeq = tail;
+        }
+      }
+    }
+  }
+
+  let nextSeq = Math.max(maxSeq, list.length + 100) + 1;
+  let candidate = `${prefix}${String(nextSeq).padStart(5, '0')}`;
+  while (existingSet.has(candidate)) {
+    nextSeq += 1;
+    candidate = `${prefix}${String(nextSeq).padStart(5, '0')}`;
+  }
+  return candidate;
 }
 
-export function generatePurchaseNumber(existingPurchasesCount: number): string {
+export function generatePurchaseNumber(purchasesOrCount: Purchase[] | number): string {
   const year = new Date().getFullYear();
-  const seq = (existingPurchasesCount + 51).toString().padStart(4, '0');
-  return `PO-${year}-${seq}`;
+  const prefix = `PO-${year}-`;
+
+  if (typeof purchasesOrCount === 'number') {
+    const seq = (purchasesOrCount + 51).toString().padStart(4, '0');
+    return `${prefix}${seq}`;
+  }
+
+  const list = Array.isArray(purchasesOrCount) ? purchasesOrCount : [];
+  const existingSet = new Set<string>();
+  let maxSeq = 0;
+
+  for (const p of list) {
+    if (!p || !p.purchaseNumber) continue;
+    const po = String(p.purchaseNumber).trim();
+    existingSet.add(po);
+    if (po.startsWith(prefix)) {
+      const tail = Number.parseInt(po.slice(prefix.length), 10);
+      if (Number.isFinite(tail) && tail > maxSeq) {
+        maxSeq = tail;
+      }
+    } else {
+      const m = /^PO-\d+-(\d+)$/i.exec(po);
+      if (m) {
+        const tail = Number.parseInt(m[1], 10);
+        if (Number.isFinite(tail) && tail > maxSeq) {
+          maxSeq = tail;
+        }
+      }
+    }
+  }
+
+  let nextSeq = Math.max(maxSeq, list.length + 50) + 1;
+  let candidate = `${prefix}${String(nextSeq).padStart(4, '0')}`;
+  while (existingSet.has(candidate)) {
+    nextSeq += 1;
+    candidate = `${prefix}${String(nextSeq).padStart(4, '0')}`;
+  }
+  return candidate;
 }
 
 // Exports any array of objects to standard CSV
@@ -653,7 +726,7 @@ export function getCustomerAccountSummary(
     totalPurchases,
     totalPaymentsReceived,
     outstandingBalance,
-    lastTransactionDate: dates[0] || String(customer.createdAt || '').slice(0, 10),
+    lastTransactionDate: dates[0] || '',
     accountStatus,
     billsCount: custSales.length,
     partialBillsCount,

@@ -457,40 +457,62 @@ export const CustomerUdhaarView: React.FC = () => {
               <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-[11px] tabular-nums">
                 <div>
                   <span className="text-[10px] text-slate-400 block">Purchases</span>
-                  <strong className="font-mono text-slate-800">{formatPKR(summary.totalPurchases, false)}</strong>
+                  <strong className="font-mono text-slate-800 whitespace-nowrap">
+                    {formatPKR(
+                      summary.totalPurchases,
+                      !Number.isInteger(Number(summary.totalPurchases.toFixed(2)))
+                    )}
+                  </strong>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 block">Received</span>
-                  <strong className="font-mono text-emerald-700">{formatPKR(summary.totalPaymentsReceived, false)}</strong>
+                  <strong className="font-mono text-emerald-700 whitespace-nowrap">
+                    {formatPKR(
+                      summary.totalPaymentsReceived,
+                      !Number.isInteger(Number(summary.totalPaymentsReceived.toFixed(2)))
+                    )}
+                  </strong>
                 </div>
                 <div className="text-right">
                   <span className="text-[10px] text-slate-400 block">Last Tx</span>
-                  <strong className="font-mono text-slate-700">{summary.lastTransactionDate || '-'}</strong>
+                  <strong className="font-mono text-slate-700 whitespace-nowrap">
+                    {summary.lastTransactionDate || 'No tx yet'}
+                  </strong>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 {summary.outstandingBalance > 0.01 && (
                   <button
                     type="button"
                     onClick={() => setReceivePaymentCustomer(customer)}
-                    className="flex-1 py-2 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-xs flex items-center justify-center gap-1 min-h-[40px]"
+                    className="flex-1 py-2 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-xs flex items-center justify-center gap-1 min-h-[38px]"
                   >
-                    <Banknote className="w-3.5 h-3.5" /> Receive
+                    <Banknote className="w-3.5 h-3.5 shrink-0" /> Receive
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setLedgerCustomer(customer)}
-                  className="flex-1 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#0F766E] font-bold text-xs flex items-center justify-center gap-1 min-h-[40px]"
+                  className="flex-1 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#0F766E] font-bold text-xs flex items-center justify-center gap-1 min-h-[38px]"
                 >
-                  <BookOpen className="w-3.5 h-3.5" /> Ledger
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" /> Ledger
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openEditModal(customer)}
+                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 min-h-[38px] min-w-[36px] flex items-center justify-center shrink-0"
+                  title="Edit Customer"
+                  aria-label="Edit Customer"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setDetailCustomer(customer)}
-                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 min-h-[40px] min-w-[40px] flex items-center justify-center"
+                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 min-h-[38px] min-w-[36px] flex items-center justify-center shrink-0"
                   title="Details"
+                  aria-label="Customer Details"
                 >
                   <Eye className="w-4 h-4" />
                 </button>
@@ -498,10 +520,11 @@ export const CustomerUdhaarView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => openDeleteModal(customer, summary.outstandingBalance)}
-                    className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 min-h-[40px] min-w-[40px] flex items-center justify-center"
+                    className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 min-h-[38px] min-w-[36px] flex items-center justify-center shrink-0"
                     title="Delete Entry"
+                    aria-label="Delete Entry"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
@@ -566,7 +589,7 @@ export const CustomerUdhaarView: React.FC = () => {
                       </span>
                     </td>
                     <td className="py-3 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                      {summary.lastTransactionDate || 'N/A'}
+                      {summary.lastTransactionDate || 'No tx yet'}
                     </td>
                     <td className="py-3 px-3 text-center">
                       <span
@@ -630,45 +653,55 @@ export const CustomerUdhaarView: React.FC = () => {
       {detailLiveCustomer && detailSummary && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
           <div className="bg-white rounded-2xl max-w-3xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh] text-xs">
-            <div className="px-5 py-3.5 bg-[#0B191E] text-white flex items-center justify-between">
-              <div>
-                <h4 className="font-bold text-sm flex items-center gap-2">
-                  {detailLiveCustomer.name}
-                  <span className={`px-2 py-0.5 rounded text-[10px] border ${statusBadge(detailSummary.accountStatus)}`}>
+            <div className="px-4 sm:px-5 py-3.5 bg-[#0B191E] text-white flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <h4 className="font-bold text-sm flex items-center gap-2 flex-wrap">
+                  <span className="truncate">{detailLiveCustomer.name}</span>
+                  <span className={`px-2 py-0.5 rounded text-[10px] border shrink-0 ${statusBadge(detailSummary.accountStatus)}`}>
                     {detailSummary.accountStatus}
                   </span>
                 </h4>
-                <p className="text-[11px] text-slate-400 font-mono">
-                  {detailLiveCustomer.id} · {detailLiveCustomer.phone?.trim() || 'No mobile'} ·{' '}
-                  {detailLiveCustomer.address?.trim() || 'No address'}
-                </p>
+                <div className="text-[11px] text-slate-400 font-mono mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="truncate max-w-full">{detailLiveCustomer.id}</span>
+                  <span className="text-slate-600">·</span>
+                  <span className="whitespace-nowrap">{detailLiveCustomer.phone?.trim() || 'No mobile'}</span>
+                  <span className="text-slate-600">·</span>
+                  <span className="whitespace-nowrap">{detailLiveCustomer.address?.trim() || 'No address'}</span>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setDetailCustomer(null)}
-                className="p-1.5 text-slate-400 hover:text-white rounded-lg"
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg shrink-0"
+                aria-label="Close customer details"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto space-y-4">
-              <div className="grid grid-cols-3 gap-3 tabular-nums">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <span className="text-[10px] text-slate-500 uppercase block">Total Purchases</span>
-                  <strong className="text-base font-black font-mono text-slate-900">
+            <div className="p-3.5 sm:p-5 overflow-y-auto space-y-4">
+              <div className="grid grid-cols-3 gap-2 sm:gap-3 tabular-nums">
+                <div className="p-2.5 sm:p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
+                  <span className="text-[9px] sm:text-[10px] text-slate-500 uppercase block leading-tight">
+                    Total Purchases
+                  </span>
+                  <strong className="text-[11px] sm:text-base font-black font-mono text-slate-900 whitespace-nowrap block mt-1">
                     {formatPKR(detailSummary.totalPurchases)}
                   </strong>
                 </div>
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                  <span className="text-[10px] text-emerald-700 uppercase block">Payments Received</span>
-                  <strong className="text-base font-black font-mono text-[#0F766E]">
+                <div className="p-2.5 sm:p-3 rounded-xl bg-emerald-50 border border-emerald-200 min-w-0">
+                  <span className="text-[9px] sm:text-[10px] text-emerald-700 uppercase block leading-tight">
+                    Payments Received
+                  </span>
+                  <strong className="text-[11px] sm:text-base font-black font-mono text-[#0F766E] whitespace-nowrap block mt-1">
                     {formatPKR(detailSummary.totalPaymentsReceived)}
                   </strong>
                 </div>
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
-                  <span className="text-[10px] text-rose-700 uppercase block">Outstanding Balance</span>
-                  <strong className="text-base font-black font-mono text-rose-700">
+                <div className="p-2.5 sm:p-3 rounded-xl bg-rose-50 border border-rose-200 min-w-0">
+                  <span className="text-[9px] sm:text-[10px] text-rose-700 uppercase block leading-tight">
+                    Outstanding Balance
+                  </span>
+                  <strong className="text-[11px] sm:text-base font-black font-mono text-rose-700 whitespace-nowrap block mt-1">
                     {formatPKR(detailSummary.outstandingBalance)}
                   </strong>
                 </div>
@@ -712,59 +745,106 @@ export const CustomerUdhaarView: React.FC = () => {
               {/* Invoices History */}
               <div>
                 <h5 className="font-bold text-slate-800 mb-2">Bills &amp; Credit Purchases ({detailSales.length})</h5>
-                <div className="border border-slate-200 rounded-xl overflow-x-auto">
-                  <table className="w-full text-[11px] text-left min-w-[460px]">
-                    <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px]">
-                      <tr>
-                        <th className="p-2.5">Invoice #</th>
-                        <th className="p-2.5">Date</th>
-                        <th className="p-2.5 text-right">Bill Total</th>
-                        <th className="p-2.5 text-right">Paid (POS + Rec)</th>
-                        <th className="p-2.5 text-right">Bill Due</th>
-                        <th className="p-2.5 text-center">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 tabular-nums">
-                      {detailSales.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="p-5 text-center text-slate-400">
-                            No bills recorded yet.
-                          </td>
-                        </tr>
-                      ) : (
-                        detailSales.map(s => {
-                          const bStatus = getSalePaymentStatus(s);
-                          const posPaid = getSaleAppliedPaid(s);
-                          const recPaid = getSaleRecoveredPaid(s);
-                          const totalBillPaid = Number((posPaid + recPaid).toFixed(2));
-                          return (
-                            <tr key={s.id}>
-                              <td className="p-2.5 font-mono font-bold text-[#0F766E]">{s.invoiceNumber}</td>
-                              <td className="p-2.5 font-mono">{s.date}</td>
-                              <td className="p-2.5 text-right font-mono font-semibold">{formatPKR(s.grandTotal)}</td>
-                              <td className="p-2.5 text-right font-mono text-emerald-700">
-                                {formatPKR(totalBillPaid)}
+                {detailSales.length === 0 ? (
+                  <div className="border border-slate-200 rounded-xl px-4 py-6 text-center text-slate-400 bg-slate-50/50">
+                    No bills recorded yet.
+                  </div>
+                ) : (
+                  <>
+                    <div className="sm:hidden border border-slate-200 rounded-xl divide-y divide-slate-100 tabular-nums overflow-hidden">
+                      {detailSales.map(s => {
+                        const bStatus = getSalePaymentStatus(s);
+                        const posPaid = getSaleAppliedPaid(s);
+                        const recPaid = getSaleRecoveredPaid(s);
+                        const totalBillPaid = Number((posPaid + recPaid).toFixed(2));
+                        return (
+                          <div key={s.id} className="p-3 bg-white space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <span className="font-mono font-bold text-[#0F766E] block">{s.invoiceNumber}</span>
+                                <span className="font-mono text-[10px] text-slate-500">{s.date}</span>
+                              </div>
+                              <span className={`px-2 py-0.5 rounded border text-[9px] font-bold ${statusBadge(bStatus)}`}>
+                                {bStatus}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-slate-100 text-[11px]">
+                              <div>
+                                <span className="text-[9px] text-slate-400 uppercase block">Total</span>
+                                <span className="font-mono font-semibold text-slate-800 whitespace-nowrap">
+                                  {formatPKR(s.grandTotal)}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-[9px] text-slate-400 uppercase block">Paid</span>
+                                <span className="font-mono text-emerald-700 whitespace-nowrap block">
+                                  {formatPKR(totalBillPaid)}
+                                </span>
                                 {recPaid > 0.01 && (
                                   <span className="block text-[9px] text-emerald-600">
                                     +{formatPKR(recPaid, false)} rec
                                   </span>
                                 )}
-                              </td>
-                              <td className="p-2.5 text-right font-mono font-bold text-rose-700">
-                                {formatPKR(getSaleOutstandingBalance(s))}
-                              </td>
-                              <td className="p-2.5 text-center">
-                                <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${statusBadge(bStatus)}`}>
-                                  {bStatus}
+                              </div>
+                              <div className="text-right">
+                                <span className="text-[9px] text-slate-400 uppercase block">Due</span>
+                                <span className="font-mono font-bold text-rose-700 whitespace-nowrap">
+                                  {formatPKR(getSaleOutstandingBalance(s))}
                                 </span>
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="hidden sm:block border border-slate-200 rounded-xl overflow-x-auto">
+                      <table className="w-full text-[11px] text-left">
+                        <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px]">
+                          <tr>
+                            <th className="p-2.5">Invoice #</th>
+                            <th className="p-2.5">Date</th>
+                            <th className="p-2.5 text-right">Bill Total</th>
+                            <th className="p-2.5 text-right">Paid (POS + Rec)</th>
+                            <th className="p-2.5 text-right">Bill Due</th>
+                            <th className="p-2.5 text-center">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 tabular-nums">
+                          {detailSales.map(s => {
+                            const bStatus = getSalePaymentStatus(s);
+                            const posPaid = getSaleAppliedPaid(s);
+                            const recPaid = getSaleRecoveredPaid(s);
+                            const totalBillPaid = Number((posPaid + recPaid).toFixed(2));
+                            return (
+                              <tr key={s.id}>
+                                <td className="p-2.5 font-mono font-bold text-[#0F766E] whitespace-nowrap">{s.invoiceNumber}</td>
+                                <td className="p-2.5 font-mono whitespace-nowrap">{s.date}</td>
+                                <td className="p-2.5 text-right font-mono font-semibold whitespace-nowrap">{formatPKR(s.grandTotal)}</td>
+                                <td className="p-2.5 text-right font-mono text-emerald-700 whitespace-nowrap">
+                                  {formatPKR(totalBillPaid)}
+                                  {recPaid > 0.01 && (
+                                    <span className="block text-[9px] text-emerald-600">
+                                      +{formatPKR(recPaid, false)} rec
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="p-2.5 text-right font-mono font-bold text-rose-700 whitespace-nowrap">
+                                  {formatPKR(getSaleOutstandingBalance(s))}
+                                </td>
+                                <td className="p-2.5 text-center">
+                                  <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold whitespace-nowrap ${statusBadge(bStatus)}`}>
+                                    {bStatus}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Recovery Payments History */}
@@ -772,67 +852,112 @@ export const CustomerUdhaarView: React.FC = () => {
                 <h5 className="font-bold text-slate-800 mb-2">
                   Udhaar Recovery Payments ({detailRecoveryPayments.length})
                 </h5>
-                <div className="border border-slate-200 rounded-xl overflow-x-auto">
-                  <table className="w-full text-[11px] text-left min-w-[460px]">
-                    <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px]">
-                      <tr>
-                        <th className="p-2.5">Receipt #</th>
-                        <th className="p-2.5">Date</th>
-                        <th className="p-2.5">Method</th>
-                        <th className="p-2.5 text-right">Amount Received</th>
-                        <th className="p-2.5">Remarks</th>
-                        <th className="p-2.5 text-right">Receipt</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 tabular-nums">
-                      {detailRecoveryPayments.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="p-5 text-center text-slate-400">
-                            No subsequent Udhaar recovery payments recorded yet.
-                          </td>
-                        </tr>
-                      ) : (
-                        detailRecoveryPayments.map(p => (
-                          <tr key={p.id}>
-                            <td className="p-2.5 font-mono font-bold text-slate-800">
-                              {p.receiptNumber || `RCP-${p.id.slice(-6).toUpperCase()}`}
-                            </td>
-                            <td className="p-2.5 font-mono">{p.date}</td>
-                            <td className="p-2.5 font-semibold">{p.paymentMethod}</td>
-                            <td className="p-2.5 text-right font-mono font-bold text-emerald-700">
+                {detailRecoveryPayments.length === 0 ? (
+                  <div className="border border-slate-200 rounded-xl px-4 py-6 text-center text-slate-400 bg-slate-50/50">
+                    No subsequent Udhaar recovery payments recorded yet.
+                  </div>
+                ) : (
+                  <>
+                    <div className="sm:hidden border border-slate-200 rounded-xl divide-y divide-slate-100 tabular-nums overflow-hidden">
+                      {detailRecoveryPayments.map(p => (
+                        <div key={p.id} className="p-3 bg-white space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="font-mono font-bold text-slate-800 block truncate">
+                                {p.receiptNumber || `RCP-${p.id.slice(-6).toUpperCase()}`}
+                              </span>
+                              <span className="font-mono text-[10px] text-slate-500">
+                                {p.date} · {p.paymentMethod}
+                              </span>
+                            </div>
+                            <span className="font-mono font-bold text-emerald-700 whitespace-nowrap">
                               {formatPKR(p.amount)}
-                            </td>
-                            <td className="p-2.5 text-slate-600">{p.remarks || p.notes || '—'}</td>
-                            <td className="p-2.5 text-right">
-                              <div className="inline-flex items-center gap-1.5 justify-end">
-                                <button
-                                  type="button"
-                                  onClick={() => setReceiptData({ payment: p, customer: detailLiveCustomer })}
-                                  className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[10px]"
-                                >
-                                  View Receipt
-                                </button>
-                                {isAdmin && (
+                            </span>
+                          </div>
+                          {(p.remarks || p.notes) && (
+                            <p className="text-[11px] text-slate-600">{p.remarks || p.notes}</p>
+                          )}
+                          <div className="flex items-center justify-end gap-1.5 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setReceiptData({ payment: p, customer: detailLiveCustomer })}
+                              className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px]"
+                            >
+                              View Receipt
+                            </button>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeleteError('');
+                                  setDeletePaymentTarget(p);
+                                }}
+                                className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600"
+                                title="Delete Payment Entry"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="hidden sm:block border border-slate-200 rounded-xl overflow-x-auto">
+                      <table className="w-full text-[11px] text-left">
+                        <thead className="bg-slate-100 text-slate-600 font-bold uppercase text-[10px]">
+                          <tr>
+                            <th className="p-2.5">Receipt #</th>
+                            <th className="p-2.5">Date</th>
+                            <th className="p-2.5">Method</th>
+                            <th className="p-2.5 text-right">Amount Received</th>
+                            <th className="p-2.5">Remarks</th>
+                            <th className="p-2.5 text-right">Receipt</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 tabular-nums">
+                          {detailRecoveryPayments.map(p => (
+                            <tr key={p.id}>
+                              <td className="p-2.5 font-mono font-bold text-slate-800 whitespace-nowrap">
+                                {p.receiptNumber || `RCP-${p.id.slice(-6).toUpperCase()}`}
+                              </td>
+                              <td className="p-2.5 font-mono whitespace-nowrap">{p.date}</td>
+                              <td className="p-2.5 font-semibold whitespace-nowrap">{p.paymentMethod}</td>
+                              <td className="p-2.5 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
+                                {formatPKR(p.amount)}
+                              </td>
+                              <td className="p-2.5 text-slate-600">{p.remarks || p.notes || '—'}</td>
+                              <td className="p-2.5 text-right">
+                                <div className="inline-flex items-center gap-1.5 justify-end">
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      setDeleteError('');
-                                      setDeletePaymentTarget(p);
-                                    }}
-                                    className="p-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-600"
-                                    title="Delete Payment Entry"
+                                    onClick={() => setReceiptData({ payment: p, customer: detailLiveCustomer })}
+                                    className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[10px] whitespace-nowrap"
                                   >
-                                    <Trash2 className="w-3.5 h-3.5" />
+                                    View Receipt
                                   </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                                  {isAdmin && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setDeleteError('');
+                                        setDeletePaymentTarget(p);
+                                      }}
+                                      className="p-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-600"
+                                      title="Delete Payment Entry"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>

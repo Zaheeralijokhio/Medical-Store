@@ -98,6 +98,12 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
     const renderPdfContent = (doc: jsPDF): number => {
       let y = 0;
+      const ensureA4Space = (neededMm: number) => {
+        if (isA4 && y + neededMm > 276) {
+          doc.addPage();
+          y = 14;
+        }
+      };
 
       // Top Brand Accent Bar (Botanical Obsidian + Clinical Emerald)
       const topBarH = isA4 ? 5 : 3;
@@ -167,7 +173,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       doc.setFontSize(isA4 ? 9.5 : isThermal58 ? 6.2 : 7.2);
       doc.text(invoiceHeaderLabel.toUpperCase(), margin + 2.5, y + bannerH / 2 + 1.1);
 
-      const statusText = String(sale.status || 'completed').toUpperCase();
+      const statusText =
+        sale.status === 'returned' ? 'RETURNED' : salePaymentStatus.toUpperCase();
       doc.setTextColor(11, 25, 30);
       doc.text(statusText, pageWidth - margin - 2.5, y + bannerH / 2 + 1.1, { align: 'right' });
 
@@ -181,13 +188,20 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       const customerLabel = `${sale.customerName || 'Walk-in Customer'}${
         sale.customerPhone ? ` (${sale.customerPhone})` : ''
       }`;
-      const customerLines: string[] = doc.splitTextToSize(
-        `Customer: ${customerLabel}`,
-        isA4 ? contentWidth * 0.55 : contentWidth - metaPadding * 2
-      );
+      const customerAddressLabel = sale.customerAddress ? String(sale.customerAddress).trim() : '';
+      const customerMaxW = isA4 ? contentWidth * 0.52 : contentWidth - metaPadding * 2;
+      const customerLines: string[] = [
+        ...doc.splitTextToSize(`Customer: ${customerLabel}`, customerMaxW),
+        ...(customerAddressLabel ? doc.splitTextToSize(`Address: ${customerAddressLabel}`, customerMaxW) : []),
+      ];
+      const paymentText = `Payment: ${paymentDisplay}`;
+      const paymentMaxW = isA4 ? contentWidth * 0.44 : contentWidth - metaPadding * 2;
+      const paymentMetaLines: string[] = doc.splitTextToSize(paymentText, paymentMaxW);
 
       if (isA4) {
-        const boxH = Math.max(metaPadding * 2 + 3 * metaLineStep, metaPadding * 2 + customerLines.length * metaLineStep + 5);
+        const leftLineCount = 1.4 + customerLines.length;
+        const rightLineCount = 2 + paymentMetaLines.length;
+        const boxH = metaPadding * 2 + Math.max(leftLineCount, rightLineCount) * metaLineStep + 1.5;
         doc.setFillColor(248, 250, 252);
         doc.setDrawColor(203, 213, 225);
         doc.setLineWidth(0.25);
@@ -213,11 +227,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         ry += metaLineStep;
         doc.text(`Dispenser: ${sale.staffName || 'Cashier'}`, pageWidth - margin - metaPadding, ry, { align: 'right' });
         ry += metaLineStep;
-        doc.text(`Payment: ${sale.paymentMethod || 'Cash'}`, pageWidth - margin - metaPadding, ry, { align: 'right' });
+        paymentMetaLines.forEach(line => {
+          doc.text(line, pageWidth - margin - metaPadding, ry, { align: 'right' });
+          ry += metaLineStep;
+        });
 
         y += boxH + 4;
       } else {
-        const metaLinesCount = 4 + customerLines.length;
+        const metaLinesCount = 3 + customerLines.length + paymentMetaLines.length;
         const boxH = metaPadding * 2 + metaLinesCount * metaLineStep + 0.5;
         doc.setFillColor(248, 250, 252);
         doc.setDrawColor(203, 213, 225);
@@ -242,85 +259,92 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           doc.text(line, margin + metaPadding, my);
           my += metaLineStep;
         });
-        doc.text(`Payment: ${sale.paymentMethod || 'Cash'}`, margin + metaPadding, my);
+        paymentMetaLines.forEach(line => {
+          doc.text(line, margin + metaPadding, my);
+          my += metaLineStep;
+        });
 
         y += boxH + 3;
       }
-
-      // Items Table Header (Dark Obsidian Fill)
-      const thHeight = isA4 ? 7 : 5.5;
-      doc.setFillColor(11, 25, 30);
-      doc.rect(margin, y, contentWidth, thHeight, 'F');
-      doc.setTextColor(255, 255, 255);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(isA4 ? 8.5 : isThermal58 ? 6.2 : 7);
 
       const colQtyX = margin + contentWidth * 0.58;
       const colRateX = margin + contentWidth * 0.77;
       const colTotalX = pageWidth - margin - 1.5;
 
-      doc.text('Medicine / Batch', margin + 1.5, y + thHeight / 2 + 1);
-      doc.text('Qty', colQtyX, y + thHeight / 2 + 1, { align: 'center' });
-      doc.text('Rate', colRateX, y + thHeight / 2 + 1, { align: 'right' });
-      doc.text('Total', colTotalX, y + thHeight / 2 + 1, { align: 'right' });
-
-      y += thHeight + 3;
-
-      // Items Rows
-      const itemNameColWidth = contentWidth * 0.49;
-      saleItems.forEach((item, idx) => {
-        const titleText = `${idx + 1}. ${item.medicineName || 'Medicine'}`;
+      // Items Table Header & Rows (only render when medicines were dispensed)
+      if (saleItems.length > 0) {
+        const thHeight = isA4 ? 7 : 5.5;
+        ensureA4Space(thHeight + 12);
+        doc.setFillColor(11, 25, 30);
+        doc.rect(margin, y, contentWidth, thHeight, 'F');
+        doc.setTextColor(255, 255, 255);
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(isA4 ? 9 : isThermal58 ? 6.4 : 7.3);
-        doc.setTextColor(15, 23, 42);
-        const nameLines: string[] = doc.splitTextToSize(titleText, itemNameColWidth);
+        doc.setFontSize(isA4 ? 8.5 : isThermal58 ? 6.2 : 7);
 
-        doc.text(String(Number(item.quantity || 0)), colQtyX, y, { align: 'center' });
-        doc.setFont('helvetica', 'normal');
-        doc.text(formatMoneyPlain(Number(item.unitPrice || 0)), colRateX, y, { align: 'right' });
-        doc.setFont('helvetica', 'bold');
-        doc.text(formatMoneyPlain(Number(item.totalAmount || 0)), colTotalX, y, { align: 'right' });
+        doc.text('Medicine / Batch', margin + 1.5, y + thHeight / 2 + 1);
+        doc.text('Qty', colQtyX, y + thHeight / 2 + 1, { align: 'center' });
+        doc.text('Rate', colRateX, y + thHeight / 2 + 1, { align: 'right' });
+        doc.text('Total', colTotalX, y + thHeight / 2 + 1, { align: 'right' });
 
-        const itemStep = isA4 ? 4 : 3.2;
-        nameLines.forEach(line => {
-          doc.text(line, margin + 1.5, y);
-          y += itemStep;
-        });
+        y += thHeight + 3;
 
-        if (item.genericName) {
+        const itemNameColWidth = contentWidth * 0.49;
+        saleItems.forEach((item, idx) => {
+          ensureA4Space(16);
+          const titleText = `${idx + 1}. ${item.medicineName || 'Medicine'}`;
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(isA4 ? 9 : isThermal58 ? 6.4 : 7.3);
+          doc.setTextColor(15, 23, 42);
+          const nameLines: string[] = doc.splitTextToSize(titleText, itemNameColWidth);
+
+          doc.text(String(Number(item.quantity || 0)), colQtyX, y, { align: 'center' });
           doc.setFont('helvetica', 'normal');
-          doc.setFontSize(isA4 ? 7.8 : isThermal58 ? 5.6 : 6.2);
-          doc.setTextColor(51, 65, 85);
-          const genLines: string[] = doc.splitTextToSize(String(item.genericName), itemNameColWidth);
-          genLines.forEach(line => {
+          doc.text(formatMoneyPlain(Number(item.unitPrice || 0)), colRateX, y, { align: 'right' });
+          doc.setFont('helvetica', 'bold');
+          doc.text(formatMoneyPlain(Number(item.totalAmount || 0)), colTotalX, y, { align: 'right' });
+
+          const itemStep = isA4 ? 4 : 3.2;
+          nameLines.forEach(line => {
+            doc.text(line, margin + 1.5, y);
+            y += itemStep;
+          });
+
+          if (item.genericName) {
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(isA4 ? 7.8 : isThermal58 ? 5.6 : 6.2);
+            doc.setTextColor(51, 65, 85);
+            const genLines: string[] = doc.splitTextToSize(String(item.genericName), itemNameColWidth);
+            genLines.forEach(line => {
+              doc.text(line, margin + 2.5, y);
+              y += isA4 ? 3.5 : 2.7;
+            });
+          }
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(isA4 ? 7.6 : isThermal58 ? 5.5 : 6.1);
+          doc.setTextColor(71, 85, 105);
+          const batchLine = `Batch: ${item.batchNumber || '-'} | Exp: ${item.expiryDate || '-'}${
+            Number(item.discountAmount || 0) > 0 ? ` | Disc: -Rs.${formatMoneyPlain(item.discountAmount)}` : ''
+          }`;
+          const batchWrapped: string[] = doc.splitTextToSize(batchLine, contentWidth - 4);
+          batchWrapped.forEach(line => {
             doc.text(line, margin + 2.5, y);
             y += isA4 ? 3.5 : 2.7;
           });
-        }
 
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(isA4 ? 7.6 : isThermal58 ? 5.5 : 6.1);
-        doc.setTextColor(71, 85, 105);
-        const batchLine = `Batch: ${item.batchNumber || '-'} | Exp: ${item.expiryDate || '-'}${
-          Number(item.discountAmount || 0) > 0 ? ` | Disc: -Rs.${formatMoneyPlain(item.discountAmount)}` : ''
-        }`;
-        const batchWrapped: string[] = doc.splitTextToSize(batchLine, contentWidth - 4);
-        batchWrapped.forEach(line => {
-          doc.text(line, margin + 2.5, y);
-          y += isA4 ? 3.5 : 2.7;
+          doc.setDrawColor(226, 232, 240);
+          doc.setLineWidth(0.2);
+          doc.line(margin, y, pageWidth - margin, y);
+          y += isA4 ? 3.8 : 2.8;
         });
-
-        doc.setDrawColor(226, 232, 240);
-        doc.setLineWidth(0.2);
-        doc.line(margin, y, pageWidth - margin, y);
-        y += isA4 ? 3.8 : 2.8;
-      });
+      }
 
       // Separate Additional Services / Charges Table in PDF (if any)
       if (saleAdditionalCharges.length > 0) {
         y += isA4 ? 2.5 : 1.8;
-
         const svcHeaderH = isA4 ? 6.5 : 5.2;
+        ensureA4Space(svcHeaderH + 12);
+
         doc.setFillColor(15, 118, 110); // #0F766E
         doc.rect(margin, y, contentWidth, svcHeaderH, 'F');
         doc.setFont('helvetica', 'bold');
@@ -333,6 +357,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
         const svcNameMaxW = contentWidth - (isA4 ? 38 : isThermal58 ? 16 : 22);
         saleAdditionalCharges.forEach((chg, cIdx) => {
+          ensureA4Space(10);
           doc.setFont('helvetica', 'bold');
           doc.setFontSize(isA4 ? 8.8 : isThermal58 ? 6.2 : 7.1);
           doc.setTextColor(15, 23, 42);
@@ -354,6 +379,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       }
 
       y += 1.5;
+      ensureA4Space(48);
 
       // Summary Totals Section
       const sumLeftX = isA4 ? margin + contentWidth * 0.45 : margin + 2;
@@ -411,9 +437,13 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
       doc.setFontSize(isA4 ? 8.5 : isThermal58 ? 6.2 : 7.1);
       doc.setTextColor(30, 41, 59);
 
+      const payValMaxW = sumRightX - sumLeftX - (isThermal58 ? 19 : 26);
+      const payValLines: string[] = doc.splitTextToSize(paymentDisplay, Math.max(20, payValMaxW));
       doc.text('Payment Method:', sumLeftX, y);
-      doc.text(paymentDisplay.slice(0, 32), sumRightX, y, { align: 'right' });
-      y += sumStep;
+      payValLines.forEach(line => {
+        doc.text(line, sumRightX, y, { align: 'right' });
+        y += sumStep;
+      });
 
       doc.text('Amount Received:', sumLeftX, y);
       doc.text(formatPKR(amountReceivedDisplay), sumRightX, y, { align: 'right' });
@@ -453,6 +483,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         doc.text(salePaymentStatus, sumRightX, y, { align: 'right' });
         y += sumStep + 1;
       }
+
+      ensureA4Space(32);
 
       // Vector Barcode + Invoice Verification Strip
       doc.setDrawColor(203, 213, 225);
@@ -540,9 +572,9 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   return (
     <div className="print-invoice-modal fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 print:static print:bg-white print:p-0">
       <div
-        className={`relative w-full ${
+        className={`relative print:static w-full ${
           printFormat === 'A4' ? 'max-w-3xl' : 'max-w-2xl'
-        } max-h-[92vh] flex flex-col bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200 transition-all print:max-h-none print:shadow-none print:border-none print:rounded-none print:block`}
+        } max-h-[92vh] flex flex-col bg-white rounded-2xl shadow-2xl overflow-hidden print:overflow-visible border border-slate-200 transition-all print:max-h-none print:shadow-none print:border-none print:rounded-none print:block`}
       >
         {/* Action Header Bar (Always Pinned & Never Cut Off) */}
         <div className="no-print shrink-0 px-4 py-3 bg-[#0B191E] text-white flex flex-wrap items-center justify-between gap-2.5 border-b border-emerald-500/25">
@@ -613,7 +645,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           {/* The Printable Invoice Paper Sheet */}
           <div
             ref={printContainerRef}
-            className={`print-invoice-paper bg-white text-slate-950 mx-auto rounded-xl border border-slate-200 shadow-md overflow-hidden print:m-0 print:border-none print:shadow-none print:rounded-none ${
+            className={`print-invoice-paper bg-white text-slate-950 mx-auto rounded-xl border border-slate-200 shadow-md overflow-hidden print:overflow-visible print:m-0 print:border-none print:shadow-none print:rounded-none ${
               printFormat === '58mm'
                 ? 'max-w-[300px] text-[11px] font-mono leading-snug'
                 : printFormat === '80mm'
@@ -692,8 +724,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   >
                     {sale.status === 'returned'
                       ? 'RETURNED'
-                      : salePaymentStatus === 'Paid'
-                      ? sale.status || 'PAID'
                       : salePaymentStatus.toUpperCase()}
                   </span>
                 </div>
@@ -878,10 +908,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                         <span className="font-mono">{formatPKR(sale.changeGiven)}</span>
                       </div>
                     )}
-                    {outstandingDue > 0.01 && (
+                    {outstandingDue > 0.01 ? (
                       <div className="flex justify-between text-rose-700 font-black pt-0.5 border-t border-dashed border-rose-200">
                         <span>Outstanding Balance ({salePaymentStatus}):</span>
                         <span className="font-mono">{formatPKR(outstandingDue)}</span>
+                      </div>
+                    ) : (
+                      <div className="flex justify-between text-[#0F766E] font-bold pt-0.5 border-t border-dashed border-emerald-200">
+                        <span>Payment Status:</span>
+                        <span>{salePaymentStatus}</span>
                       </div>
                     )}
                   </div>

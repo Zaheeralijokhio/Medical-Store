@@ -89,9 +89,13 @@
 
 /* Print-specific layout for Invoices & Reports */
 @media print {
+  html,
   body {
     background: white !important;
     color: black !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
   }
   aside,
   header,
@@ -103,9 +107,20 @@
     padding: 0 !important;
     margin: 0 !important;
     max-width: 100% !important;
+    overflow: visible !important;
   }
   body:has(.print-invoice-modal) * {
     visibility: hidden !important;
+  }
+  body:has(.print-invoice-modal) .print-invoice-modal {
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    display: block !important;
   }
   body:has(.print-invoice-modal) .print-invoice-paper,
   body:has(.print-invoice-modal) .print-invoice-paper * {
@@ -117,6 +132,8 @@
     top: 0 !important;
     width: 100% !important;
     max-width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
     box-shadow: none !important;
     border: none !important;
     margin: 0 !important;

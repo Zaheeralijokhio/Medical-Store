@@ -63,6 +63,7 @@ export const POSScreen: React.FC = () => {
   const {
     medicines,
     customers,
+    sales,
     settings,
     processSale,
     addCustomer,
@@ -628,6 +629,15 @@ export const POSScreen: React.FC = () => {
       return;
     }
 
+    const activeSplits = isSplitPayment
+      ? paymentSplits.filter(s => s.method !== 'Credit' && Number(s.amount || 0) > 0)
+      : undefined;
+
+    if (isSplitPayment && (!activeSplits || activeSplits.length === 0) && outstandingBalance <= 0.01) {
+      setErrorMessage('Enter at least one positive split payment amount.');
+      return;
+    }
+
     const trimmedCustName = customerName.trim();
     const isWalkInName =
       !trimmedCustName ||
@@ -637,49 +647,50 @@ export const POSScreen: React.FC = () => {
     let resolvedCustomerName = trimmedCustName || 'Walk-in Customer';
     let resolvedCustomerPhone = customerPhone.trim();
     let resolvedCustomerAddress = customerAddress.trim();
+    let autoCreateCustomer: { name: string; phone?: string; address?: string } | undefined;
 
     if (!resolvedCustomerId && !isWalkInName) {
+      const normTypedName = trimmedCustName.replace(/\s+/g, ' ').toLowerCase();
+      const normTypedPhone = resolvedCustomerPhone.replace(/\D+/g, '');
+      const normTypedAddr = resolvedCustomerAddress.replace(/\s+/g, ' ').toLowerCase();
       const exactMatches = customers.filter(
-        c => String(c.name || '').trim().toLowerCase() === trimmedCustName.toLowerCase()
+        c => String(c.name || '').replace(/\s+/g, ' ').toLowerCase() === normTypedName
       );
       if (exactMatches.length === 1) {
         resolvedCustomerId = exactMatches[0].id;
         resolvedCustomerName = exactMatches[0].name;
         resolvedCustomerPhone = resolvedCustomerPhone || exactMatches[0].phone || '';
         resolvedCustomerAddress = resolvedCustomerAddress || exactMatches[0].address || '';
-      } else if (outstandingBalance > 0.01) {
-        const autoCustRes = addCustomer({
-          name: trimmedCustName,
-          phone: resolvedCustomerPhone,
-          address: resolvedCustomerAddress,
-        });
-        if (!autoCustRes.success || !autoCustRes.customer) {
+      } else if (exactMatches.length > 1) {
+        const profileMatch = exactMatches.find(
+          c =>
+            String(c.phone || '').replace(/\D+/g, '') === normTypedPhone &&
+            String(c.address || '').replace(/\s+/g, ' ').toLowerCase() === normTypedAddr
+        );
+        if (profileMatch) {
+          resolvedCustomerId = profileMatch.id;
+          resolvedCustomerName = profileMatch.name;
+          resolvedCustomerPhone = resolvedCustomerPhone || profileMatch.phone || '';
+          resolvedCustomerAddress = resolvedCustomerAddress || profileMatch.address || '';
+        } else if (outstandingBalance > 0.01) {
           setErrorMessage(
-            autoCustRes.error ||
-              'Could not register customer for Partial / Credit sale. Please select an existing customer or add Mobile/Address.'
+            `Multiple customers match "${trimmedCustName}". Please select the exact customer from the Search box above or enter Mobile/Address.`
           );
           return;
         }
-        resolvedCustomerId = autoCustRes.customer.id;
-        resolvedCustomerName = autoCustRes.customer.name;
-        resolvedCustomerPhone = autoCustRes.customer.phone || '';
-        resolvedCustomerAddress = autoCustRes.customer.address || '';
+      } else if (outstandingBalance > 0.01) {
+        autoCreateCustomer = {
+          name: trimmedCustName,
+          phone: resolvedCustomerPhone,
+          address: resolvedCustomerAddress,
+        };
       }
     }
 
-    if (outstandingBalance > 0.01 && (!resolvedCustomerId || isWalkInName)) {
+    if (outstandingBalance > 0.01 && ((!resolvedCustomerId && !autoCreateCustomer) || isWalkInName)) {
       setErrorMessage(
         'Customer name is required for Credit / Partial Paid / Unpaid bills. Enter or select a customer above.'
       );
-      return;
-    }
-
-    const activeSplits = isSplitPayment
-      ? paymentSplits.filter(s => s.method !== 'Credit' && Number(s.amount || 0) > 0)
-      : undefined;
-
-    if (isSplitPayment && (!activeSplits || activeSplits.length === 0) && outstandingBalance <= 0.01) {
-      setErrorMessage('Enter at least one positive split payment amount.');
       return;
     }
 
@@ -696,6 +707,7 @@ export const POSScreen: React.FC = () => {
       customerName: resolvedCustomerName,
       customerPhone: resolvedCustomerPhone || undefined,
       customerAddress: resolvedCustomerAddress || undefined,
+      autoCreateCustomer,
       items: saleItems,
       additionalCharges: additionalCharges.map(c => ({
         id: c.id,
@@ -1956,7 +1968,7 @@ export const POSScreen: React.FC = () => {
 
       {/* Invoice Receipt Modal */}
       <InvoiceModal
-        sale={completedSale}
+        sale={sales.find(s => s.id === completedSale?.id) || completedSale}
         settings={settings}
         isOpen={showInvoiceModal}
         onClose={() => setShowInvoiceModal(false)}

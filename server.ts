@@ -1253,9 +1253,43 @@ async function startServer() {
 
       const db = readDatabase();
 
-      // Prevent duplicate invoice number or duplicate sale ID
-      if (db.sales.some(s => s.id === saleId || (sale.invoiceNumber && s.invoiceNumber === sale.invoiceNumber))) {
-        return res.status(409).json({ success: false, error: `Duplicate invoice number: ${sale.invoiceNumber}` });
+      // Idempotent retry by sale ID
+      const existingSaleById = db.sales.find(s => s.id === saleId);
+      if (existingSaleById) {
+        return res.json({ success: true, duplicate: true, sale: existingSaleById, data: db });
+      }
+
+      // Auto-resolve colliding invoiceNumber cleanly so deleted-sale count lag never blocks billing
+      const invYear = new Date().getFullYear();
+      const invPrefix = `INV-${invYear}-`;
+      const existingInvSet = new Set<string>();
+      let maxInvSeq = 0;
+      for (const s of db.sales) {
+        const eInv = String(s.invoiceNumber || '').trim();
+        if (!eInv) continue;
+        existingInvSet.add(eInv);
+        if (eInv.startsWith(invPrefix)) {
+          const tail = Number.parseInt(eInv.slice(invPrefix.length), 10);
+          if (Number.isFinite(tail) && tail > maxInvSeq) maxInvSeq = tail;
+        } else {
+          const m = /^INV-\d+-(\d+)$/i.exec(eInv);
+          if (m) {
+            const tail = Number.parseInt(m[1], 10);
+            if (Number.isFinite(tail) && tail > maxInvSeq) maxInvSeq = tail;
+          }
+        }
+      }
+      let resolvedInvoiceNumber = String(sale.invoiceNumber || '').trim();
+      if (!resolvedInvoiceNumber || existingInvSet.has(resolvedInvoiceNumber)) {
+        let nextSeq = Math.max(maxInvSeq, db.sales.length + 100) + 1;
+        resolvedInvoiceNumber = `${invPrefix}${String(nextSeq).padStart(5, '0')}`;
+        while (existingInvSet.has(resolvedInvoiceNumber)) {
+          nextSeq += 1;
+          resolvedInvoiceNumber = `${invPrefix}${String(nextSeq).padStart(5, '0')}`;
+        }
+      }
+      for (const vc of validCharges) {
+        vc.invoiceNumber = resolvedInvoiceNumber;
       }
 
       // First pass: validate all medicine items, stock quantities, and expiry dates BEFORE mutating any stock
@@ -1268,7 +1302,9 @@ async function startServer() {
           return res.status(404).json({ success: false, error: `Medicine ${item.medicineName} not found` });
         }
 
-        const batch = med.batches.find(b => b.id === item.batchId || b.batchNumber === item.batchNumber);
+        const batch =
+          (item.batchId ? med.batches.find(b => b.id === item.batchId) : undefined) ||
+          med.batches.find(b => b.batchNumber === item.batchNumber);
         if (!batch) {
           return res.status(404).json({ success: false, error: `Batch ${item.batchNumber} not found` });
         }
@@ -1291,7 +1327,9 @@ async function startServer() {
       // Second pass: atomically deduct stock and record StockTransactions (medicine items only)
       for (const item of incomingItems) {
         const med = db.medicines.find(m => m.id === item.medicineId)!;
-        const batch = med.batches.find(b => b.id === item.batchId || b.batchNumber === item.batchNumber)!;
+        const batch =
+          ((item.batchId ? med.batches.find(b => b.id === item.batchId) : undefined) ||
+            med.batches.find(b => b.batchNumber === item.batchNumber))!;
         const prevQty = batch.quantity;
         batch.quantity -= Number(item.quantity);
         med.totalQuantity = med.batches.reduce((sum, b) => sum + Number(b.quantity || 0), 0);
@@ -1363,6 +1401,7 @@ async function startServer() {
       const saleRecord = {
         ...sale,
         id: saleId,
+        invoiceNumber: resolvedInvoiceNumber,
         storeId: DEFAULT_STORE_ID,
         createdBy: sale.staffId || 'usr-owner-1',
         items: incomingItems,
@@ -1593,7 +1632,9 @@ async function startServer() {
           if (qty <= 0) continue;
           const med = db.medicines.find(m => m.id === item.medicineId);
           if (!med) continue;
-          const batch = med.batches.find(b => b.id === item.batchId || b.batchNumber === item.batchNumber);
+          const batch =
+            (item.batchId ? med.batches.find(b => b.id === item.batchId) : undefined) ||
+            med.batches.find(b => b.batchNumber === item.batchNumber);
           if (batch) {
             const prevQty = Number(batch.quantity || 0);
             batch.quantity = prevQty + qty;
@@ -1965,7 +2006,8 @@ async function startServer() {
       const actor = getActorFromReq(req, db);
       const cid = String(customer.id || `cust-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`);
 
-      const isExisting = db.customers.some(c => c.id === cid);
+      const existingCust: any = db.customers.find(c => c.id === cid);
+      const isExisting = Boolean(existingCust);
       if (!isExisting) {
         const normPhone = cPhone.replace(/\D+/g, '');
         const normName = cName.replace(/\s+/g, ' ').toLowerCase();
@@ -1994,20 +2036,30 @@ async function startServer() {
       }
 
       const custRecord = {
+        ...(existingCust || {}),
         ...customer,
         id: cid,
         storeId: DEFAULT_STORE_ID,
         name: cName,
         phone: cPhone,
         address: cAddr,
-        createdBy: customer.createdBy || actor?.id || 'usr-owner-1',
-        openingBalance: Number(Math.max(0, Number(customer.openingBalance || 0)).toFixed(2)),
-        totalPurchases: Number(Math.max(0, Number(customer.totalPurchases || 0)).toFixed(2)),
-        totalPaid: Number(Math.max(0, Number(customer.totalPaid || 0)).toFixed(2)),
-        outstandingBalance: Number(
-          Math.max(0, Number(customer.outstandingBalance ?? customer.openingBalance ?? 0)).toFixed(2)
+        createdBy: customer.createdBy || existingCust?.createdBy || actor?.id || 'usr-owner-1',
+        openingBalance: Number(Math.max(0, Number(customer.openingBalance ?? existingCust?.openingBalance ?? 0)).toFixed(2)),
+        totalPurchases: Number(
+          Math.max(Number(existingCust?.totalPurchases || 0), Math.max(0, Number(customer.totalPurchases || 0))).toFixed(2)
         ),
-        createdAt: customer.createdAt || new Date().toISOString().split('T')[0],
+        totalPaid: Number(
+          Math.max(Number(existingCust?.totalPaid || 0), Math.max(0, Number(customer.totalPaid || 0))).toFixed(2)
+        ),
+        outstandingBalance: Number(
+          (existingCust && Number(customer.totalPurchases || 0) <= 0
+            ? Math.max(0, Number(existingCust.outstandingBalance || 0))
+            : Math.max(0, Number(customer.outstandingBalance ?? customer.openingBalance ?? existingCust?.outstandingBalance ?? 0))
+          ).toFixed(2)
+        ),
+        lastPurchaseDate: existingCust?.lastPurchaseDate || customer.lastPurchaseDate,
+        lastPaymentDate: existingCust?.lastPaymentDate || customer.lastPaymentDate,
+        createdAt: existingCust?.createdAt || customer.createdAt || new Date().toISOString().split('T')[0],
       };
 
       if (!Array.isArray(db.deletedIds)) db.deletedIds = [];
