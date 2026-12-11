@@ -352,10 +352,11 @@ export interface AdditionalChargeCategorySummary {
   count: number;
 }
 
-// Aggregate additional charges by category/custom name across a list of non-returned sales
+// Aggregate additional charges by category/custom name across a list of sales
 export function aggregateAdditionalChargesByCategory(
   salesList: Sale[],
-  includeZeroDefaults = true
+  includeZeroDefaults = true,
+  collectedOnly = false
 ): {
   categories: AdditionalChargeCategorySummary[];
   totalAdditionalCharges: number;
@@ -384,10 +385,26 @@ export function aggregateAdditionalChargesByCategory(
 
   (salesList || []).forEach(sale => {
     if (!sale) return;
+    if (collectedOnly && sale.status === 'returned') return;
     const charges = getSaleAdditionalCharges(sale);
+    if (charges.length === 0) return;
+
+    let ratio = 1;
+    if (collectedOnly) {
+      const billedChargesTotal = getSaleAdditionalChargesTotal(sale);
+      const collectedChargesTotal = getSaleCollectedBreakdown(sale).chargesCollected;
+      if (collectedChargesTotal <= 0.005 || billedChargesTotal <= 0.005) {
+        return;
+      }
+      ratio = Math.min(1, collectedChargesTotal / billedChargesTotal);
+    }
+
     charges.forEach(charge => {
-      const amount = Number(charge.amount || 0);
-      if (!Number.isFinite(amount) || amount <= 0) return;
+      const rawAmount = Number(charge.amount || 0);
+      if (!Number.isFinite(rawAmount) || rawAmount <= 0) return;
+      const amount = Number((rawAmount * ratio).toFixed(2));
+      if (amount <= 0) return;
+
       const rawName = String(charge.chargeName || charge.category || 'Other Charges').trim() || 'Other Charges';
       const key = rawName.toLowerCase();
       const canonicalDefault = defaultLowerMap.get(key);
@@ -402,7 +419,7 @@ export function aggregateAdditionalChargesByCategory(
         bucketMap.set(key, {
           name: displayName,
           isDefault,
-          total: Number(amount.toFixed(2)),
+          total: amount,
           count: 1,
         });
       }
@@ -1028,7 +1045,8 @@ export function getDashboardCreditAndCollectionStats(
 export function aggregatePaymentCollections(
   salesList: Sale[],
   paymentsList: PaymentRecord[],
-  allSaleIds?: Set<string>
+  allSaleIds?: Set<string>,
+  effectiveReturnsList?: EffectiveSaleReturn[]
 ): {
   byMethod: Record<'Cash' | 'Card' | 'Bank Transfer' | 'EasyPaisa' | 'JazzCash', number>;
   totalCollected: number;
@@ -1045,16 +1063,19 @@ export function aggregatePaymentCollections(
   const knownSaleIds = allSaleIds || new Set((salesList || []).map(s => s.id));
 
   const addMethodAmt = (method: PaymentMethod, amount: number) => {
-    if (!Number.isFinite(amount) || amount <= 0) return;
+    if (!Number.isFinite(amount) || amount === 0) return;
     if (method === 'Cash' || method === 'Card' || method === 'Bank Transfer' || method === 'EasyPaisa' || method === 'JazzCash') {
       byMethod[method] = Number((byMethod[method] + amount).toFixed(2));
     }
   };
 
+  const useExplicitCashReturns = Array.isArray(effectiveReturnsList);
+
   (salesList || []).forEach(sale => {
-    if (!sale || sale.status === 'returned') return;
+    if (!sale) return;
+    if (!useExplicitCashReturns && sale.status === 'returned') return;
     const appliedPaid = getSaleAppliedPaid(sale);
-    const outstanding = getSaleOutstandingBalance(sale);
+    const outstanding = sale.status === 'returned' ? 0 : getSaleOutstandingBalance(sale);
     unpaidCreditReceivable = Number((unpaidCreditReceivable + outstanding).toFixed(2));
 
     if (appliedPaid <= 0) return;
@@ -1094,6 +1115,24 @@ export function aggregatePaymentCollections(
     }
   });
 
+  if (useExplicitCashReturns && effectiveReturnsList) {
+    effectiveReturnsList.forEach(er => {
+      const cashRef = Number(er?.effectiveCashRefunded || 0);
+      if (cashRef <= 0) return;
+      const sale = er.sale;
+      let targetMethod: PaymentMethod = 'Cash';
+      if (sale) {
+        if (Array.isArray(sale.paymentSplits) && sale.paymentSplits.length > 0) {
+          const nonCreditSplit = sale.paymentSplits.find(sp => sp.method !== 'Credit' && Number(sp.amount || 0) > 0);
+          if (nonCreditSplit) targetMethod = nonCreditSplit.method;
+        } else if (sale.paymentMethod && sale.paymentMethod !== 'Credit') {
+          targetMethod = sale.paymentMethod;
+        }
+      }
+      addMethodAmt(targetMethod, -cashRef);
+    });
+  }
+
   const totalCollected = Number(
     (
       byMethod.Cash +
@@ -1111,5 +1150,181 @@ export function aggregatePaymentCollections(
   };
 }
 
+export interface RealizedRecoveryDateSummary {
+  amount: number;
+  realizedCogs: number;
+}
 
+export interface RealizedCogsReconciliationResult {
+  saleTotalCogsMap: Map<string, number>;
+  salePosRealizedCogsMap: Map<string, number>;
+  recoveryByDate: Map<string, RealizedRecoveryDateSummary>;
+  totalRecoveryAmount: number;
+  totalRecoveryRealizedCogs: number;
+  getReturnRealizedCogs: (er: EffectiveSaleReturn) => number;
+}
+
+// Compute Cash-Basis Realized COGS matched to actual collected revenue (POS paid + Udhaar recoveries - cash refunds)
+// so COGS + Gross Profit === Collected Revenue and Gross Profit never inflates from unpaid Udhaar.
+export function computeRealizedSaleCogsAndCollections(
+  salesList: Sale[],
+  paymentsList: PaymentRecord[],
+  effectiveReturnsList: EffectiveSaleReturn[]
+): RealizedCogsReconciliationResult {
+  const safeSales = (salesList || []).filter(Boolean);
+  const saleById = new Map<string, Sale>();
+  const saleTotalCogsMap = new Map<string, number>();
+  const salePosRealizedCogsMap = new Map<string, number>();
+  const remainingCogsMap = new Map<string, number>();
+  const remainingPrincipalMap = new Map<string, number>();
+
+  safeSales.forEach(sale => {
+    saleById.set(sale.id, sale);
+    const grandTotal = Math.max(0, Number(sale.grandTotal || 0));
+    const appliedPaid = getSaleAppliedPaid(sale);
+    const saleCogs = (sale.items || []).reduce(
+      (sum, item) => sum + Number(item?.quantity || 0) * Number(item?.purchaseCost || 0),
+      0
+    );
+
+    // 100%-discounted / free Rs. 0 bills are fully settled at POS, so their dispensed item cost is realized immediately
+    const posSettledRatio = grandTotal <= 0.005 ? 1 : Math.min(1, appliedPaid / grandTotal);
+    const posRealizedCogs = saleCogs * posSettledRatio;
+
+    saleTotalCogsMap.set(sale.id, saleCogs);
+    salePosRealizedCogsMap.set(sale.id, posRealizedCogs);
+    remainingCogsMap.set(sale.id, Math.max(0, saleCogs - posRealizedCogs));
+    remainingPrincipalMap.set(
+      sale.id,
+      sale.status === 'returned' ? 0 : Math.max(0, grandTotal - appliedPaid)
+    );
+  });
+
+  // Deduct credit-adjusted return COGS from unrealized pool so later unrelated payments cannot double-realize returned stock
+  (effectiveReturnsList || []).forEach(er => {
+    if (!er || !er.sale || er.effectiveRefund <= 0) return;
+    const creditCogs =
+      er.effectiveCogs * (er.effectiveCreditAdjusted / er.effectiveRefund);
+    if (creditCogs > 0) {
+      const remCogs = remainingCogsMap.get(er.sale.id) ?? 0;
+      remainingCogsMap.set(er.sale.id, Math.max(0, remCogs - creditCogs));
+    }
+    if (er.effectiveCreditAdjusted > 0) {
+      const remPrincipal = remainingPrincipalMap.get(er.sale.id) ?? 0;
+      remainingPrincipalMap.set(
+        er.sale.id,
+        Math.max(0, remPrincipal - er.effectiveCreditAdjusted)
+      );
+    }
+  });
+
+  // Process subsequent Udhaar recovery payments chronologically (excluding initial POS payment records)
+  const sortedRecoveries = (paymentsList || [])
+    .filter(
+      p =>
+        p &&
+        p.type === 'customer_payment' &&
+        !p.isInitialSalePayment &&
+        !saleById.has(p.referenceId) &&
+        Number(p.amount || 0) > 0
+    )
+    .sort((a, b) => {
+      const dc = String(a.date || '').localeCompare(String(b.date || ''));
+      if (dc !== 0) return dc;
+      const tc = String(a.time || '').localeCompare(String(b.time || ''));
+      if (tc !== 0) return tc;
+      return String(a.id || '').localeCompare(String(b.id || ''));
+    });
+
+  const recoveryByDate = new Map<string, RealizedRecoveryDateSummary>();
+  let totalRecoveryAmount = 0;
+  let totalRecoveryRealizedCogs = 0;
+
+  sortedRecoveries.forEach(pay => {
+    const payAmt = Number(Math.max(0, Number(pay.amount || 0)).toFixed(2));
+    if (payAmt <= 0) return;
+
+    let recCogs = 0;
+    const explicitAllocs = Array.isArray(pay.allocations) ? pay.allocations : [];
+
+    if (explicitAllocs.length > 0) {
+      explicitAllocs.forEach(alloc => {
+        if (!alloc || !alloc.saleId) return;
+        const take = Math.max(0, Number(alloc.amount || 0));
+        if (take <= 0) return;
+        const bill = saleById.get(alloc.saleId);
+        if (!bill) return;
+        const billGrand = Math.max(0, Number(bill.grandTotal || 0));
+        const billCogs = saleTotalCogsMap.get(bill.id) || 0;
+        const remCogs = remainingCogsMap.get(bill.id) ?? 0;
+        if (billGrand > 0.005 && remCogs > 0) {
+          const portion = Math.min(remCogs, billCogs * (take / billGrand));
+          recCogs += portion;
+          remainingCogsMap.set(bill.id, Math.max(0, remCogs - portion));
+        }
+        const remPrincipal = remainingPrincipalMap.get(bill.id) ?? 0;
+        remainingPrincipalMap.set(bill.id, Math.max(0, remPrincipal - take));
+      });
+    } else if (pay.partyId) {
+      // Legacy fallback: allocate FIFO across customer's open bills
+      const openBills = safeSales
+        .filter(
+          s =>
+            s.customerId === pay.partyId &&
+            (remainingPrincipalMap.get(s.id) ?? 0) > 0.009
+        )
+        .sort((a, b) => {
+          const dc = String(a.date || '').localeCompare(String(b.date || ''));
+          if (dc !== 0) return dc;
+          const tc = String(a.time || '').localeCompare(String(b.time || ''));
+          if (tc !== 0) return tc;
+          return String(a.id || '').localeCompare(String(b.id || ''));
+        });
+
+      let rem = payAmt;
+      for (const bill of openBills) {
+        if (rem <= 0.009) break;
+        const billRemPrincipal = remainingPrincipalMap.get(bill.id) ?? 0;
+        const take = Math.min(rem, billRemPrincipal);
+        if (take > 0) {
+          const billGrand = Math.max(0, Number(bill.grandTotal || 0));
+          const billCogs = saleTotalCogsMap.get(bill.id) || 0;
+          const remCogs = remainingCogsMap.get(bill.id) ?? 0;
+          if (billGrand > 0.005 && remCogs > 0) {
+            const portion = Math.min(remCogs, billCogs * (take / billGrand));
+            recCogs += portion;
+            remainingCogsMap.set(bill.id, Math.max(0, remCogs - portion));
+          }
+          remainingPrincipalMap.set(bill.id, Math.max(0, billRemPrincipal - take));
+          rem -= take;
+        }
+      }
+    }
+
+    const d = String(pay.date || '').slice(0, 10);
+    if (d) {
+      const prev = recoveryByDate.get(d) || { amount: 0, realizedCogs: 0 };
+      recoveryByDate.set(d, {
+        amount: Number((prev.amount + payAmt).toFixed(2)),
+        realizedCogs: prev.realizedCogs + recCogs,
+      });
+    }
+    totalRecoveryAmount = Number((totalRecoveryAmount + payAmt).toFixed(2));
+    totalRecoveryRealizedCogs += recCogs;
+  });
+
+  const getReturnRealizedCogs = (er: EffectiveSaleReturn): number => {
+    if (!er || er.effectiveRefund <= 0 || er.effectiveCashRefunded <= 0) return 0;
+    return er.effectiveCogs * (er.effectiveCashRefunded / er.effectiveRefund);
+  };
+
+  return {
+    saleTotalCogsMap,
+    salePosRealizedCogsMap,
+    recoveryByDate,
+    totalRecoveryAmount,
+    totalRecoveryRealizedCogs,
+    getReturnRealizedCogs,
+  };
+}
 

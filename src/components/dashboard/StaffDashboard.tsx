@@ -140,7 +140,7 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) =>
   );
 
   const todayAdditionalBreakdown = useMemo(
-    () => aggregateAdditionalChargesByCategory(storeTodayAllSales, true),
+    () => aggregateAdditionalChargesByCategory(storeTodayAllSales, true, true),
     [storeTodayAllSales]
   );
 

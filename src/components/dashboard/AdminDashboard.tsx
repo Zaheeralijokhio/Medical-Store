@@ -32,12 +32,11 @@ import {
 import { useStore } from '../../context/StoreContext';
 import {
   aggregateAdditionalChargesByCategory,
+  computeRealizedSaleCogsAndCollections,
   formatPKR,
   getDashboardCreditAndCollectionStats,
   getEffectiveSaleReturns,
-  getSaleAdditionalChargesTotal,
   getSaleCollectedBreakdown,
-  getSaleMedicineRevenue,
   getSaleOutstandingBalance,
   getStoreTodayDateStr,
   isExpired,
@@ -131,32 +130,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
     [sales, saleReturns]
   );
 
-  // Index subsequent Udhaar recovery payments by YYYY-MM-DD (excludes duplicate initial POS payment records)
-  const recoveryCollections = useMemo(() => {
-    const saleIdSet = new Set((sales || []).filter(Boolean).map(s => s.id));
-    const byDate = new Map<string, number>();
-    let totalAll = 0;
-
-    (payments || []).forEach(p => {
-      if (
-        !p ||
-        p.type !== 'customer_payment' ||
-        p.isInitialSalePayment ||
-        saleIdSet.has(p.referenceId)
-      ) {
-        return;
-      }
-      const amt = Number(Math.max(0, Number(p.amount || 0)).toFixed(2));
-      if (amt <= 0) return;
-      const d = String(p.date || '').slice(0, 10);
-      if (d) {
-        byDate.set(d, Number(((byDate.get(d) || 0) + amt).toFixed(2)));
-      }
-      totalAll = Number((totalAll + amt).toFixed(2));
-    });
-
-    return { byDate, totalAll };
-  }, [sales, payments]);
+  // Cash-basis Realized COGS & Udhaar recovery collections mapped by YYYY-MM-DD
+  // Ensures COGS + Gross Profit === Collected Revenue and Gross Profit never inflates from unpaid Udhaar
+  const realizedReconciliation = useMemo(
+    () => computeRealizedSaleCogsAndCollections(sales || [], payments || [], effectiveReturns),
+    [sales, payments, effectiveReturns]
+  );
 
   // Financial & Sales Aggregations (Collected Revenue + Udhaar Recoveries - Cash Refunds)
   const salesStats = useMemo(() => {
@@ -164,15 +143,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
     let todayMedicineSales = 0;
     let todayAdditionalChargesTotal = 0;
     let todayUnpaidUdhaar = 0;
-    let todayNetSales = 0;
     let todayCost = 0;
     let monthPosCollected = 0;
     let monthAdditionalChargesTotal = 0;
-    let monthNetSales = 0;
     let monthCost = 0;
     let totalCollectedRevenue = 0;
     let totalAdditionalCharges = 0;
-    let totalNetSales = 0;
     let totalCOGS = 0;
 
     const allSales = (sales || []).filter(Boolean);
@@ -183,28 +159,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       const isToday = saleDate === todayStr;
       const isThisMonth = saleDate.startsWith(currentMonthStr);
 
-      const saleAdditional = getSaleAdditionalChargesTotal(sale);
-      const saleMedicineRev = getSaleMedicineRevenue(sale);
       const collected = getSaleCollectedBreakdown(sale);
-
-      // Accrual net sales excluding discounts for profit margin tracking
-      const lineDiscounts = (sale.items || []).reduce((sum, i) => sum + Number(i?.discountAmount || 0), 0);
-      const medicineNetExclDiscount = Math.max(
-        0,
-        Number(sale.subtotal ?? saleMedicineRev) - Number(sale.discountTotal || 0) - lineDiscounts
-      );
-      const netSaleExclDiscount = medicineNetExclDiscount + saleAdditional;
+      const posRealizedCogs = realizedReconciliation.salePosRealizedCogsMap.get(sale.id) || 0;
 
       totalCollectedRevenue += collected.totalCollected;
       totalAdditionalCharges += collected.chargesCollected;
-      totalNetSales += netSaleExclDiscount;
-
-      // Exact COGS based on batch unit purchase cost (medicine items only)
-      const saleCogs = (sale.items || []).reduce(
-        (sum, item) => sum + Number(item?.quantity || 0) * Number(item?.purchaseCost || 0),
-        0
-      );
-      totalCOGS += saleCogs;
+      totalCOGS += posRealizedCogs;
 
       if (isToday) {
         todayPosCollected += collected.totalCollected;
@@ -213,94 +173,93 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
         if (sale.status !== 'returned') {
           todayUnpaidUdhaar += getSaleOutstandingBalance(sale);
         }
-        todayNetSales += netSaleExclDiscount;
-        todayCost += saleCogs;
+        todayCost += posRealizedCogs;
       }
       if (isThisMonth) {
         monthPosCollected += collected.totalCollected;
         monthAdditionalChargesTotal += collected.chargesCollected;
-        monthNetSales += netSaleExclDiscount;
-        monthCost += saleCogs;
+        monthCost += posRealizedCogs;
       }
     });
 
-    // Deduct cash refunds from collected sales; deduct full effective return from accrual net sales & COGS
+    // Deduct cash refunds from collected sales and proportional realized COGS
     let todayReturnsAmount = 0;
     let todayCashReturns = 0;
     let todayReturnsCogs = 0;
-    let monthReturnsAmount = 0;
     let monthCashReturns = 0;
     let monthReturnsCogs = 0;
-    let totalReturnsAmount = 0;
     let totalCashReturns = 0;
     let totalReturnsCogs = 0;
 
     effectiveReturns.forEach(er => {
       if (er.effectiveRefund <= 0) return;
-      totalReturnsAmount += er.effectiveRefund;
+      const retRealizedCogs = realizedReconciliation.getReturnRealizedCogs(er);
       totalCashReturns += er.effectiveCashRefunded;
-      totalReturnsCogs += er.effectiveCogs;
+      totalReturnsCogs += retRealizedCogs;
       if (er.returnDate === todayStr) {
         todayReturnsAmount += er.effectiveRefund;
         todayCashReturns += er.effectiveCashRefunded;
-        todayReturnsCogs += er.effectiveCogs;
+        todayReturnsCogs += retRealizedCogs;
       }
       if (er.returnDate.startsWith(currentMonthStr)) {
-        monthReturnsAmount += er.effectiveRefund;
         monthCashReturns += er.effectiveCashRefunded;
-        monthReturnsCogs += er.effectiveCogs;
+        monthReturnsCogs += retRealizedCogs;
       }
     });
 
-    const todayUdhaarCollected = recoveryCollections.byDate.get(todayStr) || 0;
+    const todayRecovery = realizedReconciliation.recoveryByDate.get(todayStr);
+    const todayUdhaarCollected = todayRecovery?.amount || 0;
+    const todayRecoveryCogs = todayRecovery?.realizedCogs || 0;
+
     let monthUdhaarCollected = 0;
-    recoveryCollections.byDate.forEach((amt, dt) => {
+    let monthRecoveryCogs = 0;
+    realizedReconciliation.recoveryByDate.forEach((rec, dt) => {
       if (dt.startsWith(currentMonthStr)) {
-        monthUdhaarCollected += amt;
+        monthUdhaarCollected += rec.amount;
+        monthRecoveryCogs += rec.realizedCogs;
       }
     });
-    const totalUdhaarCollected = recoveryCollections.totalAll;
+
+    const totalUdhaarCollected = realizedReconciliation.totalRecoveryAmount;
+    const totalRecoveryCogs = realizedReconciliation.totalRecoveryRealizedCogs;
 
     const todaySales = todayPosCollected - todayCashReturns + todayUdhaarCollected;
     todayMedicineSales -= todayCashReturns;
-    todayNetSales -= todayReturnsAmount;
-    todayCost = Math.max(0, todayCost - todayReturnsCogs);
+    todayCost = Math.max(0, todayCost + todayRecoveryCogs - todayReturnsCogs);
 
     const monthSales = monthPosCollected - monthCashReturns + monthUdhaarCollected;
-    monthNetSales -= monthReturnsAmount;
-    monthCost = Math.max(0, monthCost - monthReturnsCogs);
+    monthCost = Math.max(0, monthCost + monthRecoveryCogs - monthReturnsCogs);
 
     const totalRevenue = totalCollectedRevenue - totalCashReturns + totalUdhaarCollected;
-    totalNetSales -= totalReturnsAmount;
-    totalCOGS = Math.max(0, totalCOGS - totalReturnsCogs);
+    totalCOGS = Math.max(0, totalCOGS + totalRecoveryCogs - totalReturnsCogs);
 
-    const todayAdditionalBreakdown = aggregateAdditionalChargesByCategory(todayAllSales, true);
+    const todayAdditionalBreakdown = aggregateAdditionalChargesByCategory(todayAllSales, true, true);
 
     // Today & Month Purchases
     let todayPurchases = 0;
     let monthPurchases = 0;
     purchases.forEach(p => {
       if (!p) return;
-      const pDate = String(p.purchaseDate || '');
+      const pDate = String(p.purchaseDate || '').slice(0, 10);
       if (pDate === todayStr) todayPurchases += Number(p.totalAmount || 0);
       if (pDate.startsWith(currentMonthStr)) monthPurchases += Number(p.totalAmount || 0);
     });
 
-    // Today, Month, & Total Expenses
+    // Month & Total Expenses
     let monthExpenses = 0;
     let totalExpenses = 0;
     expenses.forEach(e => {
       if (!e) return;
-      const eDate = String(e.date || '');
+      const eDate = String(e.date || '').slice(0, 10);
       const amt = Number(e.amount || 0);
       totalExpenses += amt;
       if (eDate.startsWith(currentMonthStr)) monthExpenses += amt;
     });
 
-    const todayGrossProfit = todayNetSales - todayCost;
-    const monthlyGrossProfit = monthNetSales - monthCost;
+    const todayGrossProfit = todaySales - todayCost;
+    const monthlyGrossProfit = monthSales - monthCost;
     const monthlyNetProfit = monthlyGrossProfit - monthExpenses;
-    const totalGrossProfit = totalNetSales - totalCOGS;
+    const totalGrossProfit = totalRevenue - totalCOGS;
     const totalNetProfit = totalGrossProfit - totalExpenses;
 
     return {
@@ -327,7 +286,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       totalGrossProfit: Number(totalGrossProfit.toFixed(2)),
       totalNetProfit: Number(totalNetProfit.toFixed(2)),
     };
-  }, [sales, effectiveReturns, recoveryCollections, purchases, expenses, todayStr, currentMonthStr]);
+  }, [sales, effectiveReturns, realizedReconciliation, purchases, expenses, todayStr, currentMonthStr]);
 
   // Top Best-Selling Medicines (excluding returned sales)
   const topSellingMedicines = useMemo(() => {
@@ -425,17 +384,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       const dayCashReturns = effectiveReturns
         .filter(er => er.returnDate === dateStr)
         .reduce((sum, er) => sum + er.effectiveCashRefunded, 0);
-      const dayUdhaarRecovery = recoveryCollections.byDate.get(dateStr) || 0;
+      const dayUdhaarRecovery = realizedReconciliation.recoveryByDate.get(dateStr)?.amount || 0;
       const daySales = Number(Math.max(0, collectedDaySales - dayCashReturns + dayUdhaarRecovery).toFixed(2));
 
       const dayPurchases = (purchases || [])
-        .filter(p => p && p.purchaseDate === dateStr)
+        .filter(p => p && String(p.purchaseDate || '').slice(0, 10) === dateStr)
         .reduce((sum, p) => sum + Number(p.totalAmount || 0), 0);
 
       days.push({ date: dateStr, label, sales: daySales, purchases: dayPurchases });
     }
     return days;
-  }, [sales, effectiveReturns, recoveryCollections, purchases]);
+  }, [sales, effectiveReturns, realizedReconciliation, purchases]);
 
   const maxTrendVal = Math.max(
     ...last7DaysTrend.map(d => Math.max(Number(d.sales || 0), Number(d.purchases || 0))),

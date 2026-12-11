@@ -24,12 +24,14 @@ import { useStore } from '../../context/StoreContext';
 import {
   aggregateAdditionalChargesByCategory,
   aggregatePaymentCollections,
+  computeRealizedSaleCogsAndCollections,
   formatPKR,
   exportToCSV,
   getEffectiveSaleReturns,
   getSaleAdditionalCharges,
   getSaleAdditionalChargesTotal,
-  getSaleMedicineRevenue,
+  getSaleCollectedBreakdown,
+  getSaleOutstandingBalance,
   getStoreTodayDateStr,
 } from '../../utils/helpers';
 
@@ -111,38 +113,63 @@ export const ReportsAnalytics: React.FC = () => {
     [payments, dateRange, customStartDate, customEndDate, todayStr, weekStartStr]
   );
 
-  // Accurate COGS & Profit Calculations using exact batch purchase prices + Additional Service Charges - Returns
+  // Cash-basis Realized COGS & Udhaar recovery reconciliation across full store history
+  const realizedReconciliation = useMemo(
+    () => computeRealizedSaleCogsAndCollections(sales || [], payments || [], effectiveReturns),
+    [sales, payments, effectiveReturns]
+  );
+
+  // Accurate Cash-Basis Revenue, Realized COGS & Profit Calculations
   const financialMetrics = useMemo(() => {
     let grossSales = 0;
     let totalDiscount = 0;
-    let medicineNetSales = 0;
-    let additionalChargesRevenue = 0;
-    let netSales = 0;
+    let billedAdditionalCharges = 0;
+    let posCollectedMedicine = 0;
+    let posCollectedCharges = 0;
+    let posCollectedTotal = 0;
+    let unpaidCreditDue = 0;
     let totalCOGS = 0;
 
     filteredSales.forEach(sale => {
-      grossSales += Number(sale.subtotal || 0);
-      totalDiscount += Number(sale.discountTotal || 0);
-      medicineNetSales += getSaleMedicineRevenue(sale);
-      additionalChargesRevenue += getSaleAdditionalChargesTotal(sale);
-      netSales += Number(sale.grandTotal || 0);
+      const sub = Math.max(0, Number(sale.subtotal || 0));
+      const add = getSaleAdditionalChargesTotal(sale);
+      const effectiveBillDisc = Math.min(sub, Math.max(0, Number(sale.discountTotal || 0)));
+      const collected = getSaleCollectedBreakdown(sale);
 
-      // Exact COGS = sum of (quantity * item.purchaseCost) from the specific sold batch (medicines only)
-      const saleCOGS = (sale.items || []).reduce(
-        (acc, item) => acc + Number(item?.quantity || 0) * Number(item?.purchaseCost || 0),
-        0
-      );
-      totalCOGS += saleCOGS;
+      grossSales += sub;
+      totalDiscount += effectiveBillDisc;
+      billedAdditionalCharges += add;
+      posCollectedMedicine += collected.medicineCollected;
+      posCollectedCharges += collected.chargesCollected;
+      posCollectedTotal += collected.totalCollected;
+      if (sale.status !== 'returned') {
+        unpaidCreditDue += getSaleOutstandingBalance(sale);
+      }
+
+      totalCOGS += realizedReconciliation.salePosRealizedCogsMap.get(sale.id) || 0;
+    });
+
+    let udhaarRecovered = 0;
+    let recoveryRealizedCogs = 0;
+    realizedReconciliation.recoveryByDate.forEach((rec, dt) => {
+      if (filterByDate(dt)) {
+        udhaarRecovered += rec.amount;
+        recoveryRealizedCogs += rec.realizedCogs;
+      }
     });
 
     const totalExpenseAmount = filteredExpenses.reduce((acc, e) => acc + Number(e.amount || 0), 0);
     const totalReturnsAmount = filteredEffectiveReturns.reduce((acc, er) => acc + er.effectiveRefund, 0);
-    const totalReturnsCogs = filteredEffectiveReturns.reduce((acc, er) => acc + er.effectiveCogs, 0);
+    const totalCashReturns = filteredEffectiveReturns.reduce((acc, er) => acc + er.effectiveCashRefunded, 0);
+    const totalReturnsRealizedCogs = filteredEffectiveReturns.reduce(
+      (acc, er) => acc + realizedReconciliation.getReturnRealizedCogs(er),
+      0
+    );
 
-    // Automatically deduct returned medicine amounts from medicine sales, net sales, and COGS
-    medicineNetSales = Number((medicineNetSales - totalReturnsAmount).toFixed(2));
-    netSales = Number((netSales - totalReturnsAmount).toFixed(2));
-    totalCOGS = Number(Math.max(0, totalCOGS - totalReturnsCogs).toFixed(2));
+    const medicineNetSales = Number((posCollectedMedicine - totalCashReturns).toFixed(2));
+    const additionalChargesRevenue = Number(posCollectedCharges.toFixed(2));
+    const netSales = Number((posCollectedTotal + udhaarRecovered - totalCashReturns).toFixed(2));
+    totalCOGS = Number(Math.max(0, totalCOGS + recoveryRealizedCogs - totalReturnsRealizedCogs).toFixed(2));
 
     const grossProfit = Number((netSales - totalCOGS).toFixed(2));
     const netProfit = Number((grossProfit - totalExpenseAmount).toFixed(2));
@@ -166,13 +193,17 @@ export const ReportsAnalytics: React.FC = () => {
     return {
       grossSales: Number(grossSales.toFixed(2)),
       totalDiscount: Number(totalDiscount.toFixed(2)),
+      billedAdditionalCharges: Number(billedAdditionalCharges.toFixed(2)),
+      unpaidCreditDue: Number(unpaidCreditDue.toFixed(2)),
+      udhaarRecovered: Number(udhaarRecovered.toFixed(2)),
       medicineNetSales,
-      additionalChargesRevenue: Number(additionalChargesRevenue.toFixed(2)),
+      additionalChargesRevenue,
       netSales,
       totalCOGS,
       grossProfit,
       totalExpenseAmount: Number(totalExpenseAmount.toFixed(2)),
       totalReturnsAmount: Number(totalReturnsAmount.toFixed(2)),
+      totalCashReturns: Number(totalCashReturns.toFixed(2)),
       netProfit,
       grossMarginPercent,
       netMarginPercent,
@@ -182,11 +213,24 @@ export const ReportsAnalytics: React.FC = () => {
       inventoryRetail,
       potentialProfitInStock: Math.max(0, inventoryRetail - inventoryCost),
     };
-  }, [filteredSales, filteredExpenses, filteredEffectiveReturns, suppliers, customers, medicines]);
+  }, [
+    filteredSales,
+    filteredExpenses,
+    filteredEffectiveReturns,
+    realizedReconciliation,
+    suppliers,
+    customers,
+    medicines,
+    dateRange,
+    customStartDate,
+    customEndDate,
+    todayStr,
+    weekStartStr,
+  ]);
 
-  // Additional Charges Category Breakdown & Detailed Entries for the Selected Period
+  // Additional Charges Category Breakdown & Detailed Entries for the Selected Period (Collected)
   const additionalChargesReport = useMemo(() => {
-    const summary = aggregateAdditionalChargesByCategory(filteredSales, true);
+    const summary = aggregateAdditionalChargesByCategory(filteredSales, true, true);
     const entries: {
       id: string;
       invoiceNumber: string;
@@ -200,7 +244,15 @@ export const ReportsAnalytics: React.FC = () => {
     }[] = [];
 
     filteredSales.forEach(sale => {
+      if (!sale || sale.status === 'returned') return;
+      const billedTotal = getSaleAdditionalChargesTotal(sale);
+      const collectedTotal = getSaleCollectedBreakdown(sale).chargesCollected;
+      if (billedTotal <= 0.005 || collectedTotal <= 0.005) return;
+      const ratio = Math.min(1, collectedTotal / billedTotal);
+
       getSaleAdditionalCharges(sale).forEach(chg => {
+        const collectedAmt = Number((Number(chg.amount || 0) * ratio).toFixed(2));
+        if (collectedAmt <= 0) return;
         entries.push({
           id: chg.id,
           invoiceNumber: sale.invoiceNumber,
@@ -210,7 +262,7 @@ export const ReportsAnalytics: React.FC = () => {
           staffName: chg.staffName || sale.staffName,
           chargeName: chg.chargeName,
           isCustom: Boolean(chg.isCustom),
-          amount: Number(chg.amount || 0),
+          amount: collectedAmt,
         });
       });
     });
@@ -221,42 +273,45 @@ export const ReportsAnalytics: React.FC = () => {
     };
   }, [filteredSales]);
 
-  // Actual Cash/Digital Collections vs Unpaid Credit Receivable (prevents unpaid Credit from inflating collected methods)
+  // Actual Cash/Digital Collections vs Unpaid Credit Receivable (net of cash refunds)
   const paymentCollections = useMemo(
     () =>
       aggregatePaymentCollections(
         filteredSales,
         filteredPayments,
-        new Set((sales || []).map(s => s.id))
+        new Set((sales || []).map(s => s.id)),
+        filteredEffectiveReturns
       ),
-    [filteredSales, filteredPayments, sales]
+    [filteredSales, filteredPayments, filteredEffectiveReturns, sales]
   );
 
   // Medicine Formulation Sales Ranking
   const medicineSalesRanking = useMemo(() => {
     const map: Record<string, { name: string; quantity: number; revenue: number; cogs: number; profit: number }> = {};
 
-    filteredSales.forEach(sale => {
-      (sale.items || []).forEach(item => {
-        if (!item || !item.medicineId) return;
-        if (!map[item.medicineId]) {
-          map[item.medicineId] = {
-            name: String(item.medicineName || 'Medicine'),
-            quantity: 0,
-            revenue: 0,
-            cogs: 0,
-            profit: 0,
-          };
-        }
-        const qty = Number(item.quantity || 0);
-        const rev = Number(item.totalAmount || 0);
-        const cost = qty * Number(item.purchaseCost || 0);
-        map[item.medicineId].quantity += qty;
-        map[item.medicineId].revenue += rev;
-        map[item.medicineId].cogs += cost;
-        map[item.medicineId].profit += rev - cost;
+    filteredSales
+      .filter(s => s.status !== 'returned')
+      .forEach(sale => {
+        (sale.items || []).forEach(item => {
+          if (!item || !item.medicineId) return;
+          if (!map[item.medicineId]) {
+            map[item.medicineId] = {
+              name: String(item.medicineName || 'Medicine'),
+              quantity: 0,
+              revenue: 0,
+              cogs: 0,
+              profit: 0,
+            };
+          }
+          const qty = Number(item.quantity || 0);
+          const rev = Number(item.totalAmount || 0);
+          const cost = qty * Number(item.purchaseCost || 0);
+          map[item.medicineId].quantity += qty;
+          map[item.medicineId].revenue += rev;
+          map[item.medicineId].cogs += cost;
+          map[item.medicineId].profit += rev - cost;
+        });
       });
-    });
 
     return Object.values(map).sort((a, b) => b.revenue - a.revenue);
   }, [filteredSales]);
@@ -265,13 +320,14 @@ export const ReportsAnalytics: React.FC = () => {
     const rows = [
       { Metric: 'Medicine Gross Sales (Subtotal)', ValuePKR: financialMetrics.grossSales },
       { Metric: 'Total Customer Discounts', ValuePKR: financialMetrics.totalDiscount },
-      { Metric: 'Net Medicine Revenue', ValuePKR: financialMetrics.medicineNetSales },
-      { Metric: 'Additional Service Charges Revenue', ValuePKR: financialMetrics.additionalChargesRevenue },
-      { Metric: 'Grand Total Net Revenue', ValuePKR: financialMetrics.netSales },
-      { Metric: 'Cost of Goods Sold (Exact Batch COGS)', ValuePKR: financialMetrics.totalCOGS },
+      { Metric: 'Billed Additional Service Charges', ValuePKR: financialMetrics.billedAdditionalCharges },
+      { Metric: 'Less: Unpaid Credit / Udhaar Due', ValuePKR: financialMetrics.unpaidCreditDue },
+      { Metric: 'Plus: Udhaar Recovery Collections', ValuePKR: financialMetrics.udhaarRecovered },
+      { Metric: 'Less: Cash Refunds on Sale Returns', ValuePKR: financialMetrics.totalCashReturns },
+      { Metric: 'Net Collected Revenue (Medicines + Services + Recoveries)', ValuePKR: financialMetrics.netSales },
+      { Metric: 'Cost of Goods Sold (Realized Batch COGS)', ValuePKR: financialMetrics.totalCOGS },
       { Metric: 'Gross Profit', ValuePKR: financialMetrics.grossProfit },
       { Metric: 'Operating Expenses', ValuePKR: financialMetrics.totalExpenseAmount },
-      { Metric: 'Sale Returns & Refunds', ValuePKR: financialMetrics.totalReturnsAmount },
       { Metric: 'Net Clean Profit', ValuePKR: financialMetrics.netProfit },
       { Metric: 'Current Stock Valuation (Cost)', ValuePKR: financialMetrics.inventoryCost },
       { Metric: 'Current Stock Valuation (Retail)', ValuePKR: financialMetrics.inventoryRetail },
@@ -450,27 +506,39 @@ export const ReportsAnalytics: React.FC = () => {
               </div>
               <div className="flex justify-between gap-3 py-2 border-b border-slate-100 text-[#0F766E]">
                 <span className="font-medium">3. Plus: Additional Service Charges (Doctor Fees, Nebulization, etc.)</span>
-                <span className="font-mono font-bold shrink-0">+{formatPKR(financialMetrics.additionalChargesRevenue)}</span>
+                <span className="font-mono font-bold shrink-0">+{formatPKR(financialMetrics.billedAdditionalCharges)}</span>
+              </div>
+              {financialMetrics.unpaidCreditDue > 0.01 && (
+                <div className="flex justify-between gap-3 py-2 border-b border-slate-100 text-amber-700">
+                  <span className="font-medium">4. Less: Unpaid Credit / Udhaar Due (Pending Collection)</span>
+                  <span className="font-mono font-bold shrink-0">-{formatPKR(financialMetrics.unpaidCreditDue)}</span>
+                </div>
+              )}
+              {financialMetrics.udhaarRecovered > 0.01 && (
+                <div className="flex justify-between gap-3 py-2 border-b border-slate-100 text-teal-700">
+                  <span className="font-medium">Plus: Customer Udhaar Recovery Payments</span>
+                  <span className="font-mono font-bold shrink-0">+{formatPKR(financialMetrics.udhaarRecovered)}</span>
+                </div>
+              )}
+              <div className="flex justify-between gap-3 py-2 border-b border-slate-100 text-slate-600">
+                <span className="font-medium">Less: Cash Refunds on Sale Returns</span>
+                <span className="font-mono font-bold text-rose-700 shrink-0">-{formatPKR(financialMetrics.totalCashReturns)}</span>
               </div>
               <div className="flex justify-between gap-3 py-2 border-b border-slate-200 font-bold bg-slate-50 px-2.5 rounded-lg">
-                <span className="text-slate-800">4. Net Total Revenue (Medicines + Services)</span>
+                <span className="text-slate-800">Net Collected Revenue (Medicines + Services + Recoveries)</span>
                 <span className="font-mono text-slate-900 shrink-0">{formatPKR(financialMetrics.netSales)}</span>
               </div>
               <div className="flex justify-between gap-3 py-2 border-b border-slate-100 text-slate-600">
-                <span className="font-medium">5. Less: Cost of Goods Sold (Exact Batch Purchase Cost)</span>
+                <span className="font-medium">Less: Realized Cost of Goods Sold (Exact Batch Purchase Cost)</span>
                 <span className="font-mono font-bold text-rose-700 shrink-0">-{formatPKR(financialMetrics.totalCOGS)}</span>
               </div>
               <div className="flex justify-between gap-3 py-2 border-b border-slate-200 font-bold bg-teal-50 px-2.5 rounded-lg text-teal-900">
-                <span>6. Gross Margin Profit</span>
+                <span>Gross Margin Profit</span>
                 <span className="font-mono text-base shrink-0">{formatPKR(financialMetrics.grossProfit)}</span>
               </div>
               <div className="flex justify-between gap-3 py-2 border-b border-slate-100 text-slate-600">
-                <span className="font-medium">7. Less: Operational Overhead (Rent, Electric, Salaries, Internet)</span>
+                <span className="font-medium">Less: Operational Overhead (Rent, Electric, Salaries, Internet)</span>
                 <span className="font-mono font-bold text-rose-700 shrink-0">-{formatPKR(financialMetrics.totalExpenseAmount)}</span>
-              </div>
-              <div className="flex justify-between gap-3 py-2 border-b border-slate-100 text-slate-600">
-                <span className="font-medium">8. Less: Sale Returns &amp; Customer Refunds</span>
-                <span className="font-mono font-bold text-rose-700 shrink-0">-{formatPKR(financialMetrics.totalReturnsAmount)}</span>
               </div>
               <div className="flex justify-between items-center gap-3 py-3 border-t-2 border-[#0B191E] font-black text-sm bg-emerald-50 px-3 rounded-xl text-emerald-950">
                 <span>NET STORE PROFIT (FINAL)</span>
@@ -584,7 +652,8 @@ export const ReportsAnalytics: React.FC = () => {
                 {formatPKR(financialMetrics.netSales)}
               </h4>
               <p className="text-[10px] text-emerald-200 mt-1">
-                Reconciled across {filteredSales.length} finalized bill{filteredSales.length !== 1 ? 's' : ''}
+                Collected across {filteredSales.length} bill{filteredSales.length !== 1 ? 's' : ''}
+                {financialMetrics.udhaarRecovered > 0.01 ? ` + ${formatPKR(financialMetrics.udhaarRecovered, false)} Udhaar` : ''}
               </p>
             </div>
           </div>
