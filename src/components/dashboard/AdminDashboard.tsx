@@ -28,16 +28,25 @@ import {
   Wallet,
   CreditCard,
   Banknote,
+  Receipt,
+  Search,
+  Download,
+  X,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
   aggregateAdditionalChargesByCategory,
   computeRealizedSaleCogsAndCollections,
+  exportToCSV,
   formatPKR,
   getDashboardCreditAndCollectionStats,
   getEffectiveSaleReturns,
+  getSaleAdditionalCharges,
   getSaleCollectedBreakdown,
   getSaleOutstandingBalance,
+  getSalePaymentStatus,
   getStoreTodayDateStr,
   isExpired,
   isNearExpiry,
@@ -64,6 +73,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
   } = useStore();
 
   const [timeframe, setTimeframe] = useState<'today' | 'month' | 'all'>('month');
+  const [gpPeriod, setGpPeriod] = useState<'today' | 'month' | 'all'>('today');
+  const [showGpModal, setShowGpModal] = useState(false);
+  const [gpModalTab, setGpModalTab] = useState<'invoices' | 'items'>('invoices');
+  const [gpSearch, setGpSearch] = useState('');
+  const [expandedGpSaleId, setExpandedGpSaleId] = useState<string | null>(null);
 
   // Today string YYYY-MM-DD (Asia/Karachi)
   const todayStr = useMemo(() => getStoreTodayDateStr(), []);
@@ -288,6 +302,277 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
     };
   }, [sales, effectiveReturns, realizedReconciliation, purchases, expenses, todayStr, currentMonthStr]);
 
+  // Medicine lookup for generic name enrichment in Gross Profit details
+  const medicineGenericMap = useMemo(() => {
+    const map = new Map<string, { genericName: string; category: string }>();
+    (medicines || []).forEach(m => {
+      if (m?.id) {
+        map.set(m.id, {
+          genericName: String(m.genericName || '').trim(),
+          category: String(m.category || '').trim(),
+        });
+      }
+    });
+    return map;
+  }, [medicines]);
+
+  // Detailed Gross Profit from Sales Breakdown (Today / This Month / All Time)
+  // Reconciles Medicine Profit + Service Charges Profit + Udhaar Recovery Profit === Period Gross Profit
+  const gpBreakdown = useMemo(() => {
+    const matchesPeriod = (dateStr?: string) => {
+      const d = String(dateStr || '').slice(0, 10);
+      if (gpPeriod === 'all') return true;
+      if (!d) return false;
+      if (gpPeriod === 'today') return d === todayStr;
+      return d.startsWith(currentMonthStr);
+    };
+
+    const allSales = (sales || []).filter(Boolean);
+    const periodSales = allSales.filter(s => matchesPeriod(s.date));
+
+    let posMedicineCollected = 0;
+    let posChargesCollected = 0;
+    let posTotalCollected = 0;
+    let posRealizedCogs = 0;
+    let serviceEntriesCount = 0;
+
+    interface GpInvoiceRow {
+      id: string;
+      invoiceNumber: string;
+      date: string;
+      time: string;
+      customerName: string;
+      paymentStatus: string;
+      status: string;
+      grandTotal: number;
+      collectedTotal: number;
+      medicineCollected: number;
+      chargesCollected: number;
+      realizedCogs: number;
+      grossProfit: number;
+      marginPct: number;
+      itemsCount: number;
+      items: {
+        medicineName: string;
+        genericName: string;
+        quantity: number;
+        unitPrice: number;
+        unitCost: number;
+        lineRevenue: number;
+        lineCost: number;
+        lineProfit: number;
+        marginPct: number;
+      }[];
+      charges: { chargeName: string; category: string; amount: number }[];
+    }
+
+    const invoiceRows: GpInvoiceRow[] = [];
+    const itemAggMap = new Map<
+      string,
+      {
+        key: string;
+        medicineName: string;
+        genericName: string;
+        category: string;
+        unitsSold: number;
+        billedRevenue: number;
+        collectedRevenue: number;
+        realizedCost: number;
+        grossProfit: number;
+      }
+    >();
+
+    periodSales.forEach(sale => {
+      const collected = getSaleCollectedBreakdown(sale);
+      const saleCogs = realizedReconciliation.salePosRealizedCogsMap.get(sale.id) || 0;
+      const grandTotal = Math.max(0, Number(sale.grandTotal || 0));
+      const settledRatio =
+        grandTotal <= 0.005 ? 1 : Math.min(1, collected.totalCollected / grandTotal);
+
+      posMedicineCollected += collected.medicineCollected;
+      posChargesCollected += collected.chargesCollected;
+      posTotalCollected += collected.totalCollected;
+      posRealizedCogs += saleCogs;
+
+      const charges = getSaleAdditionalCharges(sale);
+      serviceEntriesCount += charges.length;
+
+      const grossProfit = Number((collected.totalCollected - saleCogs).toFixed(2));
+      const marginPct =
+        collected.totalCollected > 0 ? (grossProfit / collected.totalCollected) * 100 : 0;
+
+      const rawItems = Array.isArray(sale.items) ? sale.items : [];
+      const sumLineTotals = rawItems.reduce(
+        (sum, it) => sum + Math.max(0, Number(it?.totalAmount || 0)),
+        0
+      );
+
+      const mappedItems = rawItems.map(it => {
+        const qty = Number(it?.quantity || 0);
+        const unitCost = Number(it?.purchaseCost || 0);
+        const rawLineRev = Number(it?.totalAmount || 0);
+        const shareOfMedicine =
+          sumLineTotals > 0.005
+            ? rawLineRev / sumLineTotals
+            : rawItems.length > 0
+            ? 1 / rawItems.length
+            : 0;
+        const realizedLineRev = collected.medicineCollected * shareOfMedicine;
+        const realizedLineCost = qty * unitCost * settledRatio;
+        const lineProfit = realizedLineRev - realizedLineCost;
+        const lineMarginPct = realizedLineRev > 0 ? (lineProfit / realizedLineRev) * 100 : 0;
+
+        const lookup = it?.medicineId ? medicineGenericMap.get(it.medicineId) : undefined;
+        const medName = String(it?.medicineName || 'Medicine');
+        const genName = String(it?.genericName || lookup?.genericName || '').trim();
+        const catName = lookup?.category || 'General';
+
+        // Aggregate item-wise across period
+        if (sale.status !== 'returned') {
+          const itemKey = `${it?.medicineId || medName.toLowerCase()}`;
+          const prev = itemAggMap.get(itemKey) || {
+            key: itemKey,
+            medicineName: medName,
+            genericName: genName,
+            category: catName,
+            unitsSold: 0,
+            billedRevenue: 0,
+            collectedRevenue: 0,
+            realizedCost: 0,
+            grossProfit: 0,
+          };
+          prev.unitsSold += qty;
+          prev.billedRevenue += rawLineRev;
+          prev.collectedRevenue += realizedLineRev;
+          prev.realizedCost += realizedLineCost;
+          prev.grossProfit += lineProfit;
+          if (!prev.genericName && genName) prev.genericName = genName;
+          itemAggMap.set(itemKey, prev);
+        }
+
+        return {
+          medicineName: medName,
+          genericName: genName,
+          quantity: qty,
+          unitPrice: Number(it?.unitPrice || 0),
+          unitCost,
+          lineRevenue: Number(realizedLineRev.toFixed(2)),
+          lineCost: Number(realizedLineCost.toFixed(2)),
+          lineProfit: Number(lineProfit.toFixed(2)),
+          marginPct: Number(lineMarginPct.toFixed(1)),
+        };
+      });
+
+      invoiceRows.push({
+        id: sale.id,
+        invoiceNumber: sale.invoiceNumber,
+        date: String(sale.date || '').slice(0, 10),
+        time: String(sale.time || ''),
+        customerName: sale.customerName || 'Walk-in Customer',
+        paymentStatus: getSalePaymentStatus(sale),
+        status: sale.status || 'completed',
+        grandTotal,
+        collectedTotal: collected.totalCollected,
+        medicineCollected: collected.medicineCollected,
+        chargesCollected: collected.chargesCollected,
+        realizedCogs: Number(saleCogs.toFixed(2)),
+        grossProfit,
+        marginPct: Number(marginPct.toFixed(1)),
+        itemsCount: rawItems.reduce((s, i) => s + Number(i?.quantity || 0), 0),
+        items: mappedItems,
+        charges: charges.map(c => ({
+          chargeName: c.chargeName,
+          category: c.category,
+          amount: Number(c.amount || 0),
+        })),
+      });
+    });
+
+    // Returns inside the period
+    let cashRefunds = 0;
+    let returnCogs = 0;
+    effectiveReturns.forEach(er => {
+      if (er.effectiveRefund <= 0 || !matchesPeriod(er.returnDate)) return;
+      cashRefunds += er.effectiveCashRefunded;
+      returnCogs += realizedReconciliation.getReturnRealizedCogs(er);
+    });
+
+    // Udhaar recovery collections inside the period
+    let udhaarCollected = 0;
+    let udhaarRecoveryCogs = 0;
+    realizedReconciliation.recoveryByDate.forEach((rec, dt) => {
+      if (matchesPeriod(dt)) {
+        udhaarCollected += rec.amount;
+        udhaarRecoveryCogs += rec.realizedCogs;
+      }
+    });
+
+    const netMedicineCollected = Number((posMedicineCollected - cashRefunds).toFixed(2));
+    const netMedicineCogs = Number(Math.max(0, posRealizedCogs - returnCogs).toFixed(2));
+    const medicineGrossProfit = Number((netMedicineCollected - netMedicineCogs).toFixed(2));
+    const medicineMarginPct =
+      netMedicineCollected > 0 ? Number(((medicineGrossProfit / netMedicineCollected) * 100).toFixed(1)) : 0;
+
+    const serviceChargesProfit = Number(posChargesCollected.toFixed(2));
+    const udhaarRecoveryProfit = Number((udhaarCollected - udhaarRecoveryCogs).toFixed(2));
+
+    const totalSales = Number((posTotalCollected - cashRefunds + udhaarCollected).toFixed(2));
+    const totalCogs = Number(Math.max(0, posRealizedCogs - returnCogs + udhaarRecoveryCogs).toFixed(2));
+    const totalGrossProfit = Number((totalSales - totalCogs).toFixed(2));
+    const overallMarginPct =
+      totalSales > 0 ? Number(((totalGrossProfit / totalSales) * 100).toFixed(1)) : 0;
+
+    invoiceRows.sort((a, b) => {
+      const dc = b.date.localeCompare(a.date);
+      if (dc !== 0) return dc;
+      return b.time.localeCompare(a.time);
+    });
+
+    const itemRows = Array.from(itemAggMap.values())
+      .map(it => ({
+        ...it,
+        billedRevenue: Number(it.billedRevenue.toFixed(2)),
+        collectedRevenue: Number(it.collectedRevenue.toFixed(2)),
+        realizedCost: Number(it.realizedCost.toFixed(2)),
+        grossProfit: Number(it.grossProfit.toFixed(2)),
+        marginPct:
+          it.collectedRevenue > 0
+            ? Number(((it.grossProfit / it.collectedRevenue) * 100).toFixed(1))
+            : 0,
+      }))
+      .sort((a, b) => b.grossProfit - a.grossProfit);
+
+    return {
+      periodLabel:
+        gpPeriod === 'today' ? `Today (${todayStr})` : gpPeriod === 'month' ? `This Month (${currentMonthStr})` : 'All Time',
+      billsCount: invoiceRows.filter(r => r.status !== 'returned').length,
+      totalSales,
+      totalCogs,
+      totalGrossProfit,
+      overallMarginPct,
+      netMedicineCollected,
+      netMedicineCogs,
+      medicineGrossProfit,
+      medicineMarginPct,
+      serviceChargesProfit,
+      serviceEntriesCount,
+      udhaarCollected: Number(udhaarCollected.toFixed(2)),
+      udhaarRecoveryCogs: Number(udhaarRecoveryCogs.toFixed(2)),
+      udhaarRecoveryProfit,
+      cashRefunds: Number(cashRefunds.toFixed(2)),
+      invoiceRows,
+      itemRows,
+    };
+  }, [
+    sales,
+    effectiveReturns,
+    realizedReconciliation,
+    medicineGenericMap,
+    gpPeriod,
+    todayStr,
+    currentMonthStr,
+  ]);
+
   // Top Best-Selling Medicines (excluding returned sales)
   const topSellingMedicines = useMemo(() => {
     const medSalesMap: Record<string, { name: string; quantity: number; revenue: number }> = {};
@@ -496,10 +781,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
               {formatPKR(salesStats.todaySales)}
             </h3>
             <p className="mt-1.5 text-xs text-slate-500 group-hover:text-emerald-100 tabular-nums transition-colors">
-              Gross Profit ·{' '}
-              <span className="font-bold text-emerald-700 group-hover:text-white">
-                {formatPKR(salesStats.todayGrossProfit)}
-              </span>
+              <button
+                type="button"
+                onClick={e => {
+                  e.stopPropagation();
+                  setGpPeriod('today');
+                  setShowGpModal(true);
+                }}
+                className="inline-flex items-center gap-1 hover:underline decoration-dotted cursor-pointer text-left"
+              >
+                <span>Gross Profit ·</span>
+                <span className="font-bold text-emerald-700 group-hover:text-white">
+                  {formatPKR(salesStats.todayGrossProfit)}
+                </span>
+              </button>
               {salesStats.todayUdhaarCollected > 0.01 && (
                 <span className="ml-1.5 text-teal-700 group-hover:text-teal-100 font-semibold">
                   · +Udhaar {formatPKR(salesStats.todayUdhaarCollected, false)}
@@ -589,9 +884,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
           </div>
         </div>
 
-        {/* 5. Gross Profit */}
+        {/* 5. Gross Profit (opens Gross Profit from Sales breakdown modal) */}
         <div
-          onClick={() => onNavigate('reports')}
+          onClick={() => {
+            setGpPeriod('all');
+            setShowGpModal(true);
+          }}
           className="group cursor-pointer p-4 sm:p-5 rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-white via-emerald-50/35 to-green-50/40 hover:from-[#0F766E] hover:via-emerald-600 hover:to-teal-700 hover:border-emerald-500 shadow-xs hover:shadow-xl hover:shadow-emerald-600/20 hover:-translate-y-1 transition-all duration-200"
         >
           <div className="flex items-center justify-between gap-2">
@@ -608,6 +906,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
             </h3>
             <p className="mt-1.5 text-xs text-slate-500 group-hover:text-emerald-100 tabular-nums transition-colors">
               COGS · <span className="font-semibold group-hover:text-white">{formatPKR(salesStats.totalCOGS)}</span>
+              <span className="ml-1.5 underline decoration-dotted">· Details</span>
             </p>
           </div>
         </div>
@@ -802,6 +1101,231 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
             ))}
           </div>
         </div>
+      </div>
+
+      {/* Gross Profit from Sales Breakdown (Today / This Month / All Time) */}
+      <div className="pro-card p-4 sm:p-5 rounded-2xl space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+              <Receipt className="w-4 h-4 sm:w-5 sm:h-5 text-[#0F766E]" />
+              Gross Profit from Sales Breakdown
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+              Medicine margin vs service charges &amp; cost reconciliation for {gpBreakdown.periodLabel} ({gpBreakdown.billsCount} completed bill{gpBreakdown.billsCount !== 1 ? 's' : ''})
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
+              {(
+                [
+                  { id: 'today', label: 'Today' },
+                  { id: 'month', label: 'This Month' },
+                  { id: 'all', label: 'All Time' },
+                ] as const
+              ).map(opt => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setGpPeriod(opt.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    gpPeriod === opt.id
+                      ? 'bg-[#0F766E] text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowGpModal(true)}
+              className="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold text-[#0F766E] flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            >
+              Invoice &amp; Item Breakdown <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* 4 Reconciled Profit Blocks */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+              Medicine Gross Profit ({gpBreakdown.medicineMarginPct}%)
+            </span>
+            <p
+              className={`text-lg sm:text-xl font-black font-mono mt-1 tabular-nums ${
+                gpBreakdown.medicineGrossProfit >= 0 ? 'text-slate-900' : 'text-rose-600'
+              }`}
+            >
+              {formatPKR(gpBreakdown.medicineGrossProfit)}
+            </p>
+            <span className="text-[10px] text-slate-500 tabular-nums block mt-0.5">
+              Rev {formatPKR(gpBreakdown.netMedicineCollected, false)} &minus; Cost {formatPKR(gpBreakdown.netMedicineCogs, false)}
+            </span>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200/80">
+            <span className="text-[10px] font-bold text-[#0F766E] uppercase tracking-wider block">
+              Service Charges Profit (100%)
+            </span>
+            <p className="text-lg sm:text-xl font-black font-mono text-[#0F766E] mt-1 tabular-nums">
+              {formatPKR(gpBreakdown.serviceChargesProfit)}
+            </p>
+            <span className="text-[10px] text-teal-700 tabular-nums block mt-0.5">
+              {gpBreakdown.serviceEntriesCount} clinical / service charge{gpBreakdown.serviceEntriesCount !== 1 ? 's' : ''} (Rs. 0 COGS)
+            </span>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
+            <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">
+              Udhaar Recovery Profit
+            </span>
+            <p className="text-lg sm:text-xl font-black font-mono text-emerald-700 mt-1 tabular-nums">
+              {formatPKR(gpBreakdown.udhaarRecoveryProfit)}
+            </p>
+            <span className="text-[10px] text-emerald-700 tabular-nums block mt-0.5">
+              {gpBreakdown.udhaarCollected > 0
+                ? `Collected ${formatPKR(gpBreakdown.udhaarCollected, false)} - COGS ${formatPKR(gpBreakdown.udhaarRecoveryCogs, false)}`
+                : 'Realized margin on credit collections'}
+            </span>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-gradient-to-r from-[#0B191E] to-[#114842] text-white border border-emerald-500/20">
+            <span className="text-[10px] font-bold text-emerald-300 uppercase tracking-wider block">
+              Total Gross Profit ({gpBreakdown.overallMarginPct}%)
+            </span>
+            <p className="text-lg sm:text-xl font-black font-mono text-white mt-1 tabular-nums">
+              {formatPKR(gpBreakdown.totalGrossProfit)}
+            </p>
+            <span className="text-[10px] text-emerald-200 tabular-nums block mt-0.5">
+              Sales {formatPKR(gpBreakdown.totalSales, false)} &minus; COGS {formatPKR(gpBreakdown.totalCogs, false)}
+            </span>
+          </div>
+        </div>
+
+        {/* Quick Invoice-Wise Profit Preview */}
+        {gpBreakdown.invoiceRows.length === 0 ? (
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/70 text-center text-xs text-slate-500">
+            No bills recorded for {gpBreakdown.periodLabel}.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                Bills Contributing to {gpPeriod === 'today' ? "Today's" : gpPeriod === 'month' ? 'Monthly' : 'Overall'} Gross Profit
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowGpModal(true)}
+                className="text-xs font-bold text-[#0F766E] hover:underline cursor-pointer"
+              >
+                Show all {gpBreakdown.invoiceRows.length} bill{gpBreakdown.invoiceRows.length !== 1 ? 's' : ''} &amp; medicine margins &rarr;
+              </button>
+            </div>
+
+            {/* Mobile preview cards (<768px) */}
+            <div className="md:hidden space-y-2">
+              {gpBreakdown.invoiceRows.slice(0, 5).map(inv => (
+                <button
+                  key={inv.id}
+                  type="button"
+                  onClick={() => {
+                    setExpandedGpSaleId(inv.id);
+                    setGpModalTab('invoices');
+                    setShowGpModal(true);
+                  }}
+                  className="w-full text-left p-3 rounded-xl bg-slate-50/90 border border-slate-200/80 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 font-mono truncate">
+                      {inv.invoiceNumber} · <span className="font-sans font-semibold text-slate-700">{inv.customerName}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                      Paid {formatPKR(inv.collectedTotal, false)} &minus; Cost {formatPKR(inv.realizedCogs, false)}
+                      {inv.chargesCollected > 0 ? ` · Svc ${formatPKR(inv.chargesCollected, false)}` : ''}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0 tabular-nums">
+                    <div className="text-xs font-extrabold font-mono text-emerald-700">
+                      +{formatPKR(inv.grossProfit)}
+                    </div>
+                    <div className="text-[10px] font-semibold text-slate-500">
+                      {inv.marginPct}% margin
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            {/* Desktop preview table (>=768px) */}
+            <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200/80">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[10px] font-bold uppercase tracking-wider">
+                    <th className="py-2 px-3">Invoice #</th>
+                    <th className="py-2 px-3">Date</th>
+                    <th className="py-2 px-3">Customer</th>
+                    <th className="py-2 px-3 text-right">Collected</th>
+                    <th className="py-2 px-3 text-right">Medicine Rev</th>
+                    <th className="py-2 px-3 text-right">Services</th>
+                    <th className="py-2 px-3 text-right">Cost (COGS)</th>
+                    <th className="py-2 px-3 text-right">Gross Profit</th>
+                    <th className="py-2 px-3 text-right">Margin</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {gpBreakdown.invoiceRows.slice(0, 6).map(inv => (
+                    <tr
+                      key={inv.id}
+                      onClick={() => {
+                        setExpandedGpSaleId(inv.id);
+                        setGpModalTab('invoices');
+                        setShowGpModal(true);
+                      }}
+                      className="hover:bg-emerald-50/40 cursor-pointer transition-colors"
+                    >
+                      <td className="py-2 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">
+                        {inv.invoiceNumber}
+                      </td>
+                      <td className="py-2 px-3 font-mono text-slate-500 whitespace-nowrap">
+                        {inv.date}
+                      </td>
+                      <td className="py-2 px-3 font-medium text-slate-800 max-w-[160px] truncate">
+                        {inv.customerName}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                        {formatPKR(inv.collectedTotal)}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono text-slate-700 tabular-nums whitespace-nowrap">
+                        {formatPKR(inv.medicineCollected)}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono text-[#0F766E] tabular-nums whitespace-nowrap">
+                        {inv.chargesCollected > 0 ? formatPKR(inv.chargesCollected) : '—'}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono text-slate-600 tabular-nums whitespace-nowrap">
+                        {formatPKR(inv.realizedCogs)}
+                      </td>
+                      <td
+                        className={`py-2 px-3 text-right font-mono font-extrabold tabular-nums whitespace-nowrap ${
+                          inv.grossProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                        }`}
+                      >
+                        {formatPKR(inv.grossProfit)}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono font-bold text-slate-700 tabular-nums whitespace-nowrap">
+                        {inv.marginPct}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Customer Credit, Partial Payment & Udhaar Summary (6 KPI Cards) */}
@@ -1429,6 +1953,388 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
           </table>
         </div>
       </div>
+
+      {/* Gross Profit from Sales Details Modal */}
+      {showGpModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+          onClick={() => setShowGpModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden"
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50/80 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                  <Receipt className="w-5 h-5 text-[#0F766E]" />
+                  Gross Profit from Sales — Detailed Breakdown
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                  {gpBreakdown.periodLabel} · Sales {formatPKR(gpBreakdown.totalSales)} &minus; COGS {formatPKR(gpBreakdown.totalCogs)} ={' '}
+                  <span className="font-bold text-emerald-700">{formatPKR(gpBreakdown.totalGrossProfit)}</span> ({gpBreakdown.overallMarginPct}% margin)
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (gpModalTab === 'invoices') {
+                      exportToCSV(
+                        `gross-profit-invoices-${gpPeriod}-${todayStr}`,
+                        gpBreakdown.invoiceRows.map(r => ({
+                          Invoice: r.invoiceNumber,
+                          Date: r.date,
+                          Customer: r.customerName,
+                          PaymentStatus: r.paymentStatus,
+                          CollectedTotal: r.collectedTotal,
+                          MedicineRevenue: r.medicineCollected,
+                          ServiceCharges: r.chargesCollected,
+                          CostCOGS: r.realizedCogs,
+                          GrossProfit: r.grossProfit,
+                          MarginPercent: `${r.marginPct}%`,
+                        }))
+                      );
+                    } else {
+                      exportToCSV(
+                        `gross-profit-items-${gpPeriod}-${todayStr}`,
+                        gpBreakdown.itemRows.map(it => ({
+                          MedicineName: it.medicineName,
+                          GenericName: it.genericName || '—',
+                          Category: it.category,
+                          UnitsSold: it.unitsSold,
+                          CollectedRevenue: it.collectedRevenue,
+                          RealizedCostCOGS: it.realizedCost,
+                          GrossProfit: it.grossProfit,
+                          MarginPercent: `${it.marginPct}%`,
+                        }))
+                      );
+                    }
+                  }}
+                  className="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Export CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowGpModal(false)}
+                  aria-label="Close Gross Profit Details"
+                  className="p-2 rounded-xl hover:bg-slate-200/70 text-slate-500 hover:text-slate-900 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Period + View Switcher + Search */}
+            <div className="px-4 sm:px-6 py-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
+                  {(
+                    [
+                      { id: 'today', label: 'Today' },
+                      { id: 'month', label: 'This Month' },
+                      { id: 'all', label: 'All Time' },
+                    ] as const
+                  ).map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setGpPeriod(opt.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                        gpPeriod === opt.id
+                          ? 'bg-[#0F766E] text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setGpModalTab('invoices')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                      gpModalTab === 'invoices'
+                        ? 'bg-white text-slate-900 shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    By Invoice ({gpBreakdown.invoiceRows.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGpModalTab('items')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                      gpModalTab === 'items'
+                        ? 'bg-white text-slate-900 shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    By Medicine ({gpBreakdown.itemRows.length})
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative w-full sm:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={gpSearch}
+                  onChange={e => setGpSearch(e.target.value)}
+                  placeholder={gpModalTab === 'invoices' ? 'Search invoice, customer, item...' : 'Search medicine or generic...'}
+                  className="w-full pl-8 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-[#0F766E]"
+                />
+              </div>
+            </div>
+
+            {/* Modal Summary Strip */}
+            <div className="px-4 sm:px-6 py-2.5 bg-slate-50/70 border-b border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs tabular-nums">
+              <div>
+                <span className="text-[10px] font-bold text-slate-500 uppercase block">Medicine Profit</span>
+                <span className="font-mono font-extrabold text-slate-900">{formatPKR(gpBreakdown.medicineGrossProfit)}</span>
+                <span className="text-[10px] text-slate-500 ml-1">({gpBreakdown.medicineMarginPct}%)</span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-[#0F766E] uppercase block">Service Charges</span>
+                <span className="font-mono font-extrabold text-[#0F766E]">{formatPKR(gpBreakdown.serviceChargesProfit)}</span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-emerald-700 uppercase block">Udhaar Recovery Profit</span>
+                <span className="font-mono font-extrabold text-emerald-700">{formatPKR(gpBreakdown.udhaarRecoveryProfit)}</span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold text-slate-600 uppercase block">Total Gross Profit</span>
+                <span className="font-mono font-extrabold text-emerald-700">{formatPKR(gpBreakdown.totalGrossProfit)}</span>
+              </div>
+            </div>
+
+            {/* Modal Body */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+              {gpModalTab === 'invoices' ? (
+                (() => {
+                  const q = gpSearch.trim().toLowerCase();
+                  const filteredInvoices = gpBreakdown.invoiceRows.filter(inv => {
+                    if (!q) return true;
+                    return (
+                      inv.invoiceNumber.toLowerCase().includes(q) ||
+                      inv.customerName.toLowerCase().includes(q) ||
+                      inv.items.some(
+                        it =>
+                          it.medicineName.toLowerCase().includes(q) ||
+                          it.genericName.toLowerCase().includes(q)
+                      )
+                    );
+                  });
+
+                  if (filteredInvoices.length === 0) {
+                    return (
+                      <div className="py-10 text-center text-xs text-slate-500">
+                        No matching invoices found for this period.
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="space-y-2.5">
+                      {filteredInvoices.map(inv => {
+                        const isExpanded = expandedGpSaleId === inv.id;
+                        return (
+                          <div
+                            key={inv.id}
+                            className="rounded-xl border border-slate-200 bg-white overflow-hidden"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setExpandedGpSaleId(isExpanded ? null : inv.id)}
+                              className="w-full text-left p-3 sm:px-4 sm:py-3 hover:bg-slate-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 cursor-pointer transition-colors"
+                            >
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2 text-xs">
+                                  <span className="font-mono font-extrabold text-slate-900">
+                                    {inv.invoiceNumber}
+                                  </span>
+                                  <span className="text-slate-400">&middot;</span>
+                                  <span className="font-semibold text-slate-700">{inv.customerName}</span>
+                                  <span className="text-slate-400">&middot;</span>
+                                  <span className="font-mono text-[11px] text-slate-500">{inv.date}</span>
+                                  <span className="text-slate-400">&middot;</span>
+                                  <span className="text-[11px] font-semibold text-slate-600">{inv.paymentStatus}</span>
+                                </div>
+                                <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
+                                  Collected {formatPKR(inv.collectedTotal)} (Med {formatPKR(inv.medicineCollected, false)}
+                                  {inv.chargesCollected > 0 ? ` + Services ${formatPKR(inv.chargesCollected, false)}` : ''}) &minus; Cost {formatPKR(inv.realizedCogs)}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 tabular-nums">
+                                <div className="text-left sm:text-right">
+                                  <div
+                                    className={`text-sm font-black font-mono ${
+                                      inv.grossProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                                    }`}
+                                  >
+                                    {inv.grossProfit >= 0 ? '+' : ''}
+                                    {formatPKR(inv.grossProfit)}
+                                  </div>
+                                  <div className="text-[10px] font-bold text-slate-500">
+                                    {inv.marginPct}% profit margin
+                                  </div>
+                                </div>
+                                {isExpanded ? (
+                                  <ChevronUp className="w-4 h-4 text-slate-400" />
+                                ) : (
+                                  <ChevronDown className="w-4 h-4 text-slate-400" />
+                                )}
+                              </div>
+                            </button>
+
+                            {isExpanded && (
+                              <div className="border-t border-slate-200 bg-slate-50/70 p-3 sm:px-4 space-y-3">
+                                {inv.items.length > 0 && (
+                                  <div className="overflow-x-auto">
+                                    <table className="w-full text-left text-[11px]">
+                                      <thead>
+                                        <tr className="text-slate-500 font-bold uppercase text-[10px] border-b border-slate-200">
+                                          <th className="py-1.5 pr-3">Medicine &amp; Generic</th>
+                                          <th className="py-1.5 px-2 text-right">Qty</th>
+                                          <th className="py-1.5 px-2 text-right">Collected Rev</th>
+                                          <th className="py-1.5 px-2 text-right">Cost (COGS)</th>
+                                          <th className="py-1.5 px-2 text-right">Profit</th>
+                                          <th className="py-1.5 pl-2 text-right">Margin</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-slate-200/70">
+                                        {inv.items.map((it, iIdx) => (
+                                          <tr key={iIdx}>
+                                            <td className="py-1.5 pr-3">
+                                              <div className="font-bold text-slate-800">{it.medicineName}</div>
+                                              {it.genericName && (
+                                                <div className="text-[10px] text-slate-500">{it.genericName}</div>
+                                              )}
+                                            </td>
+                                            <td className="py-1.5 px-2 text-right font-mono tabular-nums">
+                                              {it.quantity}
+                                            </td>
+                                            <td className="py-1.5 px-2 text-right font-mono tabular-nums text-slate-800">
+                                              {formatPKR(it.lineRevenue)}
+                                            </td>
+                                            <td className="py-1.5 px-2 text-right font-mono tabular-nums text-slate-600">
+                                              {formatPKR(it.lineCost)}
+                                            </td>
+                                            <td
+                                              className={`py-1.5 px-2 text-right font-mono font-bold tabular-nums ${
+                                                it.lineProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                                              }`}
+                                            >
+                                              {formatPKR(it.lineProfit)}
+                                            </td>
+                                            <td className="py-1.5 pl-2 text-right font-mono tabular-nums text-slate-600">
+                                              {it.marginPct}%
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                )}
+
+                                {inv.charges.length > 0 && (
+                                  <div className="pt-1 border-t border-slate-200/80 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
+                                    <span className="font-bold text-[#0F766E]">Service Charges (100% Profit):</span>
+                                    {inv.charges.map((ch, cIdx) => (
+                                      <span key={cIdx} className="text-slate-700 font-mono tabular-nums">
+                                        {ch.chargeName}: <strong className="text-[#0F766E]">{formatPKR(ch.amount)}</strong>
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()
+              ) : (
+                (() => {
+                  const q = gpSearch.trim().toLowerCase();
+                  const filteredItems = gpBreakdown.itemRows.filter(it => {
+                    if (!q) return true;
+                    return (
+                      it.medicineName.toLowerCase().includes(q) ||
+                      it.genericName.toLowerCase().includes(q) ||
+                      it.category.toLowerCase().includes(q)
+                    );
+                  });
+
+                  if (filteredItems.length === 0) {
+                    return (
+                      <div className="py-10 text-center text-xs text-slate-500">
+                        No matching medicines sold in this period.
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="overflow-x-auto rounded-xl border border-slate-200">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[10px] font-bold uppercase tracking-wider">
+                            <th className="py-2.5 px-3">Medicine &amp; Generic Name</th>
+                            <th className="py-2.5 px-3 text-right">Units Sold</th>
+                            <th className="py-2.5 px-3 text-right">Collected Rev</th>
+                            <th className="py-2.5 px-3 text-right">Cost (COGS)</th>
+                            <th className="py-2.5 px-3 text-right">Gross Profit</th>
+                            <th className="py-2.5 px-3 text-right">Margin %</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {filteredItems.map(it => (
+                            <tr key={it.key} className="hover:bg-slate-50/70">
+                              <td className="py-2.5 px-3">
+                                <div className="font-bold text-slate-900">{it.medicineName}</div>
+                                <div className="text-[11px] text-slate-500">
+                                  {it.genericName ? `${it.genericName} · ` : ''}
+                                  {it.category}
+                                </div>
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-slate-800">
+                                {it.unitsSold}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-800">
+                                {formatPKR(it.collectedRevenue)}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-600">
+                                {formatPKR(it.realizedCost)}
+                              </td>
+                              <td
+                                className={`py-2.5 px-3 text-right font-mono font-extrabold tabular-nums ${
+                                  it.grossProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                                }`}
+                              >
+                                {formatPKR(it.grossProfit)}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums text-slate-700">
+                                {it.marginPct}%
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })()
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
