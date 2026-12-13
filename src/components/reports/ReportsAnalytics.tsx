@@ -6,19 +6,13 @@
 import React, { useState, useMemo } from 'react';
 import {
   BarChart3,
-  TrendingUp,
-  DollarSign,
   Download,
   Printer,
-  Calendar,
   Filter,
-  Package,
-  Layers,
-  PieChart,
-  FileSpreadsheet,
-  ArrowUpRight,
-  ArrowDownRight,
+  Search,
+  RotateCcw,
   Stethoscope,
+  ArrowUpDown,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
@@ -28,12 +22,42 @@ import {
   formatPKR,
   exportToCSV,
   getEffectiveSaleReturns,
+  getMedicineStockStatus,
   getSaleAdditionalCharges,
   getSaleAdditionalChargesTotal,
   getSaleCollectedBreakdown,
   getSaleOutstandingBalance,
+  getSalePaymentStatus,
   getStoreTodayDateStr,
 } from '../../utils/helpers';
+
+type RankingSortKey =
+  | 'revenue_desc'
+  | 'revenue_asc'
+  | 'qty_desc'
+  | 'qty_asc'
+  | 'profit_desc'
+  | 'profit_asc'
+  | 'margin_desc'
+  | 'margin_asc'
+  | 'price_desc'
+  | 'price_asc'
+  | 'name_asc'
+  | 'generic_asc';
+
+type InventorySortKey =
+  | 'retail_desc'
+  | 'cost_desc'
+  | 'profit_desc'
+  | 'qty_desc'
+  | 'qty_asc'
+  | 'price_desc'
+  | 'price_asc'
+  | 'name_asc'
+  | 'generic_asc';
+
+type AdditionalSortKey = 'date_desc' | 'amount_desc' | 'amount_asc' | 'service_asc';
+type PurchaseSortKey = 'date_desc' | 'amount_desc' | 'amount_asc' | 'balance_desc';
 
 export const ReportsAnalytics: React.FC = () => {
   const {
@@ -45,6 +69,7 @@ export const ReportsAnalytics: React.FC = () => {
     customers,
     payments,
     expenses,
+    staffMembers,
     settings,
   } = useStore();
 
@@ -57,6 +82,48 @@ export const ReportsAnalytics: React.FC = () => {
 
   const [customStartDate, setCustomStartDate] = useState<string>(() => `${todayStr.substring(0, 7)}-01`);
   const [customEndDate, setCustomEndDate] = useState<string>(() => todayStr);
+
+  // Tab 1 (Financial P&L & Category Breakdown) filters
+  const [finPaymentFilter, setFinPaymentFilter] = useState<string>('All');
+  const [finStaffFilter, setFinStaffFilter] = useState<string>('All');
+  const [finPayStatusFilter, setFinPayStatusFilter] = useState<string>('All');
+  const [finCategorySearch, setFinCategorySearch] = useState<string>('');
+  const [finCategorySort, setFinCategorySort] = useState<'revenue_desc' | 'profit_desc' | 'qty_desc' | 'margin_desc' | 'name_asc'>('revenue_desc');
+
+  // Tab 2 (Additional Charges & Services) filters
+  const [svcSearch, setSvcSearch] = useState<string>('');
+  const [svcCategoryFilter, setSvcCategoryFilter] = useState<string>('All');
+  const [svcStaffFilter, setSvcStaffFilter] = useState<string>('All');
+  const [svcMinPrice, setSvcMinPrice] = useState<string>('');
+  const [svcMaxPrice, setSvcMaxPrice] = useState<string>('');
+  const [svcSort, setSvcSort] = useState<AdditionalSortKey>('date_desc');
+
+  // Tab 3 (Formulation Sales & Margin Ranking) filters
+  const [rankSearch, setRankSearch] = useState<string>('');
+  const [rankCategoryFilter, setRankCategoryFilter] = useState<string>('All');
+  const [rankTypeFilter, setRankTypeFilter] = useState<string>('All');
+  const [rankMinPrice, setRankMinPrice] = useState<string>('');
+  const [rankMaxPrice, setRankMaxPrice] = useState<string>('');
+  const [rankMinUnits, setRankMinUnits] = useState<string>('');
+  const [rankMarginTier, setRankMarginTier] = useState<'all' | 'high' | 'medium' | 'low' | 'loss'>('all');
+  const [rankSort, setRankSort] = useState<RankingSortKey>('revenue_desc');
+
+  // Tab 4 (Stock Valuation & Working Capital) filters
+  const [invSearch, setInvSearch] = useState<string>('');
+  const [invCategoryFilter, setInvCategoryFilter] = useState<string>('All');
+  const [invTypeFilter, setInvTypeFilter] = useState<string>('All');
+  const [invStatusFilter, setInvStatusFilter] = useState<string>('All');
+  const [invMinPrice, setInvMinPrice] = useState<string>('');
+  const [invMaxPrice, setInvMaxPrice] = useState<string>('');
+  const [invSort, setInvSort] = useState<InventorySortKey>('retail_desc');
+
+  // Tab 5 (Procurement & Vendor Ledger) filters
+  const [poSearch, setPoSearch] = useState<string>('');
+  const [poSupplierFilter, setPoSupplierFilter] = useState<string>('All');
+  const [poStatusFilter, setPoStatusFilter] = useState<string>('All');
+  const [poMinAmount, setPoMinAmount] = useState<string>('');
+  const [poMaxAmount, setPoMaxAmount] = useState<string>('');
+  const [poSort, setPoSort] = useState<PurchaseSortKey>('date_desc');
 
   // Compute start of current week (last 7 days inclusive in store timezone)
   const weekStartStr = useMemo(() => {
@@ -80,10 +147,45 @@ export const ReportsAnalytics: React.FC = () => {
     if (dateRange === 'custom') {
       const start = customStartDate || '0000-01-01';
       const end = customEndDate || '9999-12-31';
-      return safeDate >= start && safeDate <= end;
+      return start <= end ? safeDate >= start && safeDate <= end : safeDate >= end && safeDate <= start;
     }
     return true;
   };
+
+  // Index medicines by ID for generic name, category, dosage type & strength enrichment
+  const medicineLookup = useMemo(() => {
+    const map = new Map<
+      string,
+      { genericName: string; category: string; medicineType: string; strength: string }
+    >();
+    (medicines || []).forEach(m => {
+      if (!m || !m.id) return;
+      map.set(m.id, {
+        genericName: String(m.genericName || '').trim(),
+        category: String(m.category || 'General Medicine').trim(),
+        medicineType: String(m.medicineType || '').trim(),
+        strength: String(m.strength || '').trim(),
+      });
+    });
+    return map;
+  }, [medicines]);
+
+  // Distinct sorted medicine categories & dosage types for dropdowns
+  const allCategories = useMemo(() => {
+    const set = new Set<string>();
+    (medicines || []).forEach(m => {
+      if (m?.category) set.add(String(m.category).trim());
+    });
+    return Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b));
+  }, [medicines]);
+
+  const allMedicineTypes = useMemo(() => {
+    const set = new Set<string>();
+    (medicines || []).forEach(m => {
+      if (m?.medicineType) set.add(String(m.medicineType).trim());
+    });
+    return Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b));
+  }, [medicines]);
 
   // Effective returns computed safely (prevents double deduction & handles cross-day / partial returns)
   const effectiveReturns = useMemo(
@@ -91,33 +193,113 @@ export const ReportsAnalytics: React.FC = () => {
     [sales, saleReturns]
   );
 
-  // Filtered datasets for the selected date range
-  const filteredSales = useMemo(
+  // Date-filtered datasets
+  const dateFilteredSales = useMemo(
     () => (sales || []).filter(s => s && filterByDate(s.date)),
     [sales, dateRange, customStartDate, customEndDate, todayStr, weekStartStr]
   );
-  const filteredPurchases = useMemo(
+  const dateFilteredPurchases = useMemo(
     () => (purchases || []).filter(p => p && filterByDate(p.purchaseDate)),
     [purchases, dateRange, customStartDate, customEndDate, todayStr, weekStartStr]
   );
-  const filteredExpenses = useMemo(
+  const dateFilteredExpenses = useMemo(
     () => (expenses || []).filter(e => e && filterByDate(e.date)),
     [expenses, dateRange, customStartDate, customEndDate, todayStr, weekStartStr]
   );
-  const filteredEffectiveReturns = useMemo(
+  const dateFilteredEffectiveReturns = useMemo(
     () => effectiveReturns.filter(er => filterByDate(er.returnDate)),
     [effectiveReturns, dateRange, customStartDate, customEndDate, todayStr, weekStartStr]
   );
-  const filteredPayments = useMemo(
+  const dateFilteredPayments = useMemo(
     () => (payments || []).filter(p => p && filterByDate(p.date)),
     [payments, dateRange, customStartDate, customEndDate, todayStr, weekStartStr]
   );
+
+  // Financial P&L filtered sales (when Tab 1 Payment Method / Staff / Payment Status filters are set)
+  const hasFinancialFilters =
+    finPaymentFilter !== 'All' || finStaffFilter !== 'All' || finPayStatusFilter !== 'All';
+
+  const filteredSalesForFinancial = useMemo(() => {
+    if (!hasFinancialFilters) return dateFilteredSales;
+    return dateFilteredSales.filter(sale => {
+      if (finPaymentFilter !== 'All') {
+        const matchPrimary = sale.paymentMethod === finPaymentFilter;
+        const matchSplit =
+          Array.isArray(sale.paymentSplits) &&
+          sale.paymentSplits.some(sp => sp.method === finPaymentFilter && Number(sp.amount || 0) > 0);
+        if (!matchPrimary && !matchSplit) return false;
+      }
+      if (finStaffFilter !== 'All' && sale.staffId !== finStaffFilter) return false;
+      if (finPayStatusFilter !== 'All' && getSalePaymentStatus(sale) !== finPayStatusFilter) return false;
+      return true;
+    });
+  }, [dateFilteredSales, hasFinancialFilters, finPaymentFilter, finStaffFilter, finPayStatusFilter]);
+
+  const filteredReturnsForFinancial = useMemo(() => {
+    if (!hasFinancialFilters) return dateFilteredEffectiveReturns;
+    return dateFilteredEffectiveReturns.filter(er => {
+      const s = er.sale;
+      if (!s) return false;
+      if (finPaymentFilter !== 'All') {
+        const matchPrimary = s.paymentMethod === finPaymentFilter;
+        const matchSplit =
+          Array.isArray(s.paymentSplits) &&
+          s.paymentSplits.some(sp => sp.method === finPaymentFilter && Number(sp.amount || 0) > 0);
+        if (!matchPrimary && !matchSplit) return false;
+      }
+      if (finStaffFilter !== 'All' && s.staffId !== finStaffFilter) return false;
+      if (finPayStatusFilter !== 'All' && getSalePaymentStatus(s) !== finPayStatusFilter) return false;
+      return true;
+    });
+  }, [dateFilteredEffectiveReturns, hasFinancialFilters, finPaymentFilter, finStaffFilter, finPayStatusFilter]);
+
+  const filteredPaymentsForFinancial = useMemo(() => {
+    if (!hasFinancialFilters) return dateFilteredPayments;
+    if (finPayStatusFilter === 'Unpaid' || finPayStatusFilter === 'Partial Paid') return [];
+    const saleIds = new Set((sales || []).map(s => s.id));
+    return dateFilteredPayments.filter(p => {
+      if (!p || p.type !== 'customer_payment' || p.isInitialSalePayment || saleIds.has(p.referenceId)) {
+        return false;
+      }
+      if (finPaymentFilter !== 'All') {
+        const matchPrimary = p.paymentMethod === finPaymentFilter;
+        const matchSplit =
+          Array.isArray(p.paymentSplits) &&
+          p.paymentSplits.some(sp => sp.method === finPaymentFilter && Number(sp.amount || 0) > 0);
+        if (!matchPrimary && !matchSplit) return false;
+      }
+      if (finStaffFilter !== 'All' && p.createdBy !== finStaffFilter) return false;
+      return true;
+    });
+  }, [dateFilteredPayments, hasFinancialFilters, finPaymentFilter, finStaffFilter, finPayStatusFilter, sales]);
 
   // Cash-basis Realized COGS & Udhaar recovery reconciliation across full store history
   const realizedReconciliation = useMemo(
     () => computeRealizedSaleCogsAndCollections(sales || [], payments || [], effectiveReturns),
     [sales, payments, effectiveReturns]
   );
+
+  // Scoped realized reconciliation when Payment Method / Staff / Status filters are active on Tab 1
+  const scopedReconciliation = useMemo(() => {
+    if (!hasFinancialFilters) return realizedReconciliation;
+    const allSaleIds = new Set((sales || []).map(s => s.id));
+    const filteredAllPayments = (payments || []).filter(p => {
+      if (!p || p.type !== 'customer_payment' || p.isInitialSalePayment || allSaleIds.has(p.referenceId)) {
+        return false;
+      }
+      if (finPayStatusFilter === 'Unpaid' || finPayStatusFilter === 'Partial Paid') return false;
+      if (finPaymentFilter !== 'All') {
+        const matchPrimary = p.paymentMethod === finPaymentFilter;
+        const matchSplit =
+          Array.isArray(p.paymentSplits) &&
+          p.paymentSplits.some(sp => sp.method === finPaymentFilter && Number(sp.amount || 0) > 0);
+        if (!matchPrimary && !matchSplit) return false;
+      }
+      if (finStaffFilter !== 'All' && p.createdBy !== finStaffFilter) return false;
+      return true;
+    });
+    return computeRealizedSaleCogsAndCollections(sales || [], filteredAllPayments, effectiveReturns);
+  }, [hasFinancialFilters, realizedReconciliation, sales, payments, effectiveReturns, finPaymentFilter, finStaffFilter, finPayStatusFilter]);
 
   // Accurate Cash-Basis Revenue, Realized COGS & Profit Calculations
   const financialMetrics = useMemo(() => {
@@ -130,7 +312,7 @@ export const ReportsAnalytics: React.FC = () => {
     let unpaidCreditDue = 0;
     let totalCOGS = 0;
 
-    filteredSales.forEach(sale => {
+    filteredSalesForFinancial.forEach(sale => {
       const sub = Math.max(0, Number(sale.subtotal || 0));
       const add = getSaleAdditionalChargesTotal(sale);
       const effectiveBillDisc = Math.min(sub, Math.max(0, Number(sale.discountTotal || 0)));
@@ -146,23 +328,25 @@ export const ReportsAnalytics: React.FC = () => {
         unpaidCreditDue += getSaleOutstandingBalance(sale);
       }
 
-      totalCOGS += realizedReconciliation.salePosRealizedCogsMap.get(sale.id) || 0;
+      totalCOGS += scopedReconciliation.salePosRealizedCogsMap.get(sale.id) || 0;
     });
 
     let udhaarRecovered = 0;
     let recoveryRealizedCogs = 0;
-    realizedReconciliation.recoveryByDate.forEach((rec, dt) => {
-      if (filterByDate(dt)) {
-        udhaarRecovered += rec.amount;
-        recoveryRealizedCogs += rec.realizedCogs;
-      }
-    });
+    if (finPayStatusFilter !== 'Unpaid' && finPayStatusFilter !== 'Partial Paid') {
+      scopedReconciliation.recoveryByDate.forEach((rec, dt) => {
+        if (filterByDate(dt)) {
+          udhaarRecovered += rec.amount;
+          recoveryRealizedCogs += rec.realizedCogs;
+        }
+      });
+    }
 
-    const totalExpenseAmount = filteredExpenses.reduce((acc, e) => acc + Number(e.amount || 0), 0);
-    const totalReturnsAmount = filteredEffectiveReturns.reduce((acc, er) => acc + er.effectiveRefund, 0);
-    const totalCashReturns = filteredEffectiveReturns.reduce((acc, er) => acc + er.effectiveCashRefunded, 0);
-    const totalReturnsRealizedCogs = filteredEffectiveReturns.reduce(
-      (acc, er) => acc + realizedReconciliation.getReturnRealizedCogs(er),
+    const totalExpenseAmount = dateFilteredExpenses.reduce((acc, e) => acc + Number(e.amount || 0), 0);
+    const totalReturnsAmount = filteredReturnsForFinancial.reduce((acc, er) => acc + er.effectiveRefund, 0);
+    const totalCashReturns = filteredReturnsForFinancial.reduce((acc, er) => acc + er.effectiveCashRefunded, 0);
+    const totalReturnsRealizedCogs = filteredReturnsForFinancial.reduce(
+      (acc, er) => acc + scopedReconciliation.getReturnRealizedCogs(er),
       0
     );
 
@@ -176,11 +360,9 @@ export const ReportsAnalytics: React.FC = () => {
     const grossMarginPercent = netSales > 0 ? ((grossProfit / netSales) * 100).toFixed(1) : '0';
     const netMarginPercent = netSales > 0 ? ((netProfit / netSales) * 100).toFixed(1) : '0';
 
-    // Balance Sheet snapshots
     const supplierPayable = suppliers.reduce((sum, s) => sum + Number(s.outstandingBalance || 0), 0);
     const customerReceivable = customers.reduce((sum, c) => sum + Number(c.outstandingBalance || 0), 0);
 
-    // Current Inventory Valuation
     let inventoryCost = 0;
     let inventoryRetail = 0;
     medicines.forEach(m => {
@@ -214,10 +396,11 @@ export const ReportsAnalytics: React.FC = () => {
       potentialProfitInStock: Math.max(0, inventoryRetail - inventoryCost),
     };
   }, [
-    filteredSales,
-    filteredExpenses,
-    filteredEffectiveReturns,
-    realizedReconciliation,
+    filteredSalesForFinancial,
+    dateFilteredExpenses,
+    filteredReturnsForFinancial,
+    scopedReconciliation,
+    finPayStatusFilter,
     suppliers,
     customers,
     medicines,
@@ -228,22 +411,84 @@ export const ReportsAnalytics: React.FC = () => {
     weekStartStr,
   ]);
 
-  // Additional Charges Category Breakdown & Detailed Entries for the Selected Period (Collected)
+  // Category-Wise Sales & Profit Breakdown inside Tab 1 (supports search + sorting)
+  const categorySalesBreakdown = useMemo(() => {
+    const map = new Map<
+      string,
+      { category: string; itemsCount: number; units: number; revenue: number; cogs: number; profit: number }
+    >();
+    const medTrack = new Map<string, Set<string>>();
+
+    filteredSalesForFinancial
+      .filter(s => s.status !== 'returned')
+      .forEach(sale => {
+        (sale.items || []).forEach(item => {
+          if (!item || !item.medicineId) return;
+          const info = medicineLookup.get(item.medicineId);
+          const cat = info?.category || 'General Medicine';
+          if (!map.has(cat)) {
+            map.set(cat, { category: cat, itemsCount: 0, units: 0, revenue: 0, cogs: 0, profit: 0 });
+            medTrack.set(cat, new Set());
+          }
+          const entry = map.get(cat)!;
+          const qty = Number(item.quantity || 0);
+          const rev = Number(item.totalAmount || 0);
+          const cost = qty * Number(item.purchaseCost || 0);
+          entry.units += qty;
+          entry.revenue += rev;
+          entry.cogs += cost;
+          entry.profit += rev - cost;
+          medTrack.get(cat)!.add(item.medicineId);
+        });
+      });
+
+    const totalCatRev = Array.from(map.values()).reduce((s, r) => s + r.revenue, 0);
+    const q = finCategorySearch.trim().toLowerCase();
+
+    const rows = Array.from(map.values())
+      .map(r => {
+        const marginPct = r.revenue > 0 ? (r.profit / r.revenue) * 100 : 0;
+        const sharePct = totalCatRev > 0 ? (r.revenue / totalCatRev) * 100 : 0;
+        return {
+          ...r,
+          itemsCount: medTrack.get(r.category)?.size || 0,
+          revenue: Number(r.revenue.toFixed(2)),
+          cogs: Number(r.cogs.toFixed(2)),
+          profit: Number(r.profit.toFixed(2)),
+          marginPct,
+          sharePct,
+        };
+      })
+      .filter(r => !q || r.category.toLowerCase().includes(q));
+
+    rows.sort((a, b) => {
+      if (finCategorySort === 'profit_desc') return b.profit - a.profit;
+      if (finCategorySort === 'qty_desc') return b.units - a.units;
+      if (finCategorySort === 'margin_desc') return b.marginPct - a.marginPct;
+      if (finCategorySort === 'name_asc') return a.category.localeCompare(b.category);
+      return b.revenue - a.revenue;
+    });
+
+    return rows;
+  }, [filteredSalesForFinancial, medicineLookup, finCategorySearch, finCategorySort]);
+
+  // Additional Charges Category Breakdown & Detailed Entries for the Selected Period (Collected + Filterable)
   const additionalChargesReport = useMemo(() => {
-    const summary = aggregateAdditionalChargesByCategory(filteredSales, true, true);
-    const entries: {
+    const summary = aggregateAdditionalChargesByCategory(dateFilteredSales, true, true);
+    const rawEntries: {
       id: string;
       invoiceNumber: string;
       date: string;
       time: string;
       customerName: string;
+      staffId: string;
       staffName: string;
       chargeName: string;
       isCustom: boolean;
       amount: number;
     }[] = [];
 
-    filteredSales.forEach(sale => {
+    dateFilteredSales.forEach(sale => {
       if (!sale || sale.status === 'returned') return;
       const billedTotal = getSaleAdditionalChargesTotal(sale);
       const collectedTotal = getSaleCollectedBreakdown(sale).chargesCollected;
@@ -253,12 +498,13 @@ export const ReportsAnalytics: React.FC = () => {
       getSaleAdditionalCharges(sale).forEach(chg => {
         const collectedAmt = Number((Number(chg.amount || 0) * ratio).toFixed(2));
         if (collectedAmt <= 0) return;
-        entries.push({
+        rawEntries.push({
           id: chg.id,
           invoiceNumber: sale.invoiceNumber,
           date: sale.date,
           time: sale.time,
           customerName: sale.customerName,
+          staffId: chg.staffId || sale.staffId,
           staffName: chg.staffName || sale.staffName,
           chargeName: chg.chargeName,
           isCustom: Boolean(chg.isCustom),
@@ -267,42 +513,119 @@ export const ReportsAnalytics: React.FC = () => {
       });
     });
 
+    const minAmt = svcMinPrice !== '' ? Number(svcMinPrice) : null;
+    const maxAmt = svcMaxPrice !== '' ? Number(svcMaxPrice) : null;
+    const q = svcSearch.trim().toLowerCase();
+
+    const filteredEntries = rawEntries.filter(entry => {
+      if (svcCategoryFilter !== 'All' && entry.chargeName.toLowerCase() !== svcCategoryFilter.toLowerCase()) {
+        return false;
+      }
+      if (svcStaffFilter !== 'All' && entry.staffId !== svcStaffFilter) {
+        return false;
+      }
+      if (minAmt !== null && !Number.isNaN(minAmt) && entry.amount < minAmt) return false;
+      if (maxAmt !== null && !Number.isNaN(maxAmt) && entry.amount > maxAmt) return false;
+      if (q) {
+        const hay = `${entry.invoiceNumber} ${entry.chargeName} ${entry.customerName} ${entry.staffName}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    filteredEntries.sort((a, b) => {
+      if (svcSort === 'amount_desc') return b.amount - a.amount;
+      if (svcSort === 'amount_asc') return a.amount - b.amount;
+      if (svcSort === 'service_asc') return a.chargeName.localeCompare(b.chargeName);
+      const dc = String(b.date || '').localeCompare(String(a.date || ''));
+      return dc !== 0 ? dc : String(b.time || '').localeCompare(String(a.time || ''));
+    });
+
+    const filteredCategories = summary.categories.filter(cat => {
+      if (svcCategoryFilter !== 'All' && cat.name.toLowerCase() !== svcCategoryFilter.toLowerCase()) {
+        return false;
+      }
+      if (q && !cat.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const filteredTotalCharges = Number(
+      filteredEntries.reduce((sum, e) => sum + e.amount, 0).toFixed(2)
+    );
+
     return {
       ...summary,
-      entries,
+      categories: filteredCategories,
+      entries: filteredEntries,
+      filteredTotalCharges,
+      serviceOptions: summary.categories.map(c => c.name),
     };
-  }, [filteredSales]);
+  }, [dateFilteredSales, svcCategoryFilter, svcStaffFilter, svcMinPrice, svcMaxPrice, svcSearch, svcSort]);
 
   // Actual Cash/Digital Collections vs Unpaid Credit Receivable (net of cash refunds)
   const paymentCollections = useMemo(
     () =>
       aggregatePaymentCollections(
-        filteredSales,
-        filteredPayments,
+        filteredSalesForFinancial,
+        filteredPaymentsForFinancial,
         new Set((sales || []).map(s => s.id)),
-        filteredEffectiveReturns
+        filteredReturnsForFinancial
       ),
-    [filteredSales, filteredPayments, filteredEffectiveReturns, sales]
+    [filteredSalesForFinancial, filteredPaymentsForFinancial, filteredReturnsForFinancial, sales]
   );
 
-  // Medicine Formulation Sales Ranking
-  const medicineSalesRanking = useMemo(() => {
-    const map: Record<string, { name: string; quantity: number; revenue: number; cogs: number; profit: number }> = {};
+  // Medicine Formulation Sales & Margin Ranking (Enriched with Generic Name, Category, Type, Unit Price + Full Filtering & Sorting)
+  const medicineSalesAnalysis = useMemo(() => {
+    const map: Record<
+      string,
+      {
+        medicineId: string;
+        name: string;
+        genericName: string;
+        category: string;
+        medicineType: string;
+        strength: string;
+        quantity: number;
+        revenue: number;
+        cogs: number;
+        profit: number;
+        avgUnitPrice: number;
+        avgUnitCost: number;
+        marginPct: number;
+      }
+    > = {};
 
-    filteredSales
+    dateFilteredSales
       .filter(s => s.status !== 'returned')
       .forEach(sale => {
         (sale.items || []).forEach(item => {
           if (!item || !item.medicineId) return;
+          const info = medicineLookup.get(item.medicineId);
+          const resolvedGeneric = String(item.genericName || info?.genericName || '').trim();
+          const resolvedCategory = info?.category || 'General Medicine';
+          const resolvedType = info?.medicineType || '';
+          const resolvedStrength = info?.strength || '';
+
           if (!map[item.medicineId]) {
             map[item.medicineId] = {
+              medicineId: item.medicineId,
               name: String(item.medicineName || 'Medicine'),
+              genericName: resolvedGeneric,
+              category: resolvedCategory,
+              medicineType: resolvedType,
+              strength: resolvedStrength,
               quantity: 0,
               revenue: 0,
               cogs: 0,
               profit: 0,
+              avgUnitPrice: 0,
+              avgUnitCost: 0,
+              marginPct: 0,
             };
+          } else if (!map[item.medicineId].genericName && resolvedGeneric) {
+            map[item.medicineId].genericName = resolvedGeneric;
           }
+
           const qty = Number(item.quantity || 0);
           const rev = Number(item.totalAmount || 0);
           const cost = qty * Number(item.purchaseCost || 0);
@@ -313,8 +636,308 @@ export const ReportsAnalytics: React.FC = () => {
         });
       });
 
-    return Object.values(map).sort((a, b) => b.revenue - a.revenue);
-  }, [filteredSales]);
+    const allItems = Object.values(map).map(item => {
+      const avgUnitPrice = item.quantity > 0 ? item.revenue / item.quantity : 0;
+      const avgUnitCost = item.quantity > 0 ? item.cogs / item.quantity : 0;
+      const marginPct = item.revenue > 0 ? (item.profit / item.revenue) * 100 : 0;
+      return {
+        ...item,
+        revenue: Number(item.revenue.toFixed(2)),
+        cogs: Number(item.cogs.toFixed(2)),
+        profit: Number(item.profit.toFixed(2)),
+        avgUnitPrice: Number(avgUnitPrice.toFixed(2)),
+        avgUnitCost: Number(avgUnitCost.toFixed(2)),
+        marginPct,
+      };
+    });
+
+    const q = rankSearch.trim().toLowerCase();
+    const minP = rankMinPrice !== '' ? Number(rankMinPrice) : null;
+    const maxP = rankMaxPrice !== '' ? Number(rankMaxPrice) : null;
+    const minU = rankMinUnits !== '' ? Number(rankMinUnits) : null;
+
+    const filtered = allItems.filter(item => {
+      if (rankCategoryFilter !== 'All' && item.category !== rankCategoryFilter) return false;
+      if (rankTypeFilter !== 'All' && item.medicineType !== rankTypeFilter) return false;
+      if (minP !== null && !Number.isNaN(minP) && item.avgUnitPrice < minP) return false;
+      if (maxP !== null && !Number.isNaN(maxP) && item.avgUnitPrice > maxP) return false;
+      if (minU !== null && !Number.isNaN(minU) && item.quantity < minU) return false;
+      if (rankMarginTier === 'high' && item.marginPct < 40) return false;
+      if (rankMarginTier === 'medium' && (item.marginPct < 15 || item.marginPct >= 40)) return false;
+      if (rankMarginTier === 'low' && (item.marginPct < 0 || item.marginPct >= 15)) return false;
+      if (rankMarginTier === 'loss' && item.marginPct >= 0) return false;
+      if (q) {
+        const hay = `${item.name} ${item.genericName} ${item.category} ${item.medicineType} ${item.strength}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      switch (rankSort) {
+        case 'revenue_asc':
+          return a.revenue - b.revenue;
+        case 'qty_desc':
+          return b.quantity - a.quantity;
+        case 'qty_asc':
+          return a.quantity - b.quantity;
+        case 'profit_desc':
+          return b.profit - a.profit;
+        case 'profit_asc':
+          return a.profit - b.profit;
+        case 'margin_desc':
+          return b.marginPct - a.marginPct;
+        case 'margin_asc':
+          return a.marginPct - b.marginPct;
+        case 'price_desc':
+          return b.avgUnitPrice - a.avgUnitPrice;
+        case 'price_asc':
+          return a.avgUnitPrice - b.avgUnitPrice;
+        case 'name_asc':
+          return a.name.localeCompare(b.name);
+        case 'generic_asc':
+          return (a.genericName || a.name).localeCompare(b.genericName || b.name);
+        case 'revenue_desc':
+        default:
+          return b.revenue - a.revenue;
+      }
+    });
+
+    const totals = filtered.reduce(
+      (acc, m) => {
+        acc.units += m.quantity;
+        acc.revenue += m.revenue;
+        acc.cogs += m.cogs;
+        acc.profit += m.profit;
+        return acc;
+      },
+      { units: 0, revenue: 0, cogs: 0, profit: 0 }
+    );
+
+    return {
+      totalUniqueCount: allItems.length,
+      items: filtered,
+      totals: {
+        units: totals.units,
+        revenue: Number(totals.revenue.toFixed(2)),
+        cogs: Number(totals.cogs.toFixed(2)),
+        profit: Number(totals.profit.toFixed(2)),
+        marginPct: totals.revenue > 0 ? ((totals.profit / totals.revenue) * 100).toFixed(1) : '0.0',
+      },
+    };
+  }, [
+    dateFilteredSales,
+    medicineLookup,
+    rankSearch,
+    rankCategoryFilter,
+    rankTypeFilter,
+    rankMinPrice,
+    rankMaxPrice,
+    rankMinUnits,
+    rankMarginTier,
+    rankSort,
+  ]);
+
+  // Tab 4: Filtered Stock Valuation & Working Capital Item Breakdown
+  const inventoryValuationAnalysis = useMemo(() => {
+    const q = invSearch.trim().toLowerCase();
+    const minP = invMinPrice !== '' ? Number(invMinPrice) : null;
+    const maxP = invMaxPrice !== '' ? Number(invMaxPrice) : null;
+    const expiryDays = settings?.expiryAlertDays ?? 90;
+
+    const rows = (medicines || [])
+      .filter(Boolean)
+      .map(med => {
+        const batches = med.batches || [];
+        let qty = 0;
+        let costVal = 0;
+        let retailVal = 0;
+        batches.forEach(b => {
+          const bq = Number(b?.quantity || 0);
+          qty += bq;
+          costVal += bq * Number(b?.purchasePrice || 0);
+          retailVal += bq * Number(b?.salePrice || 0);
+        });
+        const unitSalePrice =
+          qty > 0
+            ? retailVal / qty
+            : Number(med.fixedSalePrice || batches[0]?.salePrice || 0);
+        const unitCostPrice =
+          qty > 0
+            ? costVal / qty
+            : Number(med.fixedPurchasePrice || batches[0]?.purchasePrice || 0);
+        const stockInfo = getMedicineStockStatus(med, expiryDays);
+
+        return {
+          id: med.id,
+          name: med.name,
+          genericName: String(med.genericName || '').trim(),
+          category: String(med.category || 'General Medicine').trim(),
+          medicineType: String(med.medicineType || '').trim(),
+          strength: String(med.strength || '').trim(),
+          status: stockInfo.status,
+          statusLabel: stockInfo.label,
+          badgeBg: stockInfo.badgeBg,
+          qty,
+          unitCostPrice: Number(unitCostPrice.toFixed(2)),
+          unitSalePrice: Number(unitSalePrice.toFixed(2)),
+          costVal: Number(costVal.toFixed(2)),
+          retailVal: Number(retailVal.toFixed(2)),
+          potentialProfit: Number(Math.max(0, retailVal - costVal).toFixed(2)),
+        };
+      })
+      .filter(row => {
+        if (invCategoryFilter !== 'All' && row.category !== invCategoryFilter) return false;
+        if (invTypeFilter !== 'All' && row.medicineType !== invTypeFilter) return false;
+        if (invStatusFilter !== 'All' && row.status !== invStatusFilter) return false;
+        if (minP !== null && !Number.isNaN(minP) && row.unitSalePrice < minP) return false;
+        if (maxP !== null && !Number.isNaN(maxP) && row.unitSalePrice > maxP) return false;
+        if (q) {
+          const hay = `${row.name} ${row.genericName} ${row.category} ${row.medicineType} ${row.strength}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+    rows.sort((a, b) => {
+      switch (invSort) {
+        case 'cost_desc':
+          return b.costVal - a.costVal;
+        case 'profit_desc':
+          return b.potentialProfit - a.potentialProfit;
+        case 'qty_desc':
+          return b.qty - a.qty;
+        case 'qty_asc':
+          return a.qty - b.qty;
+        case 'price_desc':
+          return b.unitSalePrice - a.unitSalePrice;
+        case 'price_asc':
+          return a.unitSalePrice - b.unitSalePrice;
+        case 'name_asc':
+          return a.name.localeCompare(b.name);
+        case 'generic_asc':
+          return (a.genericName || a.name).localeCompare(b.genericName || b.name);
+        case 'retail_desc':
+        default:
+          return b.retailVal - a.retailVal;
+      }
+    });
+
+    const totals = rows.reduce(
+      (acc, r) => {
+        acc.qty += r.qty;
+        acc.costVal += r.costVal;
+        acc.retailVal += r.retailVal;
+        acc.potentialProfit += r.potentialProfit;
+        return acc;
+      },
+      { qty: 0, costVal: 0, retailVal: 0, potentialProfit: 0 }
+    );
+
+    return {
+      totalCatalogCount: (medicines || []).length,
+      items: rows,
+      totals: {
+        qty: totals.qty,
+        costVal: Number(totals.costVal.toFixed(2)),
+        retailVal: Number(totals.retailVal.toFixed(2)),
+        potentialProfit: Number(totals.potentialProfit.toFixed(2)),
+      },
+    };
+  }, [
+    medicines,
+    settings?.expiryAlertDays,
+    invSearch,
+    invCategoryFilter,
+    invTypeFilter,
+    invStatusFilter,
+    invMinPrice,
+    invMaxPrice,
+    invSort,
+  ]);
+
+  // Tab 5: Filtered Purchases & Vendor Balances
+  const procurementAnalysis = useMemo(() => {
+    const q = poSearch.trim().toLowerCase();
+    const minA = poMinAmount !== '' ? Number(poMinAmount) : null;
+    const maxA = poMaxAmount !== '' ? Number(poMaxAmount) : null;
+
+    const filteredPOs = dateFilteredPurchases
+      .filter(po => {
+        if (poSupplierFilter !== 'All' && po.supplierId !== poSupplierFilter) return false;
+        if (poStatusFilter !== 'All' && po.paymentStatus !== poStatusFilter) return false;
+        const amt = Number(po.totalAmount || 0);
+        if (minA !== null && !Number.isNaN(minA) && amt < minA) return false;
+        if (maxA !== null && !Number.isNaN(maxA) && amt > maxA) return false;
+        if (q) {
+          const itemNames = (po.items || [])
+            .map(i => {
+              const info = medicineLookup.get(i.medicineId);
+              return `${i.medicineName} ${info?.genericName || ''}`;
+            })
+            .join(' ');
+          const hay = `${po.purchaseNumber} ${po.invoiceNumber} ${po.supplierName} ${itemNames}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (poSort === 'amount_desc') return Number(b.totalAmount || 0) - Number(a.totalAmount || 0);
+        if (poSort === 'amount_asc') return Number(a.totalAmount || 0) - Number(b.totalAmount || 0);
+        if (poSort === 'balance_desc') return Number(b.balanceAmount || 0) - Number(a.balanceAmount || 0);
+        return String(b.purchaseDate || '').localeCompare(String(a.purchaseDate || ''));
+      });
+
+    const filteredSuppliers = (suppliers || []).filter(s => {
+      if (!s) return false;
+      if (poSupplierFilter !== 'All' && s.id !== poSupplierFilter) return false;
+      if (q && !`${s.companyName} ${s.contactPerson} ${s.phone}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const poTotalAmount = Number(
+      filteredPOs.reduce((sum, p) => sum + Number(p.totalAmount || 0), 0).toFixed(2)
+    );
+    const poTotalPaid = Number(
+      filteredPOs.reduce((sum, p) => sum + Number(p.paidAmount || 0), 0).toFixed(2)
+    );
+    const poTotalBalance = Number(
+      filteredPOs.reduce((sum, p) => sum + Number(p.balanceAmount || 0), 0).toFixed(2)
+    );
+
+    return {
+      filteredPOs,
+      filteredSuppliers,
+      poTotalAmount,
+      poTotalPaid,
+      poTotalBalance,
+    };
+  }, [
+    dateFilteredPurchases,
+    suppliers,
+    medicineLookup,
+    poSearch,
+    poSupplierFilter,
+    poStatusFilter,
+    poMinAmount,
+    poMaxAmount,
+    poSort,
+  ]);
+
+  const rankSortLabelMap: Record<RankingSortKey, string> = {
+    revenue_desc: 'Gross Sales Revenue (High to Low)',
+    revenue_asc: 'Gross Sales Revenue (Low to High)',
+    qty_desc: 'Units Dispensed (High to Low)',
+    qty_asc: 'Units Dispensed (Low to High)',
+    profit_desc: 'Gross Profit (High to Low)',
+    profit_asc: 'Gross Profit (Low to High)',
+    margin_desc: 'Margin % (High to Low)',
+    margin_asc: 'Margin % (Low to High)',
+    price_desc: 'Avg Unit Price (High to Low)',
+    price_asc: 'Avg Unit Price (Low to High)',
+    name_asc: 'Medicine Name (A–Z)',
+    generic_asc: 'Generic Name (A–Z)',
+  };
 
   const handleExportFinancialsCSV = () => {
     const rows = [
@@ -347,6 +970,97 @@ export const ReportsAnalytics: React.FC = () => {
     exportToCSV(`Additional_Charges_Report_${getStoreTodayDateStr()}`, rows);
   };
 
+  const handleExportRankingCSV = () => {
+    const rows = medicineSalesAnalysis.items.map((m, idx) => ({
+      Rank: idx + 1,
+      MedicineName: m.name,
+      GenericName: m.genericName || '-',
+      Category: m.category,
+      Type: m.medicineType || '-',
+      UnitsDispensed: m.quantity,
+      AvgUnitPricePKR: m.avgUnitPrice,
+      RevenuePKR: m.revenue,
+      CostCOGSPKR: m.cogs,
+      GrossProfitPKR: m.profit,
+      MarginPercent: Number(m.marginPct.toFixed(1)),
+    }));
+    exportToCSV(`Formulation_Sales_Ranking_${getStoreTodayDateStr()}`, rows);
+  };
+
+  const handleExportInventoryCSV = () => {
+    const rows = inventoryValuationAnalysis.items.map(r => ({
+      MedicineName: r.name,
+      GenericName: r.genericName || '-',
+      Category: r.category,
+      Type: r.medicineType || '-',
+      Status: r.statusLabel,
+      StockQty: r.qty,
+      UnitCostPKR: r.unitCostPrice,
+      UnitSalePricePKR: r.unitSalePrice,
+      TotalCostValuePKR: r.costVal,
+      TotalRetailValuePKR: r.retailVal,
+      PotentialProfitPKR: r.potentialProfit,
+    }));
+    exportToCSV(`Stock_Valuation_${getStoreTodayDateStr()}`, rows);
+  };
+
+  const handleExportPurchasesCSV = () => {
+    const rows = procurementAnalysis.filteredPOs.map(po => ({
+      PurchaseNumber: po.purchaseNumber,
+      Date: po.purchaseDate,
+      Supplier: po.supplierName,
+      SupplierInvoice: po.invoiceNumber,
+      PaymentStatus: po.paymentStatus,
+      TotalAmountPKR: po.totalAmount,
+      PaidAmountPKR: po.paidAmount,
+      BalanceDuePKR: po.balanceAmount,
+    }));
+    exportToCSV(`Procurement_Ledger_${getStoreTodayDateStr()}`, rows);
+  };
+
+  const handlePrimaryExport = () => {
+    if (reportTab === 'additional') handleExportAdditionalChargesCSV();
+    else if (reportTab === 'sales') handleExportRankingCSV();
+    else if (reportTab === 'inventory') handleExportInventoryCSV();
+    else if (reportTab === 'purchases') handleExportPurchasesCSV();
+    else handleExportFinancialsCSV();
+  };
+
+  const hasRankFilters =
+    rankSearch.trim() !== '' ||
+    rankCategoryFilter !== 'All' ||
+    rankTypeFilter !== 'All' ||
+    rankMinPrice !== '' ||
+    rankMaxPrice !== '' ||
+    rankMinUnits !== '' ||
+    rankMarginTier !== 'all' ||
+    rankSort !== 'revenue_desc';
+
+  const hasInvFilters =
+    invSearch.trim() !== '' ||
+    invCategoryFilter !== 'All' ||
+    invTypeFilter !== 'All' ||
+    invStatusFilter !== 'All' ||
+    invMinPrice !== '' ||
+    invMaxPrice !== '' ||
+    invSort !== 'retail_desc';
+
+  const hasSvcFilters =
+    svcSearch.trim() !== '' ||
+    svcCategoryFilter !== 'All' ||
+    svcStaffFilter !== 'All' ||
+    svcMinPrice !== '' ||
+    svcMaxPrice !== '' ||
+    svcSort !== 'date_desc';
+
+  const hasPoFilters =
+    poSearch.trim() !== '' ||
+    poSupplierFilter !== 'All' ||
+    poStatusFilter !== 'All' ||
+    poMinAmount !== '' ||
+    poMaxAmount !== '' ||
+    poSort !== 'date_desc';
+
   return (
     <div className="space-y-4">
       {/* Top Header */}
@@ -354,7 +1068,7 @@ export const ReportsAnalytics: React.FC = () => {
         <div>
           <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
             <BarChart3 className="w-5 h-5 text-[#0F766E]" />
-            Financial Analytics & Executive Management Reports
+            Financial Analytics &amp; Executive Management Reports
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             Certified profit calculations using actual batch purchase costs, COGS, and expense ledgers
@@ -366,6 +1080,7 @@ export const ReportsAnalytics: React.FC = () => {
           <select
             value={dateRange}
             onChange={e => setDateRange(e.target.value as any)}
+            aria-label="Report date range"
             className="min-h-[40px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
           >
             <option value="today">Today</option>
@@ -397,13 +1112,15 @@ export const ReportsAnalytics: React.FC = () => {
           )}
 
           <button
-            onClick={reportTab === 'additional' ? handleExportAdditionalChargesCSV : handleExportFinancialsCSV}
+            type="button"
+            onClick={handlePrimaryExport}
             className="min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors"
           >
             <Download className="w-3.5 h-3.5 text-slate-500" /> Export Statement
           </button>
 
           <button
+            type="button"
             onClick={() => window.print()}
             className="min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-xs shadow-xs transition-colors"
           >
@@ -423,6 +1140,7 @@ export const ReportsAnalytics: React.FC = () => {
         ].map(tab => (
           <button
             key={tab.id}
+            type="button"
             onClick={() => setReportTab(tab.id as any)}
             className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
               reportTab === tab.id
@@ -438,6 +1156,70 @@ export const ReportsAnalytics: React.FC = () => {
       {/* Tab 1: Financial Profit & Loss Statement */}
       {reportTab === 'financial' && (
         <div className="space-y-4">
+          {/* P&L Filters Bar */}
+          <div className="pro-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+              <Filter className="w-4 h-4 text-[#0F766E]" />
+              <span>Filter P&amp;L Analysis:</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
+              <select
+                value={finPaymentFilter}
+                onChange={e => setFinPaymentFilter(e.target.value)}
+                aria-label="Filter by payment method"
+                className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="All">All Payment Modes</option>
+                <option value="Cash">Cash</option>
+                <option value="Card">Card</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="EasyPaisa">EasyPaisa</option>
+                <option value="JazzCash">JazzCash</option>
+                <option value="Credit">Credit / Udhaar</option>
+              </select>
+
+              <select
+                value={finPayStatusFilter}
+                onChange={e => setFinPayStatusFilter(e.target.value)}
+                aria-label="Filter by bill payment status"
+                className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="All">All Payment Statuses</option>
+                <option value="Paid">Paid Bills</option>
+                <option value="Partial Paid">Partial Paid Bills</option>
+                <option value="Unpaid">Unpaid Bills</option>
+              </select>
+
+              <select
+                value={finStaffFilter}
+                onChange={e => setFinStaffFilter(e.target.value)}
+                aria-label="Filter by staff dispenser"
+                className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="All">All Staff / Sellers</option>
+                {(staffMembers || []).map(u => (
+                  <option key={u.id} value={u.id}>
+                    {u.fullName}
+                  </option>
+                ))}
+              </select>
+
+              {hasFinancialFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFinPaymentFilter('All');
+                    setFinPayStatusFilter('All');
+                    setFinStaffFilter('All');
+                  }}
+                  className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset
+                </button>
+              )}
+            </div>
+          </div>
+
           {/* Main Profit Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="p-4 pro-card">
@@ -582,6 +1364,80 @@ export const ReportsAnalytics: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {/* Category-Wise Medicine Sales & Margin Analysis */}
+          <div className="pro-card overflow-hidden">
+            <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div>
+                <h4 className="font-bold text-slate-900 text-sm">
+                  Category-Wise Medicine Sales &amp; Margin Breakdown ({categorySalesBreakdown.length})
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Compare sales volume, COGS, and profit contribution across medicine categories
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                  <input
+                    type="text"
+                    value={finCategorySearch}
+                    onChange={e => setFinCategorySearch(e.target.value)}
+                    placeholder="Filter category..."
+                    className="pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+                  />
+                </div>
+                <select
+                  value={finCategorySort}
+                  onChange={e => setFinCategorySort(e.target.value as any)}
+                  aria-label="Sort categories"
+                  className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                >
+                  <option value="revenue_desc">Sort: Revenue High</option>
+                  <option value="profit_desc">Sort: Profit High</option>
+                  <option value="qty_desc">Sort: Units High</option>
+                  <option value="margin_desc">Sort: Margin % High</option>
+                  <option value="name_asc">Sort: Category (A–Z)</option>
+                </select>
+              </div>
+            </div>
+            {categorySalesBreakdown.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">
+                No category sales found matching the selected filters.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+                      <th className="p-3">Category</th>
+                      <th className="p-3 text-center">Items</th>
+                      <th className="p-3 text-center">Units Sold</th>
+                      <th className="p-3 text-right">Share %</th>
+                      <th className="p-3 text-right">Billed Revenue</th>
+                      <th className="p-3 text-right">Cost (COGS)</th>
+                      <th className="p-3 text-right">Gross Profit</th>
+                      <th className="p-3 text-right">Margin %</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 tabular-nums">
+                    {categorySalesBreakdown.map(cat => (
+                      <tr key={cat.category} className="hover:bg-slate-50">
+                        <td className="p-3 font-bold text-slate-900">{cat.category}</td>
+                        <td className="p-3 text-center text-slate-600 font-semibold">{cat.itemsCount}</td>
+                        <td className="p-3 text-center font-bold text-slate-800">{cat.units}</td>
+                        <td className="p-3 text-right font-mono text-slate-500">{cat.sharePct.toFixed(1)}%</td>
+                        <td className="p-3 text-right font-mono font-bold text-slate-900">{formatPKR(cat.revenue)}</td>
+                        <td className="p-3 text-right font-mono text-slate-500">{formatPKR(cat.cogs)}</td>
+                        <td className="p-3 text-right font-mono font-bold text-emerald-700">{formatPKR(cat.profit)}</td>
+                        <td className="p-3 text-right font-mono font-semibold text-teal-800">{cat.marginPct.toFixed(1)}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -589,34 +1445,129 @@ export const ReportsAnalytics: React.FC = () => {
       {reportTab === 'additional' && (
         <div className="space-y-4">
           {/* Quick Period Filter Bar */}
-          <div className="pro-card p-3.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
-              <Stethoscope className="w-4 h-4 text-[#0F766E]" />
-              <span>Filter Service Earnings:</span>
+          <div className="pro-card p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                <Stethoscope className="w-4 h-4 text-[#0F766E]" />
+                <span>Filter Service Earnings:</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'today', label: 'Today' },
+                    { id: '7days', label: 'This Week' },
+                    { id: 'month', label: 'This Month' },
+                    { id: 'custom', label: 'Custom Range' },
+                    { id: 'all', label: 'All Time' },
+                  ] as const
+                ).map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setDateRange(opt.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                      dateRange === opt.id
+                        ? 'bg-[#0F766E] text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { id: 'today', label: 'Today' },
-                  { id: '7days', label: 'This Week' },
-                  { id: 'month', label: 'This Month' },
-                  { id: 'custom', label: 'Custom Range' },
-                  { id: 'all', label: 'All Time' },
-                ] as const
-              ).map(opt => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setDateRange(opt.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                    dateRange === opt.id
-                      ? 'bg-[#0F766E] text-white shadow-xs'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 pt-2.5 border-t border-slate-100">
+              <div className="relative lg:col-span-2">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                <input
+                  type="text"
+                  value={svcSearch}
+                  onChange={e => setSvcSearch(e.target.value)}
+                  placeholder="Search invoice #, patient, service..."
+                  className="w-full pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+                />
+              </div>
+
+              <select
+                value={svcCategoryFilter}
+                onChange={e => setSvcCategoryFilter(e.target.value)}
+                aria-label="Filter by service category"
+                className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="All">All Service Categories</option>
+                {additionalChargesReport.serviceOptions.map(name => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={svcStaffFilter}
+                onChange={e => setSvcStaffFilter(e.target.value)}
+                aria-label="Filter by staff"
+                className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="All">All Staff</option>
+                {(staffMembers || []).map(u => (
+                  <option key={u.id} value={u.id}>
+                    {u.fullName}
+                  </option>
+                ))}
+              </select>
+
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min="0"
+                  value={svcMinPrice}
+                  onChange={e => setSvcMinPrice(e.target.value)}
+                  placeholder="Min Rs."
+                  aria-label="Minimum charge amount"
+                  className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  value={svcMaxPrice}
+                  onChange={e => setSvcMaxPrice(e.target.value)}
+                  placeholder="Max Rs."
+                  aria-label="Maximum charge amount"
+                  className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+                />
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={svcSort}
+                  onChange={e => setSvcSort(e.target.value as AdditionalSortKey)}
+                  aria-label="Sort service charges"
+                  className="w-full min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
                 >
-                  {opt.label}
-                </button>
-              ))}
+                  <option value="date_desc">Sort: Latest</option>
+                  <option value="amount_desc">Price: High → Low</option>
+                  <option value="amount_asc">Price: Low → High</option>
+                  <option value="service_asc">Service (A–Z)</option>
+                </select>
+                {hasSvcFilters && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSvcSearch('');
+                      setSvcCategoryFilter('All');
+                      setSvcStaffFilter('All');
+                      setSvcMinPrice('');
+                      setSvcMaxPrice('');
+                      setSvcSort('date_desc');
+                    }}
+                    title="Reset filters"
+                    className="min-h-[36px] px-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold shrink-0"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -637,10 +1588,10 @@ export const ReportsAnalytics: React.FC = () => {
                 Additional Charges Total
               </span>
               <h4 className="text-2xl font-black text-[#0F766E] mt-1 tabular-nums">
-                {formatPKR(additionalChargesReport.totalAdditionalCharges)}
+                {formatPKR(hasSvcFilters ? additionalChargesReport.filteredTotalCharges : additionalChargesReport.totalAdditionalCharges)}
               </h4>
               <p className="text-[10px] text-teal-700 font-semibold mt-1 tabular-nums">
-                {additionalChargesReport.totalEntries} service charge{additionalChargesReport.totalEntries !== 1 ? 's' : ''} recorded
+                {additionalChargesReport.entries.length} matching service charge{additionalChargesReport.entries.length !== 1 ? 's' : ''}
               </p>
             </div>
 
@@ -652,7 +1603,7 @@ export const ReportsAnalytics: React.FC = () => {
                 {formatPKR(financialMetrics.netSales)}
               </h4>
               <p className="text-[10px] text-emerald-200 mt-1">
-                Collected across {filteredSales.length} bill{filteredSales.length !== 1 ? 's' : ''}
+                Collected across {dateFilteredSales.length} bill{dateFilteredSales.length !== 1 ? 's' : ''}
                 {financialMetrics.udhaarRecovered > 0.01 ? ` + ${formatPKR(financialMetrics.udhaarRecovered, false)} Udhaar` : ''}
               </p>
             </div>
@@ -741,7 +1692,7 @@ export const ReportsAnalytics: React.FC = () => {
             </div>
             {additionalChargesReport.entries.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-400">
-                No additional service charges recorded in the selected period.
+                No additional service charges matching your filters.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -786,41 +1737,189 @@ export const ReportsAnalytics: React.FC = () => {
         </div>
       )}
 
-      {/* Tab 2: Medicine-Wise Sales & Profit Margins */}
+      {/* Tab 3: Medicine-Wise Sales & Profit Margins (With Generic Name + Multi-Criteria Filters) */}
       {reportTab === 'sales' && (
         <div className="pro-card overflow-hidden">
           <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-            <h4 className="font-bold text-slate-900 text-sm">
-              Formulation Performance &amp; Margin Contribution Ranking
-            </h4>
-            <span className="text-xs text-slate-500">
-              Sorted by Gross Sales Revenue
-            </span>
+            <div>
+              <h4 className="font-bold text-slate-900 text-sm">
+                Formulation Performance &amp; Margin Contribution Ranking
+              </h4>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Showing {medicineSalesAnalysis.items.length} of {medicineSalesAnalysis.totalUniqueCount} item{medicineSalesAnalysis.totalUniqueCount !== 1 ? 's' : ''} · {rankSortLabelMap[rankSort]}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {hasRankFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRankSearch('');
+                    setRankCategoryFilter('All');
+                    setRankTypeFilter('All');
+                    setRankMinPrice('');
+                    setRankMaxPrice('');
+                    setRankMinUnits('');
+                    setRankMarginTier('all');
+                    setRankSort('revenue_desc');
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Reset Filters
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleExportRankingCSV}
+                disabled={medicineSalesAnalysis.items.length === 0}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" /> Export Ranking CSV
+              </button>
+            </div>
+          </div>
+
+          {/* Comprehensive Filter & Sort Controls (Items, Generic, Category, Type, Price, Units, Margin, Sort) */}
+          <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={rankSearch}
+                  onChange={e => setRankSearch(e.target.value)}
+                  placeholder="Search medicine, generic, category..."
+                  aria-label="Search medicine or generic name"
+                  className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[38px]"
+                />
+              </div>
+
+              <select
+                value={rankCategoryFilter}
+                onChange={e => setRankCategoryFilter(e.target.value)}
+                aria-label="Filter by medicine category"
+                className="min-h-[38px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="All">All Categories</option>
+                {allCategories.map(cat => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={rankTypeFilter}
+                onChange={e => setRankTypeFilter(e.target.value)}
+                aria-label="Filter by dosage type"
+                className="min-h-[38px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="All">All Dosage Types</option>
+                {allMedicineTypes.map(t => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+
+              <div className="relative">
+                <ArrowUpDown className="w-3.5 h-3.5 text-[#0F766E] absolute left-2.5 top-2.5 pointer-events-none" />
+                <select
+                  value={rankSort}
+                  onChange={e => setRankSort(e.target.value as RankingSortKey)}
+                  aria-label="Sort formulations"
+                  className="w-full min-h-[38px] pl-8 pr-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                >
+                  <option value="revenue_desc">Sort: Revenue (High → Low)</option>
+                  <option value="revenue_asc">Sort: Revenue (Low → High)</option>
+                  <option value="qty_desc">Sort: Units Sold (High → Low)</option>
+                  <option value="qty_asc">Sort: Units Sold (Low → High)</option>
+                  <option value="profit_desc">Sort: Gross Profit (High → Low)</option>
+                  <option value="profit_asc">Sort: Gross Profit (Low → High)</option>
+                  <option value="margin_desc">Sort: Margin % (High → Low)</option>
+                  <option value="margin_asc">Sort: Margin % (Low → High)</option>
+                  <option value="price_desc">Sort: Unit Price (High → Low)</option>
+                  <option value="price_asc">Sort: Unit Price (Low → High)</option>
+                  <option value="name_asc">Sort: Medicine Name (A–Z)</option>
+                  <option value="generic_asc">Sort: Generic Name (A–Z)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <input
+                type="number"
+                min="0"
+                value={rankMinPrice}
+                onChange={e => setRankMinPrice(e.target.value)}
+                placeholder="Min Unit Price (Rs.)"
+                aria-label="Minimum unit price"
+                className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+              />
+              <input
+                type="number"
+                min="0"
+                value={rankMaxPrice}
+                onChange={e => setRankMaxPrice(e.target.value)}
+                placeholder="Max Unit Price (Rs.)"
+                aria-label="Maximum unit price"
+                className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+              />
+              <input
+                type="number"
+                min="0"
+                value={rankMinUnits}
+                onChange={e => setRankMinUnits(e.target.value)}
+                placeholder="Min Units Sold (e.g. 5)"
+                aria-label="Minimum units sold"
+                className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+              />
+              <select
+                value={rankMarginTier}
+                onChange={e => setRankMarginTier(e.target.value as any)}
+                aria-label="Filter by margin percentage tier"
+                className="min-h-[36px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="all">All Margin Tiers</option>
+                <option value="high">High Margin (≥ 40%)</option>
+                <option value="medium">Standard Margin (15% – 40%)</option>
+                <option value="low">Low Margin (0% – 15%)</option>
+                <option value="loss">Negative / Loss (&lt; 0%)</option>
+              </select>
+            </div>
           </div>
 
           {/* Mobile Ranking Cards */}
           <div className="md:hidden divide-y divide-slate-100">
-            {medicineSalesRanking.length === 0 ? (
+            {medicineSalesAnalysis.items.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-400">
-                No sales found for the selected date range.
+                No formulations matched your filters for the selected date range.
               </div>
             ) : (
-              medicineSalesRanking.map((m, idx) => {
-                const marginPct = m.revenue > 0 ? ((m.profit / m.revenue) * 100).toFixed(1) : '0';
+              medicineSalesAnalysis.items.map((m, idx) => {
+                const marginPct = m.marginPct.toFixed(1);
                 return (
-                  <div key={idx} className="p-3.5 space-y-2 text-xs">
+                  <div key={m.medicineId} className="p-3.5 space-y-2 text-xs">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <span className="text-[10px] font-bold text-[#0F766E] uppercase">Rank #{idx + 1}</span>
                         <p className="font-bold text-slate-900 text-sm truncate">{m.name}</p>
+                        <p className="text-[11px] text-teal-700 font-medium truncate">
+                          Generic: {m.genericName || '—'}
+                          {m.category ? ` · ${m.category}` : ''}
+                        </p>
                       </div>
                       <span className="px-2 py-0.5 rounded-full bg-teal-50 text-[#0F766E] border border-teal-200 font-mono font-bold text-[10px] shrink-0 tabular-nums">
                         {marginPct}% Margin
                       </span>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2 rounded-xl border border-slate-100 tabular-nums">
+                    <div className="grid grid-cols-4 gap-2 bg-slate-50 p-2 rounded-xl border border-slate-100 tabular-nums">
                       <div>
-                        <span className="text-[10px] text-slate-400 block">Units Sold</span>
+                        <span className="text-[10px] text-slate-400 block">Unit Price</span>
+                        <span className="font-mono font-bold text-slate-800">{formatPKR(m.avgUnitPrice)}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Units</span>
                         <span className="font-bold text-slate-800">{m.quantity}</span>
                       </div>
                       <div>
@@ -840,51 +1939,214 @@ export const ReportsAnalytics: React.FC = () => {
 
           {/* Desktop Table */}
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
-                  <th className="p-3">Rank</th>
-                  <th className="p-3">Medicine Name</th>
-                  <th className="p-3 text-center">Units Dispensed</th>
-                  <th className="p-3 text-right">Revenue (PKR)</th>
-                  <th className="p-3 text-right">Cost (COGS)</th>
-                  <th className="p-3 text-right">Gross Profit (PKR)</th>
-                  <th className="p-3 text-right">Margin %</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 tabular-nums">
-                {medicineSalesRanking.map((m, idx) => {
-                  const marginPct = m.revenue > 0 ? ((m.profit / m.revenue) * 100).toFixed(1) : '0';
-                  return (
-                    <tr key={idx} className="hover:bg-slate-50">
-                      <td className="p-3 font-bold text-slate-400">#{idx + 1}</td>
-                      <td className="p-3 font-bold text-slate-900">{m.name}</td>
-                      <td className="p-3 text-center font-bold text-slate-800">{m.quantity}</td>
-                      <td className="p-3 text-right font-mono font-bold text-slate-900">{formatPKR(m.revenue)}</td>
-                      <td className="p-3 text-right font-mono text-slate-500">{formatPKR(m.cogs)}</td>
-                      <td className="p-3 text-right font-mono font-bold text-emerald-700">{formatPKR(m.profit)}</td>
-                      <td className="p-3 text-right font-mono font-semibold text-teal-800">{marginPct}%</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            {medicineSalesAnalysis.items.length === 0 ? (
+              <div className="p-10 text-center text-xs text-slate-400">
+                No formulations matched your filters for the selected date range.
+              </div>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+                    <th className="p-3">Rank</th>
+                    <th className="p-3">Medicine &amp; Generic Name</th>
+                    <th className="p-3">Category</th>
+                    <th className="p-3 text-right">Avg Price</th>
+                    <th className="p-3 text-center">Units Dispensed</th>
+                    <th className="p-3 text-right">Revenue (PKR)</th>
+                    <th className="p-3 text-right">Cost (COGS)</th>
+                    <th className="p-3 text-right">Gross Profit (PKR)</th>
+                    <th className="p-3 text-right">Margin %</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 tabular-nums">
+                  {medicineSalesAnalysis.items.map((m, idx) => {
+                    const marginPct = m.marginPct.toFixed(1);
+                    return (
+                      <tr key={m.medicineId} className="hover:bg-slate-50">
+                        <td className="p-3 font-bold text-slate-400">#{idx + 1}</td>
+                        <td className="p-3">
+                          <span className="font-bold text-slate-900 block">{m.name}</span>
+                          <span className="text-[11px] text-teal-700 font-medium block">
+                            Generic: {m.genericName || '—'}
+                            {m.medicineType ? ` · ${m.medicineType}` : ''}
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold whitespace-nowrap">
+                            {m.category}
+                          </span>
+                        </td>
+                        <td className="p-3 text-right font-mono text-slate-700">{formatPKR(m.avgUnitPrice)}</td>
+                        <td className="p-3 text-center font-bold text-slate-800">{m.quantity}</td>
+                        <td className="p-3 text-right font-mono font-bold text-slate-900">{formatPKR(m.revenue)}</td>
+                        <td className="p-3 text-right font-mono text-slate-500">{formatPKR(m.cogs)}</td>
+                        <td className="p-3 text-right font-mono font-bold text-emerald-700">{formatPKR(m.profit)}</td>
+                        <td className="p-3 text-right font-mono font-semibold text-teal-800">{marginPct}%</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-emerald-50/70 border-t-2 border-slate-200 font-black text-slate-900 tabular-nums">
+                    <td className="p-3" colSpan={4}>
+                      FILTERED TOTAL ({medicineSalesAnalysis.items.length} FORMULATIONS)
+                    </td>
+                    <td className="p-3 text-center">{medicineSalesAnalysis.totals.units}</td>
+                    <td className="p-3 text-right font-mono">{formatPKR(medicineSalesAnalysis.totals.revenue)}</td>
+                    <td className="p-3 text-right font-mono text-slate-600">{formatPKR(medicineSalesAnalysis.totals.cogs)}</td>
+                    <td className="p-3 text-right font-mono text-emerald-800">{formatPKR(medicineSalesAnalysis.totals.profit)}</td>
+                    <td className="p-3 text-right font-mono text-teal-900">{medicineSalesAnalysis.totals.marginPct}%</td>
+                  </tr>
+                </tfoot>
+              </table>
+            )}
           </div>
         </div>
       )}
 
-      {/* Tab 3: Inventory Valuation */}
+      {/* Tab 4: Inventory Valuation */}
       {reportTab === 'inventory' && (
         <div className="space-y-4">
+          {/* Inventory Valuation Filters */}
+          <div className="pro-card p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                <Filter className="w-4 h-4 text-[#0F766E]" />
+                <span>Filter Stock Valuation ({inventoryValuationAnalysis.items.length} of {inventoryValuationAnalysis.totalCatalogCount} medicines):</span>
+              </div>
+              <div className="flex items-center gap-2">
+                {hasInvFilters && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInvSearch('');
+                      setInvCategoryFilter('All');
+                      setInvTypeFilter('All');
+                      setInvStatusFilter('All');
+                      setInvMinPrice('');
+                      setInvMaxPrice('');
+                      setInvSort('retail_desc');
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> Reset
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleExportInventoryCSV}
+                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" /> Export Stock CSV
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
+              <div className="relative lg:col-span-2">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                <input
+                  type="text"
+                  value={invSearch}
+                  onChange={e => setInvSearch(e.target.value)}
+                  placeholder="Search medicine, generic, category..."
+                  className="w-full pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+                />
+              </div>
+
+              <select
+                value={invCategoryFilter}
+                onChange={e => setInvCategoryFilter(e.target.value)}
+                aria-label="Filter inventory by category"
+                className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="All">All Categories</option>
+                {allCategories.map(cat => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={invTypeFilter}
+                onChange={e => setInvTypeFilter(e.target.value)}
+                aria-label="Filter inventory by dosage type"
+                className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="All">All Dosage Types</option>
+                {allMedicineTypes.map(t => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={invStatusFilter}
+                onChange={e => setInvStatusFilter(e.target.value)}
+                aria-label="Filter inventory by stock status"
+                className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="All">All Stock Statuses</option>
+                <option value="available">In Stock</option>
+                <option value="low">Low Stock</option>
+                <option value="near_expiry">Near Expiry</option>
+                <option value="expired">Expired</option>
+                <option value="out_of_stock">Out of Stock</option>
+              </select>
+
+              <select
+                value={invSort}
+                onChange={e => setInvSort(e.target.value as InventorySortKey)}
+                aria-label="Sort inventory valuation"
+                className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="retail_desc">Sort: Retail Value High</option>
+                <option value="cost_desc">Sort: Cost Value High</option>
+                <option value="profit_desc">Sort: Profit Value High</option>
+                <option value="qty_desc">Sort: Qty High → Low</option>
+                <option value="qty_asc">Sort: Qty Low → High</option>
+                <option value="price_desc">Sort: Sale Price High</option>
+                <option value="price_asc">Sort: Sale Price Low</option>
+                <option value="name_asc">Sort: Medicine (A–Z)</option>
+                <option value="generic_asc">Sort: Generic (A–Z)</option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <input
+                type="number"
+                min="0"
+                value={invMinPrice}
+                onChange={e => setInvMinPrice(e.target.value)}
+                placeholder="Min Sale Price (Rs.)"
+                aria-label="Minimum stock sale price"
+                className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+              />
+              <input
+                type="number"
+                min="0"
+                value={invMaxPrice}
+                onChange={e => setInvMaxPrice(e.target.value)}
+                placeholder="Max Sale Price (Rs.)"
+                aria-label="Maximum stock sale price"
+                className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+              />
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="p-4 pro-card">
               <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                 Current Inventory Cost Valuation
               </span>
               <h4 className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
-                {formatPKR(financialMetrics.inventoryCost)}
+                {formatPKR(inventoryValuationAnalysis.totals.costVal)}
               </h4>
-              <span className="text-[10px] text-slate-400">Working capital locked in active batches</span>
+              <span className="text-[10px] text-slate-400">
+                Working capital locked across {inventoryValuationAnalysis.totals.qty.toLocaleString()} units
+              </span>
             </div>
 
             <div className="p-4 pro-card">
@@ -892,7 +2154,7 @@ export const ReportsAnalytics: React.FC = () => {
                 Current Inventory Retail Valuation
               </span>
               <h4 className="text-2xl font-black text-[#0F766E] mt-1 tabular-nums">
-                {formatPKR(financialMetrics.inventoryRetail)}
+                {formatPKR(inventoryValuationAnalysis.totals.retailVal)}
               </h4>
               <span className="text-[10px] text-slate-400">Expected revenue when fully dispensed</span>
             </div>
@@ -902,17 +2164,185 @@ export const ReportsAnalytics: React.FC = () => {
                 Unrealized Stock Profit
               </span>
               <h4 className="text-2xl font-black text-emerald-700 mt-1 tabular-nums">
-                {formatPKR(financialMetrics.potentialProfitInStock)}
+                {formatPKR(inventoryValuationAnalysis.totals.potentialProfit)}
               </h4>
               <span className="text-[10px] text-slate-400">Projected inventory margin</span>
             </div>
           </div>
+
+          {/* Item-Wise Stock Valuation Table */}
+          <div className="pro-card overflow-hidden">
+            <div className="p-4 border-b border-slate-200">
+              <h4 className="font-bold text-slate-900 text-sm">
+                Medicine &amp; Generic Stock Valuation Breakdown ({inventoryValuationAnalysis.items.length})
+              </h4>
+            </div>
+            {inventoryValuationAnalysis.items.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">
+                No medicines matched your stock valuation filters.
+              </div>
+            ) : (
+              <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+                    <tr>
+                      <th className="p-3">Medicine &amp; Generic Name</th>
+                      <th className="p-3">Category</th>
+                      <th className="p-3 text-center">Status</th>
+                      <th className="p-3 text-center">Qty</th>
+                      <th className="p-3 text-right">Cost / Unit</th>
+                      <th className="p-3 text-right">Sale / Unit</th>
+                      <th className="p-3 text-right">Total Cost</th>
+                      <th className="p-3 text-right">Total Retail</th>
+                      <th className="p-3 text-right">Unrealized Profit</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 tabular-nums">
+                    {inventoryValuationAnalysis.items.map(r => (
+                      <tr key={r.id} className="hover:bg-slate-50">
+                        <td className="p-3">
+                          <span className="font-bold text-slate-900 block">{r.name}</span>
+                          <span className="text-[11px] text-teal-700 font-medium block">
+                            Generic: {r.genericName || '—'}
+                            {r.medicineType ? ` · ${r.medicineType}` : ''}
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold whitespace-nowrap">
+                            {r.category}
+                          </span>
+                        </td>
+                        <td className="p-3 text-center">
+                          <span className={`px-2 py-0.5 rounded-md text-[10px] whitespace-nowrap ${r.badgeBg}`}>
+                            {r.statusLabel}
+                          </span>
+                        </td>
+                        <td className="p-3 text-center font-bold text-slate-800">{r.qty}</td>
+                        <td className="p-3 text-right font-mono text-slate-500">{formatPKR(r.unitCostPrice)}</td>
+                        <td className="p-3 text-right font-mono font-semibold text-slate-800">{formatPKR(r.unitSalePrice)}</td>
+                        <td className="p-3 text-right font-mono text-slate-700">{formatPKR(r.costVal)}</td>
+                        <td className="p-3 text-right font-mono font-bold text-[#0F766E]">{formatPKR(r.retailVal)}</td>
+                        <td className="p-3 text-right font-mono font-bold text-emerald-700">{formatPKR(r.potentialProfit)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
-      {/* Tab 4: Procurement & Vendor Balances */}
+      {/* Tab 5: Procurement & Vendor Balances */}
       {reportTab === 'purchases' && (
         <div className="space-y-4">
+          {/* Procurement Filters */}
+          <div className="pro-card p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                <Filter className="w-4 h-4 text-[#0F766E]" />
+                <span>Filter Procurement &amp; Vendor Ledger:</span>
+              </div>
+              <div className="flex items-center gap-2">
+                {hasPoFilters && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPoSearch('');
+                      setPoSupplierFilter('All');
+                      setPoStatusFilter('All');
+                      setPoMinAmount('');
+                      setPoMaxAmount('');
+                      setPoSort('date_desc');
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> Reset
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleExportPurchasesCSV}
+                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" /> Export CSV
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
+              <div className="relative lg:col-span-2">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                <input
+                  type="text"
+                  value={poSearch}
+                  onChange={e => setPoSearch(e.target.value)}
+                  placeholder="Search supplier, PO #, invoice, medicine, generic..."
+                  className="w-full pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+                />
+              </div>
+
+              <select
+                value={poSupplierFilter}
+                onChange={e => setPoSupplierFilter(e.target.value)}
+                aria-label="Filter by supplier"
+                className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="All">All Suppliers</option>
+                {(suppliers || []).map(s => (
+                  <option key={s.id} value={s.id}>
+                    {s.companyName}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={poStatusFilter}
+                onChange={e => setPoStatusFilter(e.target.value)}
+                aria-label="Filter by purchase payment status"
+                className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="All">All PO Statuses</option>
+                <option value="Paid">Paid</option>
+                <option value="Partial">Partial</option>
+                <option value="Pending">Pending</option>
+              </select>
+
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min="0"
+                  value={poMinAmount}
+                  onChange={e => setPoMinAmount(e.target.value)}
+                  placeholder="Min Rs."
+                  aria-label="Minimum purchase amount"
+                  className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  value={poMaxAmount}
+                  onChange={e => setPoMaxAmount(e.target.value)}
+                  placeholder="Max Rs."
+                  aria-label="Maximum purchase amount"
+                  className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+                />
+              </div>
+
+              <select
+                value={poSort}
+                onChange={e => setPoSort(e.target.value as PurchaseSortKey)}
+                aria-label="Sort purchase orders"
+                className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+              >
+                <option value="date_desc">Sort: Latest PO</option>
+                <option value="amount_desc">Amount: High → Low</option>
+                <option value="amount_asc">Amount: Low → High</option>
+                <option value="balance_desc">Balance Due High</option>
+              </select>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="p-4 pro-card">
               <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
@@ -933,6 +2363,68 @@ export const ReportsAnalytics: React.FC = () => {
               </h4>
               <span className="text-[10px] text-slate-400">Due from regular patient clinic accounts</span>
             </div>
+          </div>
+
+          {/* Filtered Purchase Orders Table */}
+          <div className="pro-card overflow-hidden">
+            <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-bold text-slate-900 text-sm">
+                Filtered Purchase Orders ({procurementAnalysis.filteredPOs.length})
+              </h4>
+              <span className="text-xs font-mono font-semibold text-slate-600 tabular-nums">
+                Total: {formatPKR(procurementAnalysis.poTotalAmount)} · Paid: {formatPKR(procurementAnalysis.poTotalPaid)} · Due: {formatPKR(procurementAnalysis.poTotalBalance)}
+              </span>
+            </div>
+            {procurementAnalysis.filteredPOs.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-400">
+                No purchase orders recorded matching the selected filters.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+                      <th className="p-3">PO #</th>
+                      <th className="p-3">Date</th>
+                      <th className="p-3">Supplier</th>
+                      <th className="p-3">Invoice #</th>
+                      <th className="p-3 text-center">Items</th>
+                      <th className="p-3 text-center">Status</th>
+                      <th className="p-3 text-right">Total</th>
+                      <th className="p-3 text-right">Paid</th>
+                      <th className="p-3 text-right">Balance Due</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 tabular-nums">
+                    {procurementAnalysis.filteredPOs.map(po => (
+                      <tr key={po.id} className="hover:bg-slate-50">
+                        <td className="p-3 font-mono font-bold text-[#0F766E]">{po.purchaseNumber}</td>
+                        <td className="p-3 font-mono text-[11px] text-slate-600">{po.purchaseDate}</td>
+                        <td className="p-3 font-bold text-slate-900">{po.supplierName}</td>
+                        <td className="p-3 font-mono text-slate-600">{po.invoiceNumber}</td>
+                        <td className="p-3 text-center font-semibold text-slate-700">{(po.items || []).length}</td>
+                        <td className="p-3 text-center">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              po.paymentStatus === 'Paid'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : po.paymentStatus === 'Partial'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-rose-100 text-rose-800'
+                            }`}
+                          >
+                            {po.paymentStatus}
+                          </span>
+                        </td>
+                        <td className="p-3 text-right font-mono font-bold text-slate-900">{formatPKR(po.totalAmount)}</td>
+                        <td className="p-3 text-right font-mono text-emerald-700">{formatPKR(po.paidAmount)}</td>
+                        <td className="p-3 text-right font-mono font-bold text-rose-700">{formatPKR(po.balanceAmount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
