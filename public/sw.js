@@ -1,7 +1,11 @@
-const CACHE_NAME = 'pharmacare-cache-v42';
+const CACHE_NAME = 'pharmacare-cache-v43';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/icon.svg',
+  '/pwa-192x192.png',
+  '/pwa-512x512.png',
+  '/pwa-maskable-512x512.png',
+  '/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {

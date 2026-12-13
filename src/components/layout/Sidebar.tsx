@@ -27,9 +27,13 @@ import {
   BadgeDollarSign,
   Cog,
   X,
+  Download,
+  Smartphone,
+  Monitor,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useStore } from '../../context/StoreContext';
+import { usePWAInstall } from '../../hooks/usePWAInstall';
 
 export type NavTab =
   | 'dashboard'
@@ -79,6 +83,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { currentUser, isAdmin, isOwner, logout } = useAuth();
   const { settings, notifications, medicines, customers } = useStore();
+  const { canPromptInstall, isInstalled, isIOS, install } = usePWAInstall();
+  const [showInstallModal, setShowInstallModal] = useState(false);
 
   const visibleNotifs = isAdmin
     ? notifications || []
@@ -301,6 +307,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const handleNavigate = (tab: NavTab) => {
     onSelectTab(tab);
     onClose();
+  };
+
+  const handleDownloadApp = async () => {
+    if (canPromptInstall) {
+      const outcome = await install();
+      if (outcome === 'unavailable') {
+        setShowInstallModal(true);
+      }
+    } else {
+      setShowInstallModal(true);
+    }
   };
 
   const badgeToneClass = (tone?: 'amber' | 'rose' | 'emerald') => {
@@ -549,6 +566,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Clean Footer */}
         <div className="p-3 border-t border-white/[0.07] bg-[#091418] space-y-2 shrink-0">
+          {!isInstalled && (
+            <button
+              type="button"
+              onClick={handleDownloadApp}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 transition-colors cursor-pointer min-h-[42px]"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>Download App</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={logout}
@@ -558,6 +585,95 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         </div>
       </aside>
+
+      {/* Install / Download App Guide Modal (fallback when browser prompt is unavailable, e.g. iOS Safari or Desktop Firefox) */}
+      {showInstallModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowInstallModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-[#0B191E] text-white flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-slate-950 shrink-0">
+                  <Download className="w-4 h-4 stroke-[2.5]" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-extrabold truncate">
+                    Install {String(settings?.storeName || 'PharmaCare Pro')} App
+                  </h3>
+                  <p className="text-[11px] text-emerald-300 truncate">
+                    Works for Admin &amp; Staff accounts · Offline POS ready
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInstallModal(false)}
+                aria-label="Close install instructions"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs text-slate-700">
+              {isIOS ? (
+                <div className="p-3.5 rounded-xl bg-teal-50 border border-teal-200 space-y-2">
+                  <p className="font-bold text-slate-900 flex items-center gap-2">
+                    <Smartphone className="w-4 h-4 text-[#0F766E]" />
+                    Install on iPhone / iPad (Safari)
+                  </p>
+                  <ol className="list-decimal list-inside space-y-1.5 text-slate-700 leading-relaxed">
+                    <li>
+                      Tap the <strong>Share</strong> icon in Safari&apos;s toolbar.
+                    </li>
+                    <li>
+                      Scroll down and tap <strong>Add to Home Screen</strong>.
+                    </li>
+                    <li>
+                      Tap <strong>Add</strong> to launch PharmaCare Pro from your home screen.
+                    </li>
+                  </ol>
+                </div>
+              ) : (
+                <>
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                    <p className="font-bold text-slate-900 flex items-center gap-2">
+                      <Monitor className="w-4 h-4 text-[#0F766E]" />
+                      Desktop (Windows / Mac — Chrome or Edge)
+                    </p>
+                    <p className="text-slate-600 leading-relaxed">
+                      Click the <strong>Install</strong> icon on the right side of your browser&apos;s address bar, or open browser menu (&vellip;) &rarr; <strong>Install PharmaCare Pro</strong> (or <strong>Cast, save, and share &rarr; Install page as app</strong>).
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+                    <p className="font-bold text-slate-900 flex items-center gap-2">
+                      <Smartphone className="w-4 h-4 text-[#0F766E]" />
+                      Android Phone / Tablet (Chrome)
+                    </p>
+                    <p className="text-slate-600 leading-relaxed">
+                      Open Chrome menu (&vellip;) &rarr; tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.
+                    </p>
+                  </div>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowInstallModal(false)}
+                className="w-full py-2.5 rounded-xl bg-[#0F766E] hover:bg-teal-800 text-white font-bold text-xs transition-colors cursor-pointer"
+              >
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };
