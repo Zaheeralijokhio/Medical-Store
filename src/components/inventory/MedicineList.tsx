@@ -28,6 +28,7 @@ import {
   PackageX,
   Boxes,
   Wallet,
+  History,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useStore } from '../../context/StoreContext';
@@ -39,9 +40,14 @@ import {
   getFefoBatches,
   getStoreTodayDateStr,
 } from '../../utils/helpers';
+import {
+  computeMedicinePurchaseSummaryMap,
+  EMPTY_MEDICINE_PURCHASE_SUMMARY,
+} from '../../utils/purchaseTracking';
 import { MedicineModal } from './MedicineModal';
 import { BatchManagerModal } from './BatchManagerModal';
 import { BulkImportModal } from './BulkImportModal';
+import { MedicinePurchaseHistoryModal } from './MedicinePurchaseHistoryModal';
 import { NavTab } from '../layout/Sidebar';
 
 interface MedicineListProps {
@@ -401,6 +407,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
   const { currentUser, isAdmin } = useAuth();
   const {
     medicines,
+    purchases,
     deleteMedicine,
     updateMedicine,
     addBatch,
@@ -420,7 +427,9 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [selectedManufacturer, setSelectedManufacturer] = useState<string>('All');
   const [selectedStatus, setSelectedStatus] = useState<string>('All');
-  const [sortBy, setSortBy] = useState<'name' | 'stock' | 'price' | 'expiry'>('name');
+  const [sortBy, setSortBy] = useState<
+    'name' | 'stock' | 'price' | 'expiry' | 'purchasedQty' | 'purchasedAmount'
+  >('name');
   const [sortAsc, setSortAsc] = useState<boolean>(true);
 
   // Multi-select for instant POS selling: medicineId -> quantity
@@ -435,6 +444,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
   const [medicineToEdit, setMedicineToEdit] = useState<Medicine | null>(null);
   const [showBatchModal, setShowBatchModal] = useState(false);
   const [selectedMedForBatches, setSelectedMedForBatches] = useState<Medicine | null>(null);
+  const [selectedMedForPurchaseHistory, setSelectedMedForPurchaseHistory] = useState<Medicine | null>(null);
   const [showImportModal, setShowImportModal] = useState(false);
   const [quickStockMed, setQuickStockMed] = useState<Medicine | null>(null);
   const [stockToast, setStockToast] = useState<string | null>(null);
@@ -448,6 +458,19 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
   // Allow adding, editing, managing batches and deleting medicines for both Owner and Staff
   const canModifyPrices = true;
   const canDeleteMedicine = true;
+  const perms = currentUser?.permissions;
+  const canViewPurchaseHistory =
+    isAdmin ||
+    perms?.canViewInventory !== false ||
+    currentUser?.role === 'pharmacist' ||
+    Boolean(perms?.canManagePurchases);
+
+  const purchaseSummaryByMedicine = useMemo(() => {
+    if (!canViewPurchaseHistory) return {};
+    return computeMedicinePurchaseSummaryMap(purchases, {
+      storeId: currentUser?.storeId,
+    });
+  }, [purchases, currentUser?.storeId, canViewPurchaseHistory]);
 
   const getFixedPrice = (med: Medicine): number => {
     if (med.fixedSalePrice !== undefined && med.fixedSalePrice > 0) {
@@ -513,6 +536,14 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
         const expA = (a.batches || [])[0]?.expiryDate || '9999-99-99';
         const expB = (b.batches || [])[0]?.expiryDate || '9999-99-99';
         comparison = expA.localeCompare(expB);
+      } else if (sortBy === 'purchasedQty') {
+        const qtyA = purchaseSummaryByMedicine[a.id]?.totalPurchasedQty || 0;
+        const qtyB = purchaseSummaryByMedicine[b.id]?.totalPurchasedQty || 0;
+        comparison = qtyA - qtyB;
+      } else if (sortBy === 'purchasedAmount') {
+        const amtA = purchaseSummaryByMedicine[a.id]?.totalPurchaseAmount || 0;
+        const amtB = purchaseSummaryByMedicine[b.id]?.totalPurchaseAmount || 0;
+        comparison = amtA - amtB;
       }
       return sortAsc ? comparison : -comparison;
     });
@@ -525,6 +556,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
     settings.expiryAlertDays,
     sortBy,
     sortAsc,
+    purchaseSummaryByMedicine,
   ]);
 
   const inventorySummary = useMemo(() => {
@@ -643,7 +675,9 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
     setEditingPriceMedId(null);
   };
 
-  const toggleSort = (field: 'name' | 'stock' | 'price' | 'expiry') => {
+  const toggleSort = (
+    field: 'name' | 'stock' | 'price' | 'expiry' | 'purchasedQty' | 'purchasedAmount'
+  ) => {
     if (sortBy === field) {
       setSortAsc(!sortAsc);
     } else {
@@ -1212,6 +1246,41 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
                       </div>
                     )}
                   </div>
+
+                  {/* Medicine-Wise Purchase Totals & Clickable Purchase Details (Mobile/Tablet) */}
+                  {canViewPurchaseHistory && (() => {
+                    const medPurchaseSummary =
+                      purchaseSummaryByMedicine[med.id] || EMPTY_MEDICINE_PURCHASE_SUMMARY;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedMedForPurchaseHistory(med)}
+                        className="col-span-2 mt-0.5 pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2 text-left hover:bg-teal-50/70 rounded-lg px-1.5 py-1 transition-colors"
+                        title="Open Medicine Purchase Details"
+                      >
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">
+                            Total Purchased Qty
+                          </span>
+                          <strong className="font-mono font-bold text-xs text-slate-900 tabular-nums">
+                            {medPurchaseSummary.totalPurchasedQty.toLocaleString()}
+                          </strong>
+                        </div>
+                        <div className="min-w-0 text-center">
+                          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">
+                            Total Purchase Amount
+                          </span>
+                          <strong className="font-mono font-bold text-xs text-[#0F766E] tabular-nums">
+                            {formatPKR(medPurchaseSummary.totalPurchaseAmount)}
+                          </strong>
+                        </div>
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold shrink-0">
+                          <History className="w-3 h-3 shrink-0" />
+                          <span>Details</span>
+                        </span>
+                      </button>
+                    );
+                  })()}
                 </div>
 
                 {/* Bottom Colorful Action Buttons Row (Zero Overflow on Mobile & Tablet) */}
@@ -1309,9 +1378,9 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
         )}
       </div>
 
-      {/* DESKTOP SORTABLE TABLE (>=1024px) — Fluid & Responsive with Zero Bottom Scrollbar */}
+      {/* DESKTOP SORTABLE TABLE (>=1024px) */}
       <div className="hidden lg:block pro-card rounded-2xl overflow-hidden w-full max-w-full">
-        <div className="w-full overflow-x-hidden">
+        <div className="w-full overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="border-b border-slate-200 bg-[#0B191E] text-slate-200 font-semibold text-[10.5px] 2xl:text-[11px] tracking-wide">
@@ -1345,6 +1414,24 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
                 <th className="hidden xl:table-cell py-3 px-1.5 2xl:px-3 whitespace-nowrap">
                   Manufacturer
                 </th>
+                <th
+                  onClick={() => toggleSort('purchasedQty')}
+                  className="py-3 px-1.5 2xl:px-2.5 text-center cursor-pointer hover:bg-white/5 transition-colors whitespace-nowrap"
+                >
+                  <div className="flex items-center justify-center gap-0.5">
+                    <span>Total Purchased Qty</span>
+                    <ArrowUpDown className="w-3 h-3 text-emerald-400/80 shrink-0" />
+                  </div>
+                </th>
+                <th
+                  onClick={() => toggleSort('purchasedAmount')}
+                  className="py-3 px-1.5 2xl:px-2.5 text-right cursor-pointer hover:bg-white/5 transition-colors whitespace-nowrap"
+                >
+                  <div className="flex items-center justify-end gap-0.5">
+                    <span>Total Purchase Amount</span>
+                    <ArrowUpDown className="w-3 h-3 text-emerald-400/80 shrink-0" />
+                  </div>
+                </th>
                 <th className="py-3 px-1.5 2xl:px-2.5 text-center whitespace-nowrap">Batches</th>
                 <th
                   onClick={() => toggleSort('stock')}
@@ -1372,7 +1459,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
             <tbody className="divide-y divide-slate-100 bg-white">
               {filteredMedicines.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-14 text-center text-slate-400">
+                  <td colSpan={11} className="py-14 text-center text-slate-400">
                     <Pill className="w-8 h-8 mx-auto mb-2 opacity-25" />
                     <p className="text-xs font-medium text-slate-500">
                       No medicines matching the selected criteria.
@@ -1388,6 +1475,8 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
                   const checkedQty = selectedForSale[med.id] || 1;
                   const canSell = getFefoBatches(med).reduce((s, b) => s + b.quantity, 0) > 0;
                   const batchCount = (med.batches || []).length;
+                  const medPurchaseSummary =
+                    purchaseSummaryByMedicine[med.id] || EMPTY_MEDICINE_PURCHASE_SUMMARY;
                   const isLowOrOut =
                     statusInfo.status === 'low' ||
                     statusInfo.status === 'out_of_stock' ||
@@ -1474,6 +1563,51 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
                         <span className="text-slate-700 font-medium block text-[11px] 2xl:text-xs max-w-[84px] 2xl:max-w-[140px] break-words leading-snug">
                           {med.manufacturer || '-'}
                         </span>
+                      </td>
+
+                      {/* Total Purchased Qty */}
+                      <td className="py-2.5 px-1.5 2xl:px-2.5 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          disabled={!canViewPurchaseHistory}
+                          onClick={() => canViewPurchaseHistory && setSelectedMedForPurchaseHistory(med)}
+                          className="inline-flex flex-col items-center justify-center px-2 py-1 rounded-lg hover:bg-teal-50/80 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                          title={
+                            canViewPurchaseHistory
+                              ? 'Click to view purchase details'
+                              : 'Purchase details restricted by permissions'
+                          }
+                        >
+                          <span className="text-xs 2xl:text-[13px] font-black font-mono tabular-nums text-slate-900">
+                            {medPurchaseSummary.totalPurchasedQty.toLocaleString()}
+                          </span>
+                          <span className="text-[9.5px] 2xl:text-[10px] text-slate-400 font-medium">
+                            {medPurchaseSummary.transactionCount}{' '}
+                            {medPurchaseSummary.transactionCount === 1 ? 'PO' : 'POs'}
+                          </span>
+                        </button>
+                      </td>
+
+                      {/* Total Purchase Amount */}
+                      <td className="py-2.5 px-1.5 2xl:px-2.5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          disabled={!canViewPurchaseHistory}
+                          onClick={() => canViewPurchaseHistory && setSelectedMedForPurchaseHistory(med)}
+                          className="inline-flex flex-col items-end justify-center px-2 py-1 rounded-lg hover:bg-teal-50/80 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                          title={
+                            canViewPurchaseHistory
+                              ? 'Click to view purchase details'
+                              : 'Purchase details restricted by permissions'
+                          }
+                        >
+                          <span className="font-mono font-bold text-[11.5px] 2xl:text-xs text-[#0F766E] tabular-nums">
+                            {formatPKR(medPurchaseSummary.totalPurchaseAmount)}
+                          </span>
+                          <span className="text-[9.5px] 2xl:text-[10px] text-indigo-600 font-semibold">
+                            Purchase Details
+                          </span>
+                        </button>
                       </td>
 
                       {/* Interactive Colorful Batch Button */}
@@ -1675,6 +1809,18 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
                             <span>+ Stock</span>
                           </button>
 
+                          {/* Purchase Details Button */}
+                          {canViewPurchaseHistory && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedMedForPurchaseHistory(med)}
+                              className="p-1 2xl:p-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-600 hover:border-indigo-600 text-indigo-700 hover:text-white transition-all shadow-2xs shrink-0"
+                              title="Purchase Details & History"
+                            >
+                              <History className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
                           {/* Edit Formulation */}
                           {canModifyPrices ? (
                             <button
@@ -1781,6 +1927,21 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
       <BulkImportModal
         isOpen={showImportModal}
         onClose={() => setShowImportModal(false)}
+      />
+
+      {/* Medicine-Wise Purchase History Modal */}
+      <MedicinePurchaseHistoryModal
+        isOpen={!!selectedMedForPurchaseHistory}
+        medicine={selectedMedForPurchaseHistory}
+        summary={
+          selectedMedForPurchaseHistory
+            ? purchaseSummaryByMedicine[selectedMedForPurchaseHistory.id] || {
+                ...EMPTY_MEDICINE_PURCHASE_SUMMARY,
+                medicineId: selectedMedForPurchaseHistory.id,
+              }
+            : null
+        }
+        onClose={() => setSelectedMedForPurchaseHistory(null)}
       />
     </div>
   );
