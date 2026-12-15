@@ -7,7 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Pill, Plus, Calendar, DollarSign, Barcode, MapPin, Lock, CheckCircle2 } from 'lucide-react';
 import { Medicine, MedicineType } from '../../types/pharmacy';
 import { useStore } from '../../context/StoreContext';
-import { formatPKR } from '../../utils/helpers';
+import { formatPKR, getStoreTodayDateStr } from '../../utils/helpers';
 
 interface MedicineModalProps {
   isOpen: boolean;
@@ -220,7 +220,7 @@ export const MedicineModal: React.FC<MedicineModalProps> = ({
           salePrice: parsedSale,
           wholesalePrice: !isNaN(parsedWholesale) && parsedWholesale >= 0 ? parsedWholesale : parsedSale,
           quantity: parsedQty,
-          mfgDate: mfgDate || new Date().toISOString().split('T')[0],
+          mfgDate: mfgDate || getStoreTodayDateStr(),
           expiryDate,
           supplierId: selectedSup?.id,
           supplierName: selectedSup?.companyName,

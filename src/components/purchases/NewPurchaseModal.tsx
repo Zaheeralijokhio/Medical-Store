@@ -20,7 +20,7 @@ import {
 import { useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
 import { PurchaseItem, PaymentMethod, MedicineType } from '../../types/pharmacy';
-import { formatPKR } from '../../utils/helpers';
+import { formatPKR, getStoreTodayDateStr } from '../../utils/helpers';
 
 interface NewPurchaseModalProps {
   isOpen: boolean;
@@ -39,7 +39,7 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
   // Supplier & General Purchase Details
   const [supplierId, setSupplierId] = useState(suppliers[0]?.id || '');
   const [supplierInvoiceNumber, setSupplierInvoiceNumber] = useState('');
-  const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split('T')[0]);
+  const [purchaseDate, setPurchaseDate] = useState(() => getStoreTodayDateStr());
   const [paymentStatus, setPaymentStatus] = useState<'Paid' | 'Partial' | 'Pending'>('Paid');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Bank Transfer');
   const [paidAmount, setPaidAmount] = useState<number>(0);
@@ -139,10 +139,8 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
       if (selectedMed) {
         item.medicineName = selectedMed.name;
         const b = selectedMed.batches[0];
-        if (b) {
-          item.purchasePrice = b.purchasePrice;
-          item.salePrice = b.salePrice;
-        }
+        item.purchasePrice = b ? b.purchasePrice : Number(selectedMed.fixedPurchasePrice || item.purchasePrice || 0);
+        item.salePrice = b ? b.salePrice : Number(selectedMed.fixedSalePrice || item.salePrice || 0);
       }
     }
 
@@ -168,7 +166,12 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
       companyName: 'Direct Wholesale Supplier',
     };
 
-    const actualPaid = paymentStatus === 'Paid' ? totalPurchaseAmount : paymentStatus === 'Pending' ? 0 : paidAmount;
+    const actualPaid =
+      paymentStatus === 'Paid'
+        ? totalPurchaseAmount
+        : paymentStatus === 'Pending'
+        ? 0
+        : Math.max(0, Math.min(totalPurchaseAmount, Number(paidAmount || 0)));
     const invNumber = supplierInvoiceNumber.trim() || `BILL-${Date.now().toString().slice(-5)}`;
 
     if (inwardMode === 'existing') {

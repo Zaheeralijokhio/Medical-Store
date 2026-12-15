@@ -1075,13 +1075,13 @@ export const ReportsAnalytics: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           {/* Date Range Selector */}
           <select
             value={dateRange}
             onChange={e => setDateRange(e.target.value as any)}
             aria-label="Report date range"
-            className="min-h-[40px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+            className="w-full sm:w-auto min-h-[42px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
           >
             <option value="today">Today</option>
             <option value="7days">This Week (Last 7 Days)</option>
@@ -1092,21 +1092,21 @@ export const ReportsAnalytics: React.FC = () => {
           </select>
 
           {dateRange === 'custom' && (
-            <div className="flex flex-wrap items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
+            <div className="w-full sm:w-auto grid grid-cols-[1fr_auto_1fr] sm:flex sm:flex-wrap items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs min-h-[42px]">
               <input
                 type="date"
                 value={customStartDate}
                 onChange={e => setCustomStartDate(e.target.value)}
                 aria-label="Start date"
-                className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-mono text-slate-700"
+                className="w-full min-w-0 bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] sm:text-xs font-mono text-slate-700"
               />
-              <span className="text-slate-400 font-bold">to</span>
+              <span className="text-slate-400 font-bold text-center">to</span>
               <input
                 type="date"
                 value={customEndDate}
                 onChange={e => setCustomEndDate(e.target.value)}
                 aria-label="End date"
-                className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-mono text-slate-700"
+                className="w-full min-w-0 bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] sm:text-xs font-mono text-slate-700"
               />
             </div>
           )}
@@ -1114,7 +1114,7 @@ export const ReportsAnalytics: React.FC = () => {
           <button
             type="button"
             onClick={handlePrimaryExport}
-            className="min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors"
+            className="flex-1 sm:flex-initial min-h-[42px] flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5 text-slate-500" /> Export Statement
           </button>
@@ -1122,7 +1122,7 @@ export const ReportsAnalytics: React.FC = () => {
           <button
             type="button"
             onClick={() => window.print()}
-            className="min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-xs shadow-xs transition-colors"
+            className="flex-1 sm:flex-initial min-h-[42px] flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-xs shadow-xs transition-colors whitespace-nowrap"
           >
             <Printer className="w-3.5 h-3.5" /> Print P&amp;L
           </button>
@@ -1157,17 +1157,17 @@ export const ReportsAnalytics: React.FC = () => {
       {reportTab === 'financial' && (
         <div className="space-y-4">
           {/* P&L Filters Bar */}
-          <div className="pro-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="pro-card p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
               <Filter className="w-4 h-4 text-[#0F766E]" />
               <span>Filter P&amp;L Analysis:</span>
             </div>
-            <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
+            <div className="grid grid-cols-1 xs:grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto lg:justify-end">
               <select
                 value={finPaymentFilter}
                 onChange={e => setFinPaymentFilter(e.target.value)}
                 aria-label="Filter by payment method"
-                className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                className="w-full sm:w-auto min-h-[40px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
               >
                 <option value="All">All Payment Modes</option>
                 <option value="Cash">Cash</option>
@@ -1182,7 +1182,7 @@ export const ReportsAnalytics: React.FC = () => {
                 value={finPayStatusFilter}
                 onChange={e => setFinPayStatusFilter(e.target.value)}
                 aria-label="Filter by bill payment status"
-                className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                className="w-full sm:w-auto min-h-[40px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
               >
                 <option value="All">All Payment Statuses</option>
                 <option value="Paid">Paid Bills</option>
@@ -1194,7 +1194,7 @@ export const ReportsAnalytics: React.FC = () => {
                 value={finStaffFilter}
                 onChange={e => setFinStaffFilter(e.target.value)}
                 aria-label="Filter by staff dispenser"
-                className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                className="w-full xs:col-span-2 sm:w-auto min-h-[40px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
               >
                 <option value="All">All Staff / Sellers</option>
                 {(staffMembers || []).map(u => (
@@ -1212,7 +1212,7 @@ export const ReportsAnalytics: React.FC = () => {
                     setFinPayStatusFilter('All');
                     setFinStaffFilter('All');
                   }}
-                  className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1"
+                  className="xs:col-span-2 sm:w-auto min-h-[40px] px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center justify-center gap-1"
                 >
                   <RotateCcw className="w-3.5 h-3.5" /> Reset
                 </button>
@@ -1340,7 +1340,7 @@ export const ReportsAnalytics: React.FC = () => {
                   Actual money collected (POS + Udhaar recoveries) vs unpaid credit receivable
                 </p>
               </div>
-              <div className="flex items-center gap-2 text-xs font-mono">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
                 <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
                   Collected: {formatPKR(paymentCollections.totalCollected)}
                 </span>
@@ -1351,14 +1351,14 @@ export const ReportsAnalytics: React.FC = () => {
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               {Object.entries(paymentCollections.byMethod).map(([method, amt]) => (
-                <div key={method} className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                  <span className="text-[10px] text-slate-500 uppercase font-semibold block">{method}</span>
-                  <span className="text-base font-black font-mono text-slate-900 mt-0.5 block tabular-nums">{formatPKR(amt)}</span>
+                <div key={method} className="p-3 bg-slate-50 rounded-xl border border-slate-100 min-w-0">
+                  <span className="text-[10px] text-slate-500 uppercase font-semibold block truncate">{method}</span>
+                  <span className="text-sm sm:text-base font-black font-mono text-slate-900 mt-0.5 block tabular-nums break-words">{formatPKR(amt)}</span>
                 </div>
               ))}
-              <div className="p-3 bg-rose-50/70 rounded-xl border border-rose-200/80">
-                <span className="text-[10px] text-rose-700 uppercase font-bold block">Credit Receivable</span>
-                <span className="text-base font-black font-mono text-rose-700 mt-0.5 block tabular-nums">
+              <div className="p-3 bg-rose-50/70 rounded-xl border border-rose-200/80 min-w-0">
+                <span className="text-[10px] text-rose-700 uppercase font-bold block truncate">Credit Receivable</span>
+                <span className="text-sm sm:text-base font-black font-mono text-rose-700 mt-0.5 block tabular-nums break-words">
                   {formatPKR(paymentCollections.unpaidCreditReceivable)}
                 </span>
               </div>
@@ -1376,22 +1376,22 @@ export const ReportsAnalytics: React.FC = () => {
                   Compare sales volume, COGS, and profit contribution across medicine categories
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+              <div className="flex flex-col xs:flex-row sm:flex-wrap items-stretch xs:items-center gap-2 w-full sm:w-auto">
+                <div className="relative flex-1 sm:flex-initial">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-3" />
                   <input
                     type="text"
                     value={finCategorySearch}
                     onChange={e => setFinCategorySearch(e.target.value)}
                     placeholder="Filter category..."
-                    className="pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+                    className="w-full sm:w-44 pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[38px]"
                   />
                 </div>
                 <select
                   value={finCategorySort}
                   onChange={e => setFinCategorySort(e.target.value as any)}
                   aria-label="Sort categories"
-                  className="min-h-[36px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                  className="w-full xs:w-auto min-h-[38px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
                 >
                   <option value="revenue_desc">Sort: Revenue High</option>
                   <option value="profit_desc">Sort: Profit High</option>
@@ -1406,36 +1406,72 @@ export const ReportsAnalytics: React.FC = () => {
                 No category sales found matching the selected filters.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
-                      <th className="p-3">Category</th>
-                      <th className="p-3 text-center">Items</th>
-                      <th className="p-3 text-center">Units Sold</th>
-                      <th className="p-3 text-right">Share %</th>
-                      <th className="p-3 text-right">Billed Revenue</th>
-                      <th className="p-3 text-right">Cost (COGS)</th>
-                      <th className="p-3 text-right">Gross Profit</th>
-                      <th className="p-3 text-right">Margin %</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
-                    {categorySalesBreakdown.map(cat => (
-                      <tr key={cat.category} className="hover:bg-slate-50">
-                        <td className="p-3 font-bold text-slate-900">{cat.category}</td>
-                        <td className="p-3 text-center text-slate-600 font-semibold">{cat.itemsCount}</td>
-                        <td className="p-3 text-center font-bold text-slate-800">{cat.units}</td>
-                        <td className="p-3 text-right font-mono text-slate-500">{cat.sharePct.toFixed(1)}%</td>
-                        <td className="p-3 text-right font-mono font-bold text-slate-900">{formatPKR(cat.revenue)}</td>
-                        <td className="p-3 text-right font-mono text-slate-500">{formatPKR(cat.cogs)}</td>
-                        <td className="p-3 text-right font-mono font-bold text-emerald-700">{formatPKR(cat.profit)}</td>
-                        <td className="p-3 text-right font-mono font-semibold text-teal-800">{cat.marginPct.toFixed(1)}%</td>
+              <>
+                {/* Mobile Category Cards (<768px) */}
+                <div className="md:hidden divide-y divide-slate-100">
+                  {categorySalesBreakdown.map(cat => (
+                    <div key={cat.category} className="p-3.5 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900 text-sm break-words">{cat.category}</p>
+                          <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                            {cat.itemsCount} item{cat.itemsCount !== 1 ? 's' : ''} · {cat.units} units · {cat.sharePct.toFixed(1)}% share
+                          </p>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-teal-50 text-[#0F766E] border border-teal-200 font-mono font-bold text-[10px] shrink-0 tabular-nums">
+                          {cat.marginPct.toFixed(1)}% Margin
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 tabular-nums">
+                        <div className="min-w-0">
+                          <span className="text-[10px] text-slate-400 block">Revenue</span>
+                          <strong className="font-mono text-slate-900 text-[11.5px] break-words">{formatPKR(cat.revenue)}</strong>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-[10px] text-slate-400 block">Cost (COGS)</span>
+                          <strong className="font-mono text-slate-600 text-[11.5px] break-words">{formatPKR(cat.cogs)}</strong>
+                        </div>
+                        <div className="text-right min-w-0">
+                          <span className="text-[10px] text-slate-400 block">Gross Profit</span>
+                          <strong className="font-mono text-emerald-700 text-[11.5px] break-words">{formatPKR(cat.profit)}</strong>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Category Table (>=768px) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+                        <th className="p-3">Category</th>
+                        <th className="p-3 text-center">Items</th>
+                        <th className="p-3 text-center">Units Sold</th>
+                        <th className="p-3 text-right">Share %</th>
+                        <th className="p-3 text-right">Billed Revenue</th>
+                        <th className="p-3 text-right">Cost (COGS)</th>
+                        <th className="p-3 text-right">Gross Profit</th>
+                        <th className="p-3 text-right">Margin %</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 tabular-nums">
+                      {categorySalesBreakdown.map(cat => (
+                        <tr key={cat.category} className="hover:bg-slate-50">
+                          <td className="p-3 font-bold text-slate-900">{cat.category}</td>
+                          <td className="p-3 text-center text-slate-600 font-semibold">{cat.itemsCount}</td>
+                          <td className="p-3 text-center font-bold text-slate-800">{cat.units}</td>
+                          <td className="p-3 text-right font-mono text-slate-500">{cat.sharePct.toFixed(1)}%</td>
+                          <td className="p-3 text-right font-mono font-bold text-slate-900">{formatPKR(cat.revenue)}</td>
+                          <td className="p-3 text-right font-mono text-slate-500">{formatPKR(cat.cogs)}</td>
+                          <td className="p-3 text-right font-mono font-bold text-emerald-700">{formatPKR(cat.profit)}</td>
+                          <td className="p-3 text-right font-mono font-semibold text-teal-800">{cat.marginPct.toFixed(1)}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1629,7 +1665,46 @@ export const ReportsAnalytics: React.FC = () => {
               </button>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-slate-100">
+              {additionalChargesReport.categories.map(cat => {
+                const share =
+                  additionalChargesReport.totalAdditionalCharges > 0
+                    ? ((cat.total / additionalChargesReport.totalAdditionalCharges) * 100).toFixed(1)
+                    : '0.0';
+                return (
+                  <div key={cat.name} className="p-3.5 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-bold text-slate-900 break-words">{cat.name}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold shrink-0 ${
+                            cat.isDefault
+                              ? 'bg-slate-100 text-slate-700'
+                              : 'bg-teal-50 text-[#0F766E] border border-teal-200'
+                          }`}
+                        >
+                          {cat.isDefault ? 'Default' : 'Custom'}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-500 tabular-nums block mt-0.5">
+                        {cat.count} bill{cat.count !== 1 ? 's' : ''} · {share}% share
+                      </span>
+                    </div>
+                    <span className="font-mono font-extrabold text-sm text-[#0F766E] tabular-nums shrink-0">
+                      {formatPKR(cat.total)}
+                    </span>
+                  </div>
+                );
+              })}
+              <div className="p-3.5 bg-emerald-50/70 border-t-2 border-slate-200 flex items-center justify-between gap-2 text-xs font-black text-slate-900">
+                <span>TOTAL ({additionalChargesReport.totalEntries} entries)</span>
+                <span className="font-mono text-sm text-[#0F766E] tabular-nums">
+                  {formatPKR(additionalChargesReport.totalAdditionalCharges)}
+                </span>
+              </div>
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
@@ -1695,43 +1770,76 @@ export const ReportsAnalytics: React.FC = () => {
                 No additional service charges matching your filters.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
-                      <th className="p-3">Invoice #</th>
-                      <th className="p-3">Date &amp; Time</th>
-                      <th className="p-3">Service Name</th>
-                      <th className="p-3">Customer / Patient</th>
-                      <th className="p-3">Staff</th>
-                      <th className="p-3 text-right">Amount (PKR)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
-                    {additionalChargesReport.entries.map(entry => (
-                      <tr key={entry.id} className="hover:bg-slate-50">
-                        <td className="p-3 font-mono font-bold text-[#0F766E]">{entry.invoiceNumber}</td>
-                        <td className="p-3 font-mono text-[11px] text-slate-600">
-                          {entry.date} <span className="text-slate-400">{entry.time}</span>
-                        </td>
-                        <td className="p-3 font-bold text-slate-900">
-                          {entry.chargeName}
-                          {entry.isCustom && (
-                            <span className="ml-1.5 px-1.5 py-0.5 rounded bg-teal-50 text-[#0F766E] text-[9px] font-bold">
-                              Custom
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-3 text-slate-700">{entry.customerName}</td>
-                        <td className="p-3 text-slate-600">{entry.staffName}</td>
-                        <td className="p-3 text-right font-mono font-bold text-slate-900">
+              <>
+                {/* Mobile Service Entries (<768px) */}
+                <div className="md:hidden divide-y divide-slate-100">
+                  {additionalChargesReport.entries.map(entry => (
+                    <div key={entry.id} className="p-3.5 space-y-1.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-slate-900 break-words">{entry.chargeName}</span>
+                            {entry.isCustom && (
+                              <span className="px-1.5 py-0.5 rounded bg-teal-50 text-[#0F766E] text-[9.5px] font-bold">
+                                Custom
+                              </span>
+                            )}
+                          </div>
+                          <span className="font-mono font-bold text-[#0F766E] text-[11px] block mt-0.5">
+                            {entry.invoiceNumber}
+                          </span>
+                        </div>
+                        <span className="font-mono font-extrabold text-sm text-slate-900 tabular-nums shrink-0">
                           {formatPKR(entry.amount)}
-                        </td>
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500">
+                        <span>{entry.customerName} · Staff: {entry.staffName}</span>
+                        <span className="font-mono">{entry.date} {entry.time}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Service Entries Table (>=768px) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+                        <th className="p-3">Invoice #</th>
+                        <th className="p-3">Date &amp; Time</th>
+                        <th className="p-3">Service Name</th>
+                        <th className="p-3">Customer / Patient</th>
+                        <th className="p-3">Staff</th>
+                        <th className="p-3 text-right">Amount (PKR)</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 tabular-nums">
+                      {additionalChargesReport.entries.map(entry => (
+                        <tr key={entry.id} className="hover:bg-slate-50">
+                          <td className="p-3 font-mono font-bold text-[#0F766E]">{entry.invoiceNumber}</td>
+                          <td className="p-3 font-mono text-[11px] text-slate-600">
+                            {entry.date} <span className="text-slate-400">{entry.time}</span>
+                          </td>
+                          <td className="p-3 font-bold text-slate-900">
+                            {entry.chargeName}
+                            {entry.isCustom && (
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-teal-50 text-[#0F766E] text-[9px] font-bold">
+                                Custom
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-3 text-slate-700">{entry.customerName}</td>
+                          <td className="p-3 text-slate-600">{entry.staffName}</td>
+                          <td className="p-3 text-right font-mono font-bold text-slate-900">
+                            {formatPKR(entry.amount)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1740,7 +1848,7 @@ export const ReportsAnalytics: React.FC = () => {
       {/* Tab 3: Medicine-Wise Sales & Profit Margins (With Generic Name + Multi-Criteria Filters) */}
       {reportTab === 'sales' && (
         <div className="pro-card overflow-hidden">
-          <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div>
               <h4 className="font-bold text-slate-900 text-sm">
                 Formulation Performance &amp; Margin Contribution Ranking
@@ -1749,7 +1857,7 @@ export const ReportsAnalytics: React.FC = () => {
                 Showing {medicineSalesAnalysis.items.length} of {medicineSalesAnalysis.totalUniqueCount} item{medicineSalesAnalysis.totalUniqueCount !== 1 ? 's' : ''} · {rankSortLabelMap[rankSort]}
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               {hasRankFilters && (
                 <button
                   type="button"
@@ -1763,7 +1871,7 @@ export const ReportsAnalytics: React.FC = () => {
                     setRankMarginTier('all');
                     setRankSort('revenue_desc');
                   }}
-                  className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1"
+                  className="flex-1 sm:flex-initial min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center justify-center gap-1"
                 >
                   <RotateCcw className="w-3.5 h-3.5" /> Reset Filters
                 </button>
@@ -1772,7 +1880,7 @@ export const ReportsAnalytics: React.FC = () => {
                 type="button"
                 onClick={handleExportRankingCSV}
                 disabled={medicineSalesAnalysis.items.length === 0}
-                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5"
+                className="flex-1 sm:flex-initial min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" /> Export Ranking CSV
               </button>
@@ -1783,14 +1891,14 @@ export const ReportsAnalytics: React.FC = () => {
           <div className="p-3.5 bg-slate-50/70 border-b border-slate-200 space-y-2.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
                 <input
                   type="text"
                   value={rankSearch}
                   onChange={e => setRankSearch(e.target.value)}
                   placeholder="Search medicine, generic, category..."
                   aria-label="Search medicine or generic name"
-                  className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[38px]"
+                  className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[40px]"
                 />
               </div>
 
@@ -1798,7 +1906,7 @@ export const ReportsAnalytics: React.FC = () => {
                 value={rankCategoryFilter}
                 onChange={e => setRankCategoryFilter(e.target.value)}
                 aria-label="Filter by medicine category"
-                className="min-h-[38px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                className="min-h-[40px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
               >
                 <option value="All">All Categories</option>
                 {allCategories.map(cat => (
@@ -1812,7 +1920,7 @@ export const ReportsAnalytics: React.FC = () => {
                 value={rankTypeFilter}
                 onChange={e => setRankTypeFilter(e.target.value)}
                 aria-label="Filter by dosage type"
-                className="min-h-[38px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                className="min-h-[40px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
               >
                 <option value="All">All Dosage Types</option>
                 {allMedicineTypes.map(t => (
@@ -1823,12 +1931,12 @@ export const ReportsAnalytics: React.FC = () => {
               </select>
 
               <div className="relative">
-                <ArrowUpDown className="w-3.5 h-3.5 text-[#0F766E] absolute left-2.5 top-2.5 pointer-events-none" />
+                <ArrowUpDown className="w-3.5 h-3.5 text-[#0F766E] absolute left-2.5 top-3 pointer-events-none" />
                 <select
                   value={rankSort}
                   onChange={e => setRankSort(e.target.value as RankingSortKey)}
                   aria-label="Sort formulations"
-                  className="w-full min-h-[38px] pl-8 pr-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                  className="w-full min-h-[40px] pl-8 pr-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
                 >
                   <option value="revenue_desc">Sort: Revenue (High → Low)</option>
                   <option value="revenue_asc">Sort: Revenue (Low → High)</option>
@@ -1852,33 +1960,33 @@ export const ReportsAnalytics: React.FC = () => {
                 min="0"
                 value={rankMinPrice}
                 onChange={e => setRankMinPrice(e.target.value)}
-                placeholder="Min Unit Price (Rs.)"
+                placeholder="Min Price (Rs.)"
                 aria-label="Minimum unit price"
-                className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+                className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[40px]"
               />
               <input
                 type="number"
                 min="0"
                 value={rankMaxPrice}
                 onChange={e => setRankMaxPrice(e.target.value)}
-                placeholder="Max Unit Price (Rs.)"
+                placeholder="Max Price (Rs.)"
                 aria-label="Maximum unit price"
-                className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+                className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[40px]"
               />
               <input
                 type="number"
                 min="0"
                 value={rankMinUnits}
                 onChange={e => setRankMinUnits(e.target.value)}
-                placeholder="Min Units Sold (e.g. 5)"
+                placeholder="Min Units Sold"
                 aria-label="Minimum units sold"
-                className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[36px]"
+                className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[40px]"
               />
               <select
                 value={rankMarginTier}
                 onChange={e => setRankMarginTier(e.target.value as any)}
                 aria-label="Filter by margin percentage tier"
-                className="min-h-[36px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                className="min-h-[40px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
               >
                 <option value="all">All Margin Tiers</option>
                 <option value="high">High Margin (≥ 40%)</option>
@@ -1896,44 +2004,61 @@ export const ReportsAnalytics: React.FC = () => {
                 No formulations matched your filters for the selected date range.
               </div>
             ) : (
-              medicineSalesAnalysis.items.map((m, idx) => {
-                const marginPct = m.marginPct.toFixed(1);
-                return (
-                  <div key={m.medicineId} className="p-3.5 space-y-2 text-xs">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <span className="text-[10px] font-bold text-[#0F766E] uppercase">Rank #{idx + 1}</span>
-                        <p className="font-bold text-slate-900 text-sm truncate">{m.name}</p>
-                        <p className="text-[11px] text-teal-700 font-medium truncate">
-                          Generic: {m.genericName || '—'}
-                          {m.category ? ` · ${m.category}` : ''}
-                        </p>
+              <>
+                {medicineSalesAnalysis.items.map((m, idx) => {
+                  const marginPct = m.marginPct.toFixed(1);
+                  return (
+                    <div key={m.medicineId} className="p-3.5 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-bold text-[#0F766E] uppercase">Rank #{idx + 1}</span>
+                          <p className="font-bold text-slate-900 text-sm break-words">{m.name}</p>
+                          <p className="text-[11px] text-teal-700 font-medium break-words">
+                            Generic: {m.genericName || '—'}
+                            {m.category ? ` · ${m.category}` : ''}
+                          </p>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-teal-50 text-[#0F766E] border border-teal-200 font-mono font-bold text-[10px] shrink-0 tabular-nums">
+                          {marginPct}% Margin
+                        </span>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full bg-teal-50 text-[#0F766E] border border-teal-200 font-mono font-bold text-[10px] shrink-0 tabular-nums">
-                        {marginPct}% Margin
-                      </span>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 tabular-nums">
+                        <div className="min-w-0">
+                          <span className="text-[10px] text-slate-400 block">Unit Price</span>
+                          <span className="font-mono font-bold text-slate-800 break-words">{formatPKR(m.avgUnitPrice)}</span>
+                        </div>
+                        <div className="min-w-0 text-right sm:text-left">
+                          <span className="text-[10px] text-slate-400 block">Units Sold</span>
+                          <span className="font-bold text-slate-800">{m.quantity}</span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-[10px] text-slate-400 block">Revenue</span>
+                          <span className="font-mono font-bold text-slate-900 break-words">{formatPKR(m.revenue)}</span>
+                        </div>
+                        <div className="text-right min-w-0">
+                          <span className="text-[10px] text-slate-400 block">Gross Profit</span>
+                          <span className="font-mono font-bold text-emerald-700 break-words">{formatPKR(m.profit)}</span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="grid grid-cols-4 gap-2 bg-slate-50 p-2 rounded-xl border border-slate-100 tabular-nums">
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Unit Price</span>
-                        <span className="font-mono font-bold text-slate-800">{formatPKR(m.avgUnitPrice)}</span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Units</span>
-                        <span className="font-bold text-slate-800">{m.quantity}</span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-slate-400 block">Revenue</span>
-                        <span className="font-mono font-bold text-slate-900">{formatPKR(m.revenue)}</span>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-[10px] text-slate-400 block">Gross Profit</span>
-                        <span className="font-mono font-bold text-emerald-700">{formatPKR(m.profit)}</span>
-                      </div>
-                    </div>
+                  );
+                })}
+                {/* Mobile Filtered Total Bar */}
+                <div className="p-3.5 bg-emerald-50/70 border-t-2 border-slate-200 grid grid-cols-2 gap-2 text-xs font-black text-slate-900 tabular-nums">
+                  <div>
+                    <span className="text-[10px] uppercase tracking-wider text-slate-500 block">
+                      Total ({medicineSalesAnalysis.items.length} items · {medicineSalesAnalysis.totals.units} units)
+                    </span>
+                    <span className="font-mono text-slate-900">{formatPKR(medicineSalesAnalysis.totals.revenue)}</span>
                   </div>
-                );
-              })
+                  <div className="text-right">
+                    <span className="text-[10px] uppercase tracking-wider text-emerald-800 block">
+                      Total Profit ({medicineSalesAnalysis.totals.marginPct}%)
+                    </span>
+                    <span className="font-mono text-emerald-800">{formatPKR(medicineSalesAnalysis.totals.profit)}</span>
+                  </div>
+                </div>
+              </>
             )}
           </div>
 
@@ -2182,52 +2307,102 @@ export const ReportsAnalytics: React.FC = () => {
                 No medicines matched your stock valuation filters.
               </div>
             ) : (
-              <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
-                    <tr>
-                      <th className="p-3">Medicine &amp; Generic Name</th>
-                      <th className="p-3">Category</th>
-                      <th className="p-3 text-center">Status</th>
-                      <th className="p-3 text-center">Qty</th>
-                      <th className="p-3 text-right">Cost / Unit</th>
-                      <th className="p-3 text-right">Sale / Unit</th>
-                      <th className="p-3 text-right">Total Cost</th>
-                      <th className="p-3 text-right">Total Retail</th>
-                      <th className="p-3 text-right">Unrealized Profit</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
-                    {inventoryValuationAnalysis.items.map(r => (
-                      <tr key={r.id} className="hover:bg-slate-50">
-                        <td className="p-3">
-                          <span className="font-bold text-slate-900 block">{r.name}</span>
-                          <span className="text-[11px] text-teal-700 font-medium block">
+              <>
+                {/* Mobile Stock Valuation Cards (<768px) */}
+                <div className="md:hidden divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
+                  {inventoryValuationAnalysis.items.map(r => (
+                    <div key={r.id} className="p-3.5 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900 text-sm break-words">{r.name}</p>
+                          <p className="text-[11px] text-teal-700 font-medium break-words">
                             Generic: {r.genericName || '—'}
                             {r.medicineType ? ` · ${r.medicineType}` : ''}
-                          </span>
-                        </td>
-                        <td className="p-3">
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold whitespace-nowrap">
+                          </p>
+                          <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold">
                             {r.category}
                           </span>
-                        </td>
-                        <td className="p-3 text-center">
-                          <span className={`px-2 py-0.5 rounded-md text-[10px] whitespace-nowrap ${r.badgeBg}`}>
-                            {r.statusLabel}
-                          </span>
-                        </td>
-                        <td className="p-3 text-center font-bold text-slate-800">{r.qty}</td>
-                        <td className="p-3 text-right font-mono text-slate-500">{formatPKR(r.unitCostPrice)}</td>
-                        <td className="p-3 text-right font-mono font-semibold text-slate-800">{formatPKR(r.unitSalePrice)}</td>
-                        <td className="p-3 text-right font-mono text-slate-700">{formatPKR(r.costVal)}</td>
-                        <td className="p-3 text-right font-mono font-bold text-[#0F766E]">{formatPKR(r.retailVal)}</td>
-                        <td className="p-3 text-right font-mono font-bold text-emerald-700">{formatPKR(r.potentialProfit)}</td>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] whitespace-nowrap shrink-0 ${r.badgeBg}`}>
+                          {r.statusLabel}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 tabular-nums">
+                        <div>
+                          <span className="text-[10px] text-slate-400 block">Qty / Unit Cost</span>
+                          <strong className="font-mono text-slate-800">
+                            {r.qty} · {formatPKR(r.unitCostPrice)}
+                          </strong>
+                        </div>
+                        <div className="text-right sm:text-left">
+                          <span className="text-[10px] text-slate-400 block">Sale / Unit</span>
+                          <strong className="font-mono text-slate-900">{formatPKR(r.unitSalePrice)}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-slate-400 block">Total Cost</span>
+                          <strong className="font-mono text-slate-700">{formatPKR(r.costVal)}</strong>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[10px] text-slate-400 block">Total Retail</span>
+                          <strong className="font-mono text-[#0F766E]">{formatPKR(r.retailVal)}</strong>
+                        </div>
+                        <div className="col-span-2 pt-1 border-t border-slate-200/70 flex items-center justify-between">
+                          <span className="text-[10px] font-bold text-slate-500 uppercase">Unrealized Profit</span>
+                          <strong className="font-mono text-emerald-700">{formatPKR(r.potentialProfit)}</strong>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Stock Valuation Table (>=768px) */}
+                <div className="hidden md:block overflow-x-auto max-h-[480px] overflow-y-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+                      <tr>
+                        <th className="p-3">Medicine &amp; Generic Name</th>
+                        <th className="p-3">Category</th>
+                        <th className="p-3 text-center">Status</th>
+                        <th className="p-3 text-center">Qty</th>
+                        <th className="p-3 text-right">Cost / Unit</th>
+                        <th className="p-3 text-right">Sale / Unit</th>
+                        <th className="p-3 text-right">Total Cost</th>
+                        <th className="p-3 text-right">Total Retail</th>
+                        <th className="p-3 text-right">Unrealized Profit</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 tabular-nums">
+                      {inventoryValuationAnalysis.items.map(r => (
+                        <tr key={r.id} className="hover:bg-slate-50">
+                          <td className="p-3">
+                            <span className="font-bold text-slate-900 block">{r.name}</span>
+                            <span className="text-[11px] text-teal-700 font-medium block">
+                              Generic: {r.genericName || '—'}
+                              {r.medicineType ? ` · ${r.medicineType}` : ''}
+                            </span>
+                          </td>
+                          <td className="p-3">
+                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold whitespace-nowrap">
+                              {r.category}
+                            </span>
+                          </td>
+                          <td className="p-3 text-center">
+                            <span className={`px-2 py-0.5 rounded-md text-[10px] whitespace-nowrap ${r.badgeBg}`}>
+                              {r.statusLabel}
+                            </span>
+                          </td>
+                          <td className="p-3 text-center font-bold text-slate-800">{r.qty}</td>
+                          <td className="p-3 text-right font-mono text-slate-500">{formatPKR(r.unitCostPrice)}</td>
+                          <td className="p-3 text-right font-mono font-semibold text-slate-800">{formatPKR(r.unitSalePrice)}</td>
+                          <td className="p-3 text-right font-mono text-slate-700">{formatPKR(r.costVal)}</td>
+                          <td className="p-3 text-right font-mono font-bold text-[#0F766E]">{formatPKR(r.retailVal)}</td>
+                          <td className="p-3 text-right font-mono font-bold text-emerald-700">{formatPKR(r.potentialProfit)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -2367,11 +2542,11 @@ export const ReportsAnalytics: React.FC = () => {
 
           {/* Filtered Purchase Orders Table */}
           <div className="pro-card overflow-hidden">
-            <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
               <h4 className="font-bold text-slate-900 text-sm">
                 Filtered Purchase Orders ({procurementAnalysis.filteredPOs.length})
               </h4>
-              <span className="text-xs font-mono font-semibold text-slate-600 tabular-nums">
+              <span className="text-[11px] sm:text-xs font-mono font-semibold text-slate-600 tabular-nums leading-relaxed">
                 Total: {formatPKR(procurementAnalysis.poTotalAmount)} · Paid: {formatPKR(procurementAnalysis.poTotalPaid)} · Due: {formatPKR(procurementAnalysis.poTotalBalance)}
               </span>
             </div>
@@ -2380,50 +2555,95 @@ export const ReportsAnalytics: React.FC = () => {
                 No purchase orders recorded matching the selected filters.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
-                      <th className="p-3">PO #</th>
-                      <th className="p-3">Date</th>
-                      <th className="p-3">Supplier</th>
-                      <th className="p-3">Invoice #</th>
-                      <th className="p-3 text-center">Items</th>
-                      <th className="p-3 text-center">Status</th>
-                      <th className="p-3 text-right">Total</th>
-                      <th className="p-3 text-right">Paid</th>
-                      <th className="p-3 text-right">Balance Due</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
-                    {procurementAnalysis.filteredPOs.map(po => (
-                      <tr key={po.id} className="hover:bg-slate-50">
-                        <td className="p-3 font-mono font-bold text-[#0F766E]">{po.purchaseNumber}</td>
-                        <td className="p-3 font-mono text-[11px] text-slate-600">{po.purchaseDate}</td>
-                        <td className="p-3 font-bold text-slate-900">{po.supplierName}</td>
-                        <td className="p-3 font-mono text-slate-600">{po.invoiceNumber}</td>
-                        <td className="p-3 text-center font-semibold text-slate-700">{(po.items || []).length}</td>
-                        <td className="p-3 text-center">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              po.paymentStatus === 'Paid'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : po.paymentStatus === 'Partial'
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-rose-100 text-rose-800'
-                            }`}
-                          >
-                            {po.paymentStatus}
-                          </span>
-                        </td>
-                        <td className="p-3 text-right font-mono font-bold text-slate-900">{formatPKR(po.totalAmount)}</td>
-                        <td className="p-3 text-right font-mono text-emerald-700">{formatPKR(po.paidAmount)}</td>
-                        <td className="p-3 text-right font-mono font-bold text-rose-700">{formatPKR(po.balanceAmount)}</td>
+              <>
+                {/* Mobile Purchase Order Cards (<768px) */}
+                <div className="md:hidden divide-y divide-slate-100">
+                  {procurementAnalysis.filteredPOs.map(po => (
+                    <div key={po.id} className="p-3.5 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-mono font-bold text-[#0F766E]">{po.purchaseNumber}</span>
+                          <p className="font-bold text-slate-900 text-sm break-words mt-0.5">{po.supplierName}</p>
+                          <p className="text-[11px] text-slate-500 font-mono">
+                            {po.purchaseDate} · Inv: {po.invoiceNumber} · {(po.items || []).length} item{(po.items || []).length !== 1 ? 's' : ''}
+                          </p>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                            po.paymentStatus === 'Paid'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : po.paymentStatus === 'Partial'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-rose-100 text-rose-800'
+                          }`}
+                        >
+                          {po.paymentStatus}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 tabular-nums">
+                        <div className="min-w-0">
+                          <span className="text-[10px] text-slate-400 block">Total</span>
+                          <strong className="font-mono text-slate-900 text-[11.5px] break-words">{formatPKR(po.totalAmount)}</strong>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-[10px] text-slate-400 block">Paid</span>
+                          <strong className="font-mono text-emerald-700 text-[11.5px] break-words">{formatPKR(po.paidAmount)}</strong>
+                        </div>
+                        <div className="text-right min-w-0">
+                          <span className="text-[10px] text-slate-400 block">Balance</span>
+                          <strong className="font-mono text-rose-700 text-[11.5px] break-words">{formatPKR(po.balanceAmount)}</strong>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Purchase Orders Table (>=768px) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
+                        <th className="p-3">PO #</th>
+                        <th className="p-3">Date</th>
+                        <th className="p-3">Supplier</th>
+                        <th className="p-3">Invoice #</th>
+                        <th className="p-3 text-center">Items</th>
+                        <th className="p-3 text-center">Status</th>
+                        <th className="p-3 text-right">Total</th>
+                        <th className="p-3 text-right">Paid</th>
+                        <th className="p-3 text-right">Balance Due</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 tabular-nums">
+                      {procurementAnalysis.filteredPOs.map(po => (
+                        <tr key={po.id} className="hover:bg-slate-50">
+                          <td className="p-3 font-mono font-bold text-[#0F766E]">{po.purchaseNumber}</td>
+                          <td className="p-3 font-mono text-[11px] text-slate-600">{po.purchaseDate}</td>
+                          <td className="p-3 font-bold text-slate-900">{po.supplierName}</td>
+                          <td className="p-3 font-mono text-slate-600">{po.invoiceNumber}</td>
+                          <td className="p-3 text-center font-semibold text-slate-700">{(po.items || []).length}</td>
+                          <td className="p-3 text-center">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                po.paymentStatus === 'Paid'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : po.paymentStatus === 'Partial'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-rose-100 text-rose-800'
+                              }`}
+                            >
+                              {po.paymentStatus}
+                            </span>
+                          </td>
+                          <td className="p-3 text-right font-mono font-bold text-slate-900">{formatPKR(po.totalAmount)}</td>
+                          <td className="p-3 text-right font-mono text-emerald-700">{formatPKR(po.paidAmount)}</td>
+                          <td className="p-3 text-right font-mono font-bold text-rose-700">{formatPKR(po.balanceAmount)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>

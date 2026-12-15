@@ -15,8 +15,10 @@ import {
   PaymentMethod,
   PaymentSplit,
   BillPaymentStatus,
+  StockTransaction,
 } from '../types/pharmacy';
 import { INITIAL_SETTINGS, OWNER_ACCOUNT, sanitizeStaffAccounts } from '../data/initialData';
+import { getStoreTodayDateStr } from './helpers';
 
 export function normalizeMedicine(raw: any): Medicine | null {
   if (!raw || typeof raw !== 'object' || !raw.id) return null;
@@ -36,7 +38,7 @@ export function normalizeMedicine(raw: any): Medicine | null {
       expiryDate: String(b.expiryDate || '2028-12-31'),
       supplierId: b.supplierId ? String(b.supplierId) : undefined,
       supplierName: b.supplierName ? String(b.supplierName) : undefined,
-      receivedDate: String(b.receivedDate || new Date().toISOString().split('T')[0]),
+      receivedDate: String(b.receivedDate || getStoreTodayDateStr()),
     }));
 
   const totalQuantity = batches.reduce((sum, b) => sum + Number(b.quantity || 0), 0);
@@ -168,7 +170,7 @@ export function normalizeSale(raw: any): Sale | null {
     ...raw,
     id: String(raw.id),
     invoiceNumber: String(raw.invoiceNumber || raw.id),
-    date: String(raw.date || new Date().toISOString().split('T')[0]),
+    date: String(raw.date || getStoreTodayDateStr()),
     time: String(raw.time || '12:00 PM'),
     customerId: raw.customerId ? String(raw.customerId) : undefined,
     customerName: String(raw.customerName || 'Walk-in Customer'),
@@ -206,19 +208,25 @@ export function normalizePurchase(raw: any): Purchase | null {
   const rawItems = Array.isArray(raw.items) ? raw.items : [];
   const items: PurchaseItem[] = rawItems
     .filter((i: any) => i && typeof i === 'object')
-    .map((i: any) => ({
-      medicineId: String(i.medicineId || ''),
-      medicineName: String(i.medicineName || 'Medicine'),
-      batchNumber: String(i.batchNumber || 'N/A'),
-      quantity: Number(i.quantity || 0),
-      bonusQuantity: Number(i.bonusQuantity || 0),
-      purchasePrice: Number(i.purchasePrice || 0),
-      salePrice: Number(i.salePrice || 0),
-      wholesalePrice: Number(i.wholesalePrice || i.salePrice || 0),
-      mfgDate: String(i.mfgDate || ''),
-      expiryDate: String(i.expiryDate || ''),
-      totalCost: Number(i.totalCost || Number(i.quantity || 0) * Number(i.purchasePrice || 0)),
-    }));
+    .map((i: any) => {
+      const qty = Number(i.quantity || 0);
+      const pPrice = Number(i.purchasePrice || 0);
+      const computedTotal = Number(i.total ?? i.totalCost ?? qty * pPrice);
+      return {
+        medicineId: String(i.medicineId || ''),
+        medicineName: String(i.medicineName || 'Medicine'),
+        batchNumber: String(i.batchNumber || 'N/A'),
+        quantity: qty,
+        bonusQuantity: Number(i.bonusQuantity || 0),
+        purchasePrice: pPrice,
+        salePrice: Number(i.salePrice || 0),
+        wholesalePrice: Number(i.wholesalePrice || i.salePrice || 0),
+        mfgDate: String(i.mfgDate || ''),
+        expiryDate: String(i.expiryDate || ''),
+        total: computedTotal,
+        totalCost: computedTotal,
+      };
+    });
 
   return {
     ...raw,
@@ -227,7 +235,7 @@ export function normalizePurchase(raw: any): Purchase | null {
     supplierId: String(raw.supplierId || ''),
     supplierName: String(raw.supplierName || 'Supplier'),
     invoiceNumber: String(raw.invoiceNumber || raw.supplierInvoiceNumber || 'N/A'),
-    purchaseDate: String(raw.purchaseDate || new Date().toISOString().split('T')[0]),
+    purchaseDate: String(raw.purchaseDate || getStoreTodayDateStr()),
     items,
     totalAmount: Number(raw.totalAmount ?? raw.grandTotal ?? 0),
     paidAmount: Number(raw.paidAmount ?? raw.amountPaid ?? 0),
@@ -350,7 +358,7 @@ export function normalizeCustomer(raw: any): Customer | null {
     outstandingBalance,
     lastPurchaseDate: raw.lastPurchaseDate ? String(raw.lastPurchaseDate) : undefined,
     lastPaymentDate: raw.lastPaymentDate ? String(raw.lastPaymentDate) : undefined,
-    createdAt: String(raw.createdAt || new Date().toISOString().split('T')[0]),
+    createdAt: String(raw.createdAt || getStoreTodayDateStr()),
   };
 }
 
@@ -376,7 +384,7 @@ export function normalizePayment(raw: any): PaymentRecord | null {
     amount: Number(Math.max(0, Number(raw.amount || 0)).toFixed(2)),
     paymentMethod: (raw.paymentMethod || 'Cash') as PaymentMethod,
     paymentSplits: rawSplits.length > 0 ? rawSplits : undefined,
-    date: String(raw.date || new Date().toISOString().split('T')[0]),
+    date: String(raw.date || getStoreTodayDateStr()),
     time: raw.time ? String(raw.time) : undefined,
     receiptNumber: raw.receiptNumber ? String(raw.receiptNumber) : undefined,
     remarks: raw.remarks ? String(raw.remarks) : raw.notes ? String(raw.notes) : undefined,
@@ -400,5 +408,50 @@ export function normalizePayment(raw: any): PaymentRecord | null {
       : undefined,
     createdBy: String(raw.createdBy || OWNER_ACCOUNT.id),
     createdByName: String(raw.createdByName || 'Store Staff'),
+  };
+}
+
+export function normalizeStockTransaction(raw: any): StockTransaction | null {
+  if (!raw || typeof raw !== 'object' || !raw.id || !raw.medicineId) return null;
+  const rawType = String(raw.type || 'adjustment').toLowerCase();
+  const type: StockTransaction['type'] =
+    rawType === 'opening' ||
+    rawType === 'purchase' ||
+    rawType === 'restock' ||
+    rawType === 'sale' ||
+    rawType === 'return' ||
+    rawType === 'adjustment'
+      ? rawType
+      : 'adjustment';
+
+  const prevQty =
+    raw.previousQuantity !== undefined && raw.previousQuantity !== null && raw.previousQuantity !== ''
+      ? Number(raw.previousQuantity)
+      : undefined;
+  const nextQty =
+    raw.newQuantity !== undefined && raw.newQuantity !== null && raw.newQuantity !== ''
+      ? Number(raw.newQuantity)
+      : undefined;
+  const purchasePrice =
+    raw.purchasePrice !== undefined && raw.purchasePrice !== null && raw.purchasePrice !== ''
+      ? Number(raw.purchasePrice)
+      : undefined;
+
+  return {
+    id: String(raw.id),
+    storeId: String(raw.storeId || 'store-1'),
+    medicineId: String(raw.medicineId),
+    medicineName: String(raw.medicineName || ''),
+    batchId: String(raw.batchId || ''),
+    batchNumber: String(raw.batchNumber || ''),
+    type,
+    quantityChange: Number(raw.quantityChange || 0),
+    previousQuantity: prevQty !== undefined && Number.isFinite(prevQty) ? prevQty : undefined,
+    newQuantity: nextQty !== undefined && Number.isFinite(nextQty) ? nextQty : undefined,
+    purchasePrice: purchasePrice !== undefined && Number.isFinite(purchasePrice) ? purchasePrice : undefined,
+    referenceId: raw.referenceId ? String(raw.referenceId) : undefined,
+    createdBy: String(raw.createdBy || OWNER_ACCOUNT.id),
+    createdByName: String(raw.createdByName || 'Store Staff'),
+    timestamp: String(raw.timestamp || ''),
   };
 }

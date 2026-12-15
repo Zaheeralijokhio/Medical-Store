@@ -411,10 +411,11 @@ export interface StockTransaction {
   medicineName: string;
   batchId: string;
   batchNumber: string;
-  type: 'opening' | 'purchase' | 'sale' | 'return' | 'adjustment';
+  type: 'opening' | 'purchase' | 'restock' | 'sale' | 'return' | 'adjustment';
   quantityChange: number;
-  previousQuantity: number;
-  newQuantity: number;
+  previousQuantity?: number;
+  newQuantity?: number;
+  purchasePrice?: number;
   referenceId?: string;
   createdBy: string;
   createdByName: string;

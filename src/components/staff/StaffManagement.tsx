@@ -25,12 +25,13 @@ import { useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
 import { User, StaffPermission, UserRole } from '../../types/pharmacy';
 import { OWNER_ACCOUNT } from '../../data/initialData';
-import { formatPKR } from '../../utils/helpers';
+import { formatPKR, getEffectiveSaleReturns } from '../../utils/helpers';
 
 export const StaffManagement: React.FC = () => {
   const {
     staffMembers,
     sales,
+    saleReturns,
     addStaff,
     updateStaff,
     toggleStaffStatus,
@@ -113,16 +114,29 @@ export const StaffManagement: React.FC = () => {
       map[s.id] = { totalSales: 0, transactions: 0, discounts: 0 };
     });
 
+    const returnsBySaleId = new Map<string, number>();
+    getEffectiveSaleReturns(sales, saleReturns).forEach(er => {
+      returnsBySaleId.set(
+        er.sale.id,
+        (returnsBySaleId.get(er.sale.id) || 0) + er.effectiveRefund
+      );
+    });
+
     sales.forEach(sale => {
       if (map[sale.staffId]) {
-        map[sale.staffId].totalSales += sale.grandTotal;
+        const returnedAmt = returnsBySaleId.get(sale.id) || 0;
+        const netSaleAmt =
+          sale.status === 'returned'
+            ? 0
+            : Math.max(0, Number(sale.grandTotal || 0) - returnedAmt);
+        map[sale.staffId].totalSales += netSaleAmt;
         map[sale.staffId].transactions += 1;
-        map[sale.staffId].discounts += sale.discountTotal;
+        map[sale.staffId].discounts += Number(sale.discountTotal || 0);
       }
     });
 
     return map;
-  }, [staffMembers, sales]);
+  }, [staffMembers, sales, saleReturns]);
 
   const applyRolePreset = (preset: 'seller' | 'pharmacist' | 'cashier' | 'manager') => {
     if (preset === 'seller') {

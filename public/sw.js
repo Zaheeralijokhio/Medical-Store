@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pharmacare-cache-v44';
+const CACHE_NAME = 'pharmacare-cache-v50';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/icon.svg',
@@ -46,15 +46,16 @@ self.addEventListener('fetch', (event) => {
         }
         return networkResponse;
       })
-      .catch(() => {
-        return caches.match(event.request).then((cachedResponse) => {
-          if (cachedResponse) {
-            return cachedResponse;
-          }
-          if (event.request.mode === 'navigate') {
-            return caches.match('/index.html');
-          }
-        });
+      .catch(async () => {
+        const cachedResponse = await caches.match(event.request);
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+        if (event.request.mode === 'navigate') {
+          const shell = await caches.match('/index.html');
+          if (shell) return shell;
+        }
+        return Response.error();
       })
   );
 });

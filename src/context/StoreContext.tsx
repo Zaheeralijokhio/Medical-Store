@@ -17,6 +17,7 @@ import {
   Purchase,
   Expense,
   StockAdjustment,
+  StockTransaction,
   AuditLog,
   PharmacyNotification,
   StoreSettings,
@@ -77,6 +78,7 @@ import {
   normalizeStaffList,
   normalizeCustomer,
   normalizePayment,
+  normalizeStockTransaction,
 } from '../utils/normalizers';
 
 interface StoreContextType {
@@ -90,6 +92,7 @@ interface StoreContextType {
   purchases: Purchase[];
   expenses: Expense[];
   adjustments: StockAdjustment[];
+  stockTransactions: StockTransaction[];
   payments: PaymentRecord[];
   auditLogs: AuditLog[];
   notifications: PharmacyNotification[];
@@ -250,6 +253,7 @@ function ensureCleanStorageVersion(): void {
         'pharmacare_purchases',
         'pharmacare_expenses',
         'pharmacare_adjustments',
+        'pharmacare_stock_transactions',
         'pharmacare_audit_logs',
         'pharmacare_notifications',
         'pharmacare_deleted_ids',
@@ -315,6 +319,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
   const [expenses, setExpenses] = useState<Expense[]>(() => loadFromStorage('expenses', INITIAL_EXPENSES));
   const [adjustments, setAdjustments] = useState<StockAdjustment[]>(() => loadFromStorage('adjustments', INITIAL_ADJUSTMENTS));
+  const [stockTransactions, setStockTransactions] = useState<StockTransaction[]>(() =>
+    (loadFromStorage<any[]>('stock_transactions', []) || [])
+      .map(normalizeStockTransaction)
+      .filter((t): t is StockTransaction => t !== null && !isTestOrDummyId(t.id))
+  );
   const [payments, setPayments] = useState<PaymentRecord[]>(() =>
     (loadFromStorage<any[]>('payments', []) || [])
       .map(normalizePayment)
@@ -684,6 +693,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         });
       }
 
+      if (Array.isArray(d.stockTransactions)) {
+        const cleanStx = d.stockTransactions
+          .map(normalizeStockTransaction)
+          .filter((t: StockTransaction | null): t is StockTransaction => t !== null && !delSet.has(t.id) && !isTestOrDummyId(t.id));
+        setStockTransactions(prev => {
+          const localRestocks = prev.filter(t => t.type === 'restock' && !delSet.has(t.id));
+          const mergedBase = hasUnsyncedLocalEdits
+            ? mergeById(cleanStx, prev, delSet)
+            : mergeById(cleanStx, localRestocks, delSet);
+          try {
+            localStorage.setItem('pharmacare_stock_transactions', JSON.stringify(mergedBase));
+          } catch {}
+          if (isSameJson(prev, mergedBase)) return prev;
+          return mergedBase;
+        });
+      }
+
       if (Array.isArray(d.payments)) {
         const cleanPayments = d.payments
           .map(normalizePayment)
@@ -969,6 +995,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                   return isSameJson(prev, next) ? prev : next;
                 });
               }
+              if (Array.isArray(d.stockTransactions)) {
+                const incoming = d.stockTransactions
+                  .map(normalizeStockTransaction)
+                  .filter((t: StockTransaction | null): t is StockTransaction => t !== null && !delSet.has(t.id));
+                setStockTransactions(prev => {
+                  const next = hasUnsyncedLocalEdits
+                    ? mergeById(incoming, prev, delSet)
+                    : mergeById(prev, incoming, delSet);
+                  return isSameJson(prev, next) ? prev : next;
+                });
+              }
               if (Array.isArray(d.payments)) {
                 const incoming = d.payments
                   .map(normalizePayment)
@@ -1113,6 +1150,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => { localStorage.setItem('pharmacare_purchases', JSON.stringify(purchases)); }, [purchases]);
   useEffect(() => { localStorage.setItem('pharmacare_expenses', JSON.stringify(expenses)); }, [expenses]);
   useEffect(() => { localStorage.setItem('pharmacare_adjustments', JSON.stringify(adjustments)); }, [adjustments]);
+  useEffect(() => { localStorage.setItem('pharmacare_stock_transactions', JSON.stringify(stockTransactions)); }, [stockTransactions]);
   useEffect(() => { localStorage.setItem('pharmacare_payments', JSON.stringify(payments)); }, [payments]);
   useEffect(() => { localStorage.setItem('pharmacare_audit_logs', JSON.stringify(auditLogs)); }, [auditLogs]);
   useEffect(() => { localStorage.setItem('pharmacare_notifications', JSON.stringify(notifications)); }, [notifications]);
@@ -1378,11 +1416,36 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return newMed;
   };
 
-  const syncUpdatedMedicineToServer = (med: Medicine, ver: number) => {
+  const syncUpdatedMedicineToServer = (
+    med: Medicine,
+    ver: number,
+    meta?: {
+      restockTransaction?: StockTransaction;
+      inwardAuditLog?: {
+        id?: string;
+        action: string;
+        description: string;
+        details?: Record<string, any>;
+      };
+    }
+  ) => {
+    const payload: Record<string, any> = { ...med };
+    if (meta?.restockTransaction) {
+      payload._restockTransaction = meta.restockTransaction;
+    }
+    if (meta?.inwardAuditLog) {
+      payload._inwardAuditLog = {
+        ...meta.inwardAuditLog,
+        userId: currentUser?.id || 'usr-owner-1',
+        userName: currentUser?.fullName || 'Store Owner',
+        userRole: currentUser?.role || 'admin',
+        timestamp: new Date().toISOString(),
+      };
+    }
     fetch(`/api/medicine/${encodeURIComponent(med.id)}`, {
       method: 'PUT',
       headers: getAuthHeaders(),
-      body: JSON.stringify(med),
+      body: JSON.stringify(payload),
     })
       .then(async res => {
         if (res.ok) {
@@ -1393,7 +1456,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           const postRes = await fetch('/api/medicine', {
             method: 'POST',
             headers: getAuthHeaders(),
-            body: JSON.stringify(med),
+            body: JSON.stringify(payload),
           });
           if (postRes.ok) ackDedicatedMutation(ver);
         }
@@ -1485,15 +1548,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
 
     let updatedMed: Medicine | null = null;
+    let previousMedTotal = 0;
+    let resolvedBatchId = batchId;
+    let resolvedBatchNumber = cleanBatchNumber;
     const next = medicinesRef.current.map(med => {
       if (med.id !== medicineId) return med;
       const existingBatches = Array.isArray(med.batches) ? med.batches : [];
+      previousMedTotal = Number(med.totalQuantity ?? existingBatches.reduce((sum, b) => sum + Number(b.quantity || 0), 0));
       const targetBatchIdx = options?.existingBatchId
         ? existingBatches.findIndex(b => b.id === options.existingBatchId)
         : -1;
 
       let updatedBatches: MedicineBatch[];
       if (targetBatchIdx >= 0) {
+        resolvedBatchId = existingBatches[targetBatchIdx].id;
+        resolvedBatchNumber = existingBatches[targetBatchIdx].batchNumber || cleanBatchNumber;
         updatedBatches = existingBatches.map((b, idx) => {
           if (idx !== targetBatchIdx) return b;
           return {
@@ -1545,18 +1614,57 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch {}
 
     if (updatedMed) {
-      syncUpdatedMedicineToServer(updatedMed, ver);
       const medName = (updatedMed as Medicine).name;
       const medTotal = (updatedMed as Medicine).totalQuantity;
-      logActivity(
-        'INWARD_STOCK_ADDED',
-        `Added +${addedQty} units (${cleanBatchNumber}) to ${medName} — Total Stock: ${medTotal}`,
-        { medId: medicineId, addedQty, totalQuantity: medTotal }
-      );
+      const resolvedReceivedDate = batchData.receivedDate || getStoreTodayDateStr();
+      const restockTx: StockTransaction | undefined =
+        addedQty > 0
+          ? {
+              id: `stx-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+              storeId: (updatedMed as Medicine).storeId || currentUser?.storeId || 'store-1',
+              medicineId,
+              medicineName: medName,
+              batchId: resolvedBatchId,
+              batchNumber: resolvedBatchNumber,
+              type: 'restock',
+              quantityChange: addedQty,
+              previousQuantity: previousMedTotal,
+              newQuantity: medTotal,
+              purchasePrice: newPurchasePrice,
+              createdBy: currentUser?.id || 'usr-owner-1',
+              createdByName: currentUser?.fullName || 'Store Owner',
+              timestamp: new Date().toISOString(),
+            }
+          : undefined;
+      if (restockTx) {
+        setStockTransactions(prev => [restockTx, ...prev]);
+      }
+      const inwardDesc = `Added +${addedQty} units (${resolvedBatchNumber}) to ${medName} — Total Stock: ${medTotal}`;
+      const inwardDetails = {
+        medId: medicineId,
+        batchId: resolvedBatchId,
+        batchNumber: resolvedBatchNumber,
+        addedQty,
+        previousQuantity: previousMedTotal,
+        totalQuantity: medTotal,
+        purchasePrice: newPurchasePrice,
+        receivedDate: resolvedReceivedDate,
+      };
+      const serverAuditId = `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+      syncUpdatedMedicineToServer(updatedMed, ver, {
+        restockTransaction: restockTx,
+        inwardAuditLog: {
+          id: serverAuditId,
+          action: 'INWARD_STOCK_ADDED',
+          description: inwardDesc,
+          details: inwardDetails,
+        },
+      });
+      logActivity('INWARD_STOCK_ADDED', inwardDesc, inwardDetails);
       addNotification(
         'stock_adjustment',
         'Inward Stock Added',
-        `+${addedQty} units (${cleanBatchNumber}) added to ${medName}. Current stock: ${medTotal}.`,
+        `+${addedQty} units (${resolvedBatchNumber}) added to ${medName}. Current stock: ${medTotal}.`,
         'info',
         medicineId
       );
@@ -1622,13 +1730,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   ) => {
     const ver = markLocalDirty();
     let updatedMed: Medicine | null = null;
+    let prevTotal = 0;
+    let resolvedBatchNumber = '';
+    let resolvedPurchasePrice = costPrice;
     const next = medicinesRef.current.map(med => {
       if (med.id !== medicineId) return med;
+      prevTotal = Number(med.totalQuantity || 0);
       const updatedBatches = (med.batches || []).map(b => {
         if (b.id !== batchId) return b;
+        resolvedBatchNumber = b.batchNumber || '';
+        if (resolvedPurchasePrice === undefined) resolvedPurchasePrice = b.purchasePrice;
         return {
           ...b,
           quantity: Number(b.quantity || 0) + additionalQty,
+          initialQuantity: Number(b.initialQuantity ?? b.quantity ?? 0) + additionalQty,
           purchasePrice: costPrice !== undefined ? costPrice : b.purchasePrice,
           salePrice: salePrice !== undefined ? salePrice : b.salePrice,
         };
@@ -1646,10 +1761,52 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       localStorage.setItem('pharmacare_medicines', JSON.stringify(next));
     } catch {}
+    const nextTotal = updatedMed ? (updatedMed as Medicine).totalQuantity : prevTotal + additionalQty;
+    const stockAddedDesc = `Added +${additionalQty} units to medicine ID ${medicineId} (Batch ID: ${batchId})`;
+    const stockAddedDetails = {
+      medId: medicineId,
+      batchId,
+      batchNumber: resolvedBatchNumber,
+      addedQty: additionalQty,
+      previousQuantity: prevTotal,
+      totalQuantity: nextTotal,
+      purchasePrice: resolvedPurchasePrice,
+      receivedDate: getStoreTodayDateStr(),
+    };
     if (updatedMed) {
-      syncUpdatedMedicineToServer(updatedMed, ver);
+      const restockTx: StockTransaction | undefined =
+        additionalQty > 0
+          ? {
+              id: `stx-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+              storeId: (updatedMed as Medicine).storeId || currentUser?.storeId || 'store-1',
+              medicineId,
+              medicineName: (updatedMed as Medicine).name,
+              batchId,
+              batchNumber: resolvedBatchNumber,
+              type: 'restock',
+              quantityChange: additionalQty,
+              previousQuantity: prevTotal,
+              newQuantity: (updatedMed as Medicine).totalQuantity,
+              purchasePrice: resolvedPurchasePrice,
+              createdBy: currentUser?.id || 'usr-owner-1',
+              createdByName: currentUser?.fullName || 'Store Owner',
+              timestamp: new Date().toISOString(),
+            }
+          : undefined;
+      if (restockTx) {
+        setStockTransactions(prev => [restockTx, ...prev]);
+      }
+      syncUpdatedMedicineToServer(updatedMed, ver, {
+        restockTransaction: restockTx,
+        inwardAuditLog: {
+          id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          action: 'STOCK_ADDED',
+          description: stockAddedDesc,
+          details: stockAddedDetails,
+        },
+      });
     }
-    logActivity('STOCK_ADDED', `Added +${additionalQty} units to medicine ID ${medicineId} (Batch ID: ${batchId})`);
+    logActivity('STOCK_ADDED', stockAddedDesc, stockAddedDetails);
   };
 
   const bulkImportMedicines = (items: any[]): { imported: number; errors: string[] } => {
@@ -2638,14 +2795,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const recordPurchasePayment = (purchaseId: string, amount: number) => {
-    const ver = markLocalDirty();
     const targetPurchase = purchases.find(p => p.id === purchaseId);
+    const actualPay = targetPurchase
+      ? Math.max(0, Math.min(amount, Number(targetPurchase.balanceAmount || 0)))
+      : Math.max(0, amount);
+    if (actualPay <= 0) return;
+
+    const ver = markLocalDirty();
     const targetSupplierId = targetPurchase?.supplierId || '';
 
     setPurchases(prev =>
       prev.map(p => {
         if (p.id !== purchaseId) return p;
-        const newPaid = p.paidAmount + amount;
+        const pay = Math.max(0, Math.min(actualPay, Number(p.balanceAmount || 0)));
+        const newPaid = p.paidAmount + pay;
         const newBalance = Math.max(0, p.totalAmount - newPaid);
         const newStatus = newBalance === 0 ? 'Paid' : newPaid > 0 ? 'Partial' : 'Pending';
 
@@ -2662,8 +2825,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setSuppliers(sups =>
         sups.map(s => {
           if (s.id !== targetSupplierId) return s;
-          const updatedPaid = s.totalPaid + amount;
-          const updatedOutstanding = Math.max(0, s.totalPurchases - updatedPaid);
+          const updatedPaid = s.totalPaid + actualPay;
+          const updatedOutstanding = Math.max(0, s.outstandingBalance - actualPay);
           return {
             ...s,
             totalPaid: updatedPaid,
@@ -2676,7 +2839,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     fetch(`/api/purchase/${encodeURIComponent(purchaseId)}/payment`, {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ amount }),
+      body: JSON.stringify({ amount: actualPay }),
     })
       .then(res => {
         if (res.ok) {
@@ -2686,7 +2849,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       })
       .catch(() => {});
 
-    logActivity('PAYMENT_RECORDED', `Paid Rs. ${amount} for Purchase ID ${purchaseId}`);
+    logActivity('PAYMENT_RECORDED', `Paid Rs. ${actualPay} for Purchase ID ${purchaseId}`);
   };
 
   // Suppliers & Customers
@@ -2744,12 +2907,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const recordSupplierPayment = (supplierId: string, amount: number) => {
+    const targetSupplier = suppliers.find(s => s.id === supplierId);
+    const actualPay = targetSupplier
+      ? Math.max(0, Math.min(amount, Number(targetSupplier.outstandingBalance || 0)))
+      : Math.max(0, amount);
+    if (actualPay <= 0) return;
+
     const ver = markLocalDirty();
     setSuppliers(prev =>
       prev.map(s => {
         if (s.id !== supplierId) return s;
-        const totalPaid = s.totalPaid + amount;
-        const outstandingBalance = Math.max(0, s.outstandingBalance - amount);
+        const pay = Math.max(0, Math.min(actualPay, Number(s.outstandingBalance || 0)));
+        const totalPaid = s.totalPaid + pay;
+        const outstandingBalance = Math.max(0, s.outstandingBalance - pay);
         return {
           ...s,
           totalPaid,
@@ -2760,13 +2930,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     fetch(`/api/supplier/${encodeURIComponent(supplierId)}/payment`, {
       method: 'POST',
       headers: getAuthHeaders(),
-      body: JSON.stringify({ amount }),
+      body: JSON.stringify({ amount: actualPay }),
     })
       .then(res => {
         if (res.ok) ackDedicatedMutation(ver);
       })
       .catch(() => {});
-    logActivity('SUPPLIER_PAYMENT', `Disbursed supplier payment of Rs. ${amount} to ID: ${supplierId}`);
+    logActivity('SUPPLIER_PAYMENT', `Disbursed supplier payment of Rs. ${actualPay} to ID: ${supplierId}`);
   };
 
   const addCustomer = (
@@ -3726,6 +3896,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setPurchases(INITIAL_PURCHASES);
     setExpenses(INITIAL_EXPENSES);
     setAdjustments(INITIAL_ADJUSTMENTS);
+    setStockTransactions([]);
     setPayments([]);
     setAuditLogs(INITIAL_AUDIT_LOGS);
     setNotifications(INITIAL_NOTIFICATIONS);
@@ -3746,6 +3917,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         purchases,
         expenses,
         adjustments,
+        stockTransactions,
         payments,
         auditLogs,
         notifications,

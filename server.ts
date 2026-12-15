@@ -1045,7 +1045,12 @@ async function startServer() {
   // -------------------------------------------------------------
   app.post('/api/medicine', (req: Request, res: Response) => {
     try {
-      const medicine = req.body;
+      const rawBody = req.body || {};
+      const restockTx = rawBody._restockTransaction;
+      const inwardAuditLog = rawBody._inwardAuditLog;
+      const medicine = { ...rawBody };
+      delete medicine._restockTransaction;
+      delete medicine._inwardAuditLog;
       if (!medicine || !String(medicine.name || '').trim()) {
         return res.status(400).json({ success: false, error: 'Medicine name is required' });
       }
@@ -1098,6 +1103,7 @@ async function startServer() {
               quantityChange: Number(b.quantity),
               previousQuantity: 0,
               newQuantity: Number(b.quantity),
+              purchasePrice: Number(b.purchasePrice || 0),
               referenceId: medRecord.id,
               createdBy: medRecord.createdBy,
               createdByName: actor?.fullName || 'Store User',
@@ -1107,15 +1113,32 @@ async function startServer() {
         }
       }
 
-      db.auditLogs.unshift({
-        id: `log-${Date.now()}`,
-        action: 'MEDICINE_CREATED',
-        description: `Registered formulation ${medRecord.name} (${medRecord.strength || ''}) with ${totalQuantity} units`,
-        userId: actor?.id || 'usr-owner-1',
-        userName: actor?.fullName || 'Store User',
-        userRole: actor?.role || 'admin',
-        timestamp: new Date().toISOString(),
-      });
+      if (restockTx && restockTx.id && !db.stockTransactions.some(t => t.id === restockTx.id)) {
+        db.stockTransactions.unshift({ ...restockTx, storeId: DEFAULT_STORE_ID });
+      }
+
+      if (inwardAuditLog && inwardAuditLog.action) {
+        db.auditLogs.unshift({
+          id: inwardAuditLog.id || `log-${Date.now()}`,
+          action: inwardAuditLog.action,
+          description: inwardAuditLog.description || `Updated stock for ${medRecord.name}`,
+          details: inwardAuditLog.details,
+          userId: inwardAuditLog.userId || actor?.id || 'usr-owner-1',
+          userName: inwardAuditLog.userName || actor?.fullName || 'Store User',
+          userRole: inwardAuditLog.userRole || actor?.role || 'admin',
+          timestamp: inwardAuditLog.timestamp || new Date().toISOString(),
+        });
+      } else {
+        db.auditLogs.unshift({
+          id: `log-${Date.now()}`,
+          action: 'MEDICINE_CREATED',
+          description: `Registered formulation ${medRecord.name} (${medRecord.strength || ''}) with ${totalQuantity} units`,
+          userId: actor?.id || 'usr-owner-1',
+          userName: actor?.fullName || 'Store User',
+          userRole: actor?.role || 'admin',
+          timestamp: new Date().toISOString(),
+        });
+      }
 
       const saved = writeDatabase(db, 'MEDICINE_ADDED');
       res.json({ success: true, medicine: medRecord, data: saved });
@@ -1127,7 +1150,13 @@ async function startServer() {
   app.put('/api/medicine/:id', (req: Request, res: Response) => {
     try {
       const { id } = req.params;
-      const updates = req.body;
+      const rawBody = req.body || {};
+      const restockTx = rawBody._restockTransaction;
+      const inwardAuditLog = rawBody._inwardAuditLog;
+      const updates = { ...rawBody };
+      delete updates._restockTransaction;
+      delete updates._inwardAuditLog;
+
       const db = readDatabase();
       const index = db.medicines.findIndex(m => m.id === id);
 
@@ -1142,15 +1171,32 @@ async function startServer() {
       }
       db.medicines[index] = merged;
 
-      db.auditLogs.unshift({
-        id: `log-${Date.now()}`,
-        action: 'MEDICINE_UPDATED',
-        description: `Updated medicine ${merged.name} (Stock: ${merged.totalQuantity})`,
-        userId: actor?.id || 'usr-owner-1',
-        userName: actor?.fullName || 'Store User',
-        userRole: actor?.role || 'admin',
-        timestamp: new Date().toISOString(),
-      });
+      if (restockTx && restockTx.id && !db.stockTransactions.some(t => t.id === restockTx.id)) {
+        db.stockTransactions.unshift({ ...restockTx, storeId: DEFAULT_STORE_ID });
+      }
+
+      if (inwardAuditLog && inwardAuditLog.action) {
+        db.auditLogs.unshift({
+          id: inwardAuditLog.id || `log-${Date.now()}`,
+          action: inwardAuditLog.action,
+          description: inwardAuditLog.description || `Updated medicine ${merged.name} (Stock: ${merged.totalQuantity})`,
+          details: inwardAuditLog.details,
+          userId: inwardAuditLog.userId || actor?.id || 'usr-owner-1',
+          userName: inwardAuditLog.userName || actor?.fullName || 'Store User',
+          userRole: inwardAuditLog.userRole || actor?.role || 'admin',
+          timestamp: inwardAuditLog.timestamp || new Date().toISOString(),
+        });
+      } else {
+        db.auditLogs.unshift({
+          id: `log-${Date.now()}`,
+          action: 'MEDICINE_UPDATED',
+          description: `Updated medicine ${merged.name} (Stock: ${merged.totalQuantity})`,
+          userId: actor?.id || 'usr-owner-1',
+          userName: actor?.fullName || 'Store User',
+          userRole: actor?.role || 'admin',
+          timestamp: new Date().toISOString(),
+        });
+      }
 
       const saved = writeDatabase(db, 'MEDICINE_UPDATED');
       res.json({ success: true, medicine: merged, data: saved });
@@ -1772,7 +1818,7 @@ async function startServer() {
                 salePrice: Number(pItem.salePrice),
                 quantity: Number(pItem.quantity),
                 initialQuantity: Number(pItem.quantity),
-                mfgDate: pItem.mfgDate || new Date().toISOString().split('T')[0],
+                mfgDate: pItem.mfgDate || getServerTodayDateStr(),
                 expiryDate: pItem.expiryDate,
                 supplierId: poRecord.supplierId,
                 supplierName: poRecord.supplierName,
@@ -1886,7 +1932,7 @@ async function startServer() {
         partyName: po.supplierName,
         amount: actualPay,
         paymentMethod,
-        date: new Date().toISOString().split('T')[0],
+        date: getServerTodayDateStr(),
         createdBy: 'usr-owner-1',
         createdByName: 'Store Owner',
         notes: `Installment payment for PO ${po.purchaseNumber}`,
@@ -2059,7 +2105,7 @@ async function startServer() {
         ),
         lastPurchaseDate: existingCust?.lastPurchaseDate || customer.lastPurchaseDate,
         lastPaymentDate: existingCust?.lastPaymentDate || customer.lastPaymentDate,
-        createdAt: existingCust?.createdAt || customer.createdAt || new Date().toISOString().split('T')[0],
+        createdAt: existingCust?.createdAt || customer.createdAt || getServerTodayDateStr(),
       };
 
       if (!Array.isArray(db.deletedIds)) db.deletedIds = [];
@@ -2498,7 +2544,7 @@ async function startServer() {
         outstandingBalance: Number(
           supplier.outstandingBalance !== undefined ? supplier.outstandingBalance : supplier.openingBalance || 0
         ),
-        createdAt: supplier.createdAt || new Date().toISOString().split('T')[0],
+        createdAt: supplier.createdAt || getServerTodayDateStr(),
       };
 
       if (!Array.isArray(db.deletedIds)) db.deletedIds = [];
@@ -2573,7 +2619,7 @@ async function startServer() {
         partyName: sup.companyName,
         amount: actualPay,
         paymentMethod,
-        date: new Date().toISOString().split('T')[0],
+        date: getServerTodayDateStr(),
         createdBy: 'usr-owner-1',
         createdByName: 'Store Owner',
         notes: `Direct supplier ledger payment to ${sup.companyName}`,
@@ -2802,7 +2848,7 @@ async function startServer() {
         passwordHash: hashPassword(plainPassword),
         pin: String(newStaff.pin || '5678').trim(),
         status: newStaff.status || 'active',
-        joiningDate: newStaff.joiningDate || new Date().toISOString().split('T')[0],
+        joiningDate: newStaff.joiningDate || getServerTodayDateStr(),
       };
 
       if (existingIdx >= 0) {

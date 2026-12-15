@@ -1,5 +1,155 @@
 {
-  "sales": [],
+  "sales": [
+    {
+      "id": "sale3-e2e-1796815795196",
+      "date": "2026-12-09",
+      "time": "14:00:00",
+      "items": [
+        {
+          "total": 400,
+          "profit": 160,
+          "batchId": "batch-e2e-1796815795086",
+          "discount": 0,
+          "quantity": 2,
+          "unitPrice": 200,
+          "expiryDate": "2028-12-31",
+          "medicineId": "med-e2e-1796815795086",
+          "batchNumber": "E2E-B1",
+          "medicineName": "E2E Test Syrup",
+          "purchaseCost": 120
+        }
+      ],
+      "status": "partially_returned",
+      "staffId": "staff-e2e",
+      "storeId": "store-1",
+      "discount": 0,
+      "subtotal": 400,
+      "createdBy": "staff-e2e",
+      "staffName": "E2E Staff",
+      "totalCogs": 240,
+      "amountPaid": 400,
+      "customerId": "",
+      "grandTotal": 400,
+      "totalProfit": 160,
+      "customerName": "Walk-in Customer",
+      "invoiceNumber": "INV-E2E-3-1796815795196",
+      "paymentMethod": "Cash",
+      "paymentStatus": "Paid",
+      "additionalCharges": [],
+      "outstandingBalance": 0,
+      "additionalChargesTotal": 0
+    },
+    {
+      "id": "sale2-e2e-1796815795179",
+      "date": "2026-12-09",
+      "time": "13:00:00",
+      "items": [
+        {
+          "total": 200,
+          "profit": 80,
+          "batchId": "batch-e2e-1796815795086",
+          "discount": 0,
+          "quantity": 1,
+          "unitPrice": 200,
+          "expiryDate": "2028-12-31",
+          "medicineId": "med-e2e-1796815795086",
+          "batchNumber": "E2E-B1",
+          "medicineName": "E2E Test Syrup",
+          "purchaseCost": 120
+        }
+      ],
+      "status": "partially_returned",
+      "staffId": "staff-e2e",
+      "storeId": "store-1",
+      "discount": 0,
+      "subtotal": 200,
+      "createdBy": "staff-e2e",
+      "staffName": "E2E Staff",
+      "totalCogs": 120,
+      "amountPaid": 150,
+      "customerId": "cust-e2e-1796815795100",
+      "grandTotal": 300,
+      "totalProfit": 180,
+      "customerName": "E2E Udhaar Customer",
+      "invoiceNumber": "INV-E2E-2-1796815795179",
+      "paymentMethod": "Cash",
+      "paymentSplits": [
+        {
+          "amount": 150,
+          "method": "Cash"
+        },
+        {
+          "amount": 150,
+          "method": "Credit"
+        }
+      ],
+      "paymentStatus": "Partial Paid",
+      "additionalCharges": [
+        {
+          "id": "chg1",
+          "storeId": "store-1",
+          "saleId": "sale2-e2e-1796815795179",
+          "invoiceNumber": "INV-E2E-2-1796815795179",
+          "chargeName": "ECG",
+          "category": "ECG",
+          "isCustom": true,
+          "amount": 100,
+          "date": "2026-12-09",
+          "time": "13:00:00",
+          "staffId": "staff-e2e",
+          "staffName": "E2E Staff"
+        }
+      ],
+      "outstandingBalance": 50,
+      "additionalChargesTotal": 100
+    },
+    {
+      "id": "sale1-e2e-1796815795114",
+      "date": "2026-12-09",
+      "time": "10:00:00",
+      "items": [
+        {
+          "total": 1400,
+          "profit": 560,
+          "batchId": "batch-e2e-1796815795086",
+          "discount": 0,
+          "quantity": 7,
+          "unitPrice": 200,
+          "expiryDate": "2028-12-31",
+          "medicineId": "med-e2e-1796815795086",
+          "batchNumber": "E2E-B1",
+          "medicineName": "E2E Test Syrup",
+          "purchaseCost": 120
+        }
+      ],
+      "status": "completed",
+      "staffId": "staff-e2e",
+      "storeId": "store-1",
+      "discount": 0,
+      "subtotal": 1400,
+      "createdBy": "staff-e2e",
+      "staffName": "E2E Staff",
+      "totalCogs": 840,
+      "amountPaid": 0,
+      "customerId": "cust-e2e-1796815795100",
+      "grandTotal": 1400,
+      "totalProfit": 560,
+      "customerName": "E2E Udhaar Customer",
+      "invoiceNumber": "INV-E2E-1-1796815795114",
+      "paymentMethod": "Credit",
+      "paymentSplits": [
+        {
+          "amount": 1400,
+          "method": "Credit"
+        }
+      ],
+      "paymentStatus": "Partial Paid",
+      "recoveredPaid": 500,
+      "additionalCharges": [],
+      "outstandingBalance": 900,
+      "additionalChargesTotal": 0
+    }
+  ],
   "users": [
     {
       "id": "usr-owner-1",
@@ -42,7 +192,78 @@
     }
   ],
   "expenses": [],
-  "payments": [],
+  "payments": [
+    {
+      "id": "pay-1796815795199-7u0",
+      "date": "2026-12-09",
+      "time": "14:00:00",
+      "type": "customer_payment",
+      "notes": "Payment for Invoice INV-E2E-3-1796815795196",
+      "amount": 400,
+      "storeId": "store-1",
+      "createdBy": "staff-e2e",
+      "partyName": "Walk-in Customer",
+      "partyType": "customer",
+      "referenceId": "sale3-e2e-1796815795196",
+      "createdByName": "E2E Staff",
+      "paymentMethod": "Cash",
+      "isInitialSalePayment": true
+    },
+    {
+      "id": "pay-1796815795183-8hb",
+      "date": "2026-12-09",
+      "time": "13:00:00",
+      "type": "customer_payment",
+      "notes": "Payment for Invoice INV-E2E-2-1796815795179",
+      "amount": 150,
+      "partyId": "cust-e2e-1796815795100",
+      "storeId": "store-1",
+      "createdBy": "staff-e2e",
+      "partyName": "E2E Udhaar Customer",
+      "partyType": "customer",
+      "referenceId": "sale2-e2e-1796815795179",
+      "createdByName": "E2E Staff",
+      "paymentMethod": "Cash",
+      "paymentSplits": [
+        {
+          "amount": 150,
+          "method": "Cash"
+        },
+        {
+          "amount": 150,
+          "method": "Credit"
+        }
+      ],
+      "isInitialSalePayment": true
+    },
+    {
+      "id": "pay1-e2e-1796815795135",
+      "date": "2026-12-09",
+      "time": "11:00:00",
+      "type": "customer_payment",
+      "notes": "First partial Udhaar",
+      "amount": 500,
+      "partyId": "cust-e2e-1796815795100",
+      "remarks": "First partial Udhaar",
+      "storeId": "store-1",
+      "createdBy": "usr-owner-1",
+      "partyName": "E2E Udhaar Customer",
+      "partyType": "customer",
+      "allocations": [
+        {
+          "amount": 500,
+          "saleId": "sale1-e2e-1796815795114"
+        }
+      ],
+      "referenceId": "cust-e2e-1796815795100",
+      "balanceAfter": 900,
+      "balanceBefore": 1400,
+      "createdByName": "Dr. Abdul Rehman (Owner)",
+      "paymentMethod": "Cash",
+      "receiptNumber": "RCP-2026-5102T",
+      "isInitialSalePayment": false
+    }
+  ],
   "settings": {
     "storeName": "PharmaCare Medical & General Store",
     "storeTagline": "Quality Medicines • Licensed Pharmacist on Duty • 24/7 Service",
@@ -68,6 +289,87 @@
   },
   "auditLogs": [
     {
+      "id": "log-1796815795252",
+      "action": "SALE_RETURN",
+      "userId": "staff-e2e",
+      "userName": "E2E Staff",
+      "userRole": "staff",
+      "timestamp": "2026-12-09T11:29:55.252Z",
+      "description": "Processed return for Invoice INV-E2E-2-1796815795179 (Refund Rs. 100, Credit Adjusted Rs. 100)"
+    },
+    {
+      "id": "log-1796815795239",
+      "action": "SALE_RETURN",
+      "userId": "staff-e2e",
+      "userName": "E2E Staff",
+      "userRole": "staff",
+      "timestamp": "2026-12-09T11:29:55.239Z",
+      "description": "Processed return for Invoice INV-E2E-3 (Refund Rs. 200)"
+    },
+    {
+      "id": "log-1796815795199",
+      "action": "SALE_COMPLETED",
+      "userId": "staff-e2e",
+      "userName": "E2E Staff",
+      "userRole": "staff",
+      "timestamp": "2026-12-09T11:29:55.199Z",
+      "description": "Dispensed invoice INV-E2E-3-1796815795196 for Rs. 400 (Paid) via Cash"
+    },
+    {
+      "id": "log-1796815795190-x7v",
+      "action": "CUSTOMER_PAYMENT_DELETED",
+      "userId": "usr-owner-1",
+      "userName": "Dr. Abdul Rehman (Owner)",
+      "userRole": "admin",
+      "timestamp": "2026-12-09T11:29:55.190Z",
+      "description": "Admin deleted payment entry RCP-2026-XBGAL (Rs. 900) for E2E Udhaar Customer"
+    },
+    {
+      "id": "log-1796815795183",
+      "action": "SALE_COMPLETED",
+      "userId": "staff-e2e",
+      "userName": "E2E Staff",
+      "userRole": "staff",
+      "timestamp": "2026-12-09T11:29:55.183Z",
+      "description": "Dispensed invoice INV-E2E-2-1796815795179 for Rs. 300 (Partial Paid) via Cash"
+    },
+    {
+      "id": "log-1796815795174-evq",
+      "action": "CUSTOMER_PAYMENT_RECEIVED",
+      "userId": "usr-owner-1",
+      "userName": "Dr. Abdul Rehman (Owner)",
+      "userRole": "admin",
+      "timestamp": "2026-12-09T11:29:55.174Z",
+      "description": "Received Rs. 900 from E2E Udhaar Customer via EasyPaisa (RCP-2026-XBGAL). Remaining due: Rs. 0"
+    },
+    {
+      "id": "log-1796815795161-q4h",
+      "action": "CUSTOMER_PAYMENT_RECEIVED",
+      "userId": "usr-owner-1",
+      "userName": "Dr. Abdul Rehman (Owner)",
+      "userRole": "admin",
+      "timestamp": "2026-12-09T11:29:55.161Z",
+      "description": "Received Rs. 500 from E2E Udhaar Customer via Cash (RCP-2026-5102T). Remaining due: Rs. 900"
+    },
+    {
+      "id": "log-1796815795117",
+      "action": "SALE_COMPLETED",
+      "userId": "staff-e2e",
+      "userName": "E2E Staff",
+      "userRole": "staff",
+      "timestamp": "2026-12-09T11:29:55.117Z",
+      "description": "Dispensed invoice INV-E2E-1-1796815795114 for Rs. 1400 (Unpaid) via Credit"
+    },
+    {
+      "id": "log-1796815795096",
+      "action": "MEDICINE_CREATED",
+      "userId": "usr-owner-1",
+      "userName": "Dr. Abdul Rehman (Owner)",
+      "userRole": "admin",
+      "timestamp": "2026-12-09T11:29:55.096Z",
+      "description": "Registered formulation E2E Test Syrup () with 50 units"
+    },
+    {
       "id": "log-1796815353529",
       "action": "MEDICINE_CREATED",
       "userId": "usr-owner-1",
@@ -77,8 +379,87 @@
       "description": "Registered formulation Test Antibiotic () with 20 units"
     }
   ],
-  "cashMemos": [],
+  "cashMemos": [
+    {
+      "id": "memo-sale3-e2e-1796815795196",
+      "storeId": "store-1",
+      "saleId": "sale3-e2e-1796815795196",
+      "invoiceNumber": "INV-E2E-3-1796815795196",
+      "date": "2026-12-09",
+      "time": "14:00:00",
+      "createdBy": "staff-e2e",
+      "createdByName": "E2E Staff",
+      "customerId": "",
+      "customerName": "Walk-in Customer",
+      "subtotal": 400,
+      "additionalChargesTotal": 0,
+      "grandTotal": 400,
+      "amountPaid": 400,
+      "outstandingBalance": 0,
+      "paymentStatus": "Paid",
+      "paymentMethod": "Cash",
+      "itemsCount": 1,
+      "status": "partially_returned"
+    },
+    {
+      "id": "memo-sale2-e2e-1796815795179",
+      "storeId": "store-1",
+      "saleId": "sale2-e2e-1796815795179",
+      "invoiceNumber": "INV-E2E-2-1796815795179",
+      "date": "2026-12-09",
+      "time": "13:00:00",
+      "createdBy": "staff-e2e",
+      "createdByName": "E2E Staff",
+      "customerId": "cust-e2e-1796815795100",
+      "customerName": "E2E Udhaar Customer",
+      "subtotal": 200,
+      "additionalChargesTotal": 100,
+      "grandTotal": 300,
+      "amountPaid": 150,
+      "outstandingBalance": 50,
+      "paymentStatus": "Partial Paid",
+      "paymentMethod": "Cash",
+      "itemsCount": 1,
+      "status": "partially_returned"
+    },
+    {
+      "id": "memo-sale1-e2e-1796815795114",
+      "storeId": "store-1",
+      "saleId": "sale1-e2e-1796815795114",
+      "invoiceNumber": "INV-E2E-1-1796815795114",
+      "date": "2026-12-09",
+      "time": "10:00:00",
+      "createdBy": "staff-e2e",
+      "createdByName": "E2E Staff",
+      "customerId": "cust-e2e-1796815795100",
+      "customerName": "E2E Udhaar Customer",
+      "subtotal": 1400,
+      "additionalChargesTotal": 0,
+      "grandTotal": 1400,
+      "amountPaid": 0,
+      "outstandingBalance": 900,
+      "paymentStatus": "Partial Paid",
+      "paymentMethod": "Credit",
+      "itemsCount": 1,
+      "status": "completed"
+    }
+  ],
   "customers": [
+    {
+      "id": "cust-e2e-1796815795100",
+      "name": "E2E Udhaar Customer",
+      "phone": "0300-1112223",
+      "address": "Test Street",
+      "storeId": "store-1",
+      "createdAt": "2026-12-09",
+      "createdBy": "usr-owner-1",
+      "totalPaid": 650,
+      "openingBalance": 0,
+      "totalPurchases": 1600,
+      "lastPaymentDate": "2026-12-09",
+      "lastPurchaseDate": "2026-12-09",
+      "outstandingBalance": 950
+    },
     {
       "id": "cust-test-1",
       "name": "Majid Kerio Test",
@@ -94,6 +475,29 @@
     }
   ],
   "medicines": [
+    {
+      "id": "med-e2e-1796815795086",
+      "name": "E2E Test Syrup",
+      "batches": [
+        {
+          "id": "batch-e2e-1796815795086",
+          "quantity": 42,
+          "expiryDate": "2028-12-31",
+          "batchNumber": "E2E-B1",
+          "retailPrice": 200,
+          "purchaseCost": 120
+        }
+      ],
+      "storeId": "store-1",
+      "category": "Syrup",
+      "unitType": "bottle",
+      "createdBy": "usr-owner-1",
+      "genericName": "Paracetamol",
+      "manufacturer": "E2E Labs",
+      "unitsPerPack": 1,
+      "minStockLevel": 5,
+      "totalQuantity": 42
+    },
     {
       "id": "med-test-1",
       "name": "Test Antibiotic",
@@ -114,7 +518,56 @@
     }
   ],
   "purchases": [],
-  "saleItems": [],
+  "saleItems": [
+    {
+      "total": 400,
+      "profit": 160,
+      "batchId": "batch-e2e-1796815795086",
+      "discount": 0,
+      "quantity": 2,
+      "unitPrice": 200,
+      "expiryDate": "2028-12-31",
+      "medicineId": "med-e2e-1796815795086",
+      "batchNumber": "E2E-B1",
+      "medicineName": "E2E Test Syrup",
+      "purchaseCost": 120,
+      "id": "sale3-e2e-1796815795196-item-1",
+      "saleId": "sale3-e2e-1796815795196",
+      "storeId": "store-1"
+    },
+    {
+      "total": 200,
+      "profit": 80,
+      "batchId": "batch-e2e-1796815795086",
+      "discount": 0,
+      "quantity": 1,
+      "unitPrice": 200,
+      "expiryDate": "2028-12-31",
+      "medicineId": "med-e2e-1796815795086",
+      "batchNumber": "E2E-B1",
+      "medicineName": "E2E Test Syrup",
+      "purchaseCost": 120,
+      "id": "sale2-e2e-1796815795179-item-1",
+      "saleId": "sale2-e2e-1796815795179",
+      "storeId": "store-1"
+    },
+    {
+      "total": 1400,
+      "profit": 560,
+      "batchId": "batch-e2e-1796815795086",
+      "discount": 0,
+      "quantity": 7,
+      "unitPrice": 200,
+      "expiryDate": "2028-12-31",
+      "medicineId": "med-e2e-1796815795086",
+      "batchNumber": "E2E-B1",
+      "medicineName": "E2E Test Syrup",
+      "purchaseCost": 120,
+      "id": "sale1-e2e-1796815795114-item-1",
+      "saleId": "sale1-e2e-1796815795114",
+      "storeId": "store-1"
+    }
+  ],
   "suppliers": [],
   "categories": [
     {
@@ -122,69 +575,129 @@
       "storeId": "store-1",
       "name": "Analgesics & Antipyretics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-09T11:22:36.478Z"
+      "createdAt": "2026-12-15T09:44:08.347Z"
     },
     {
       "id": "cat-2",
       "storeId": "store-1",
       "name": "Antibiotics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-09T11:22:36.478Z"
+      "createdAt": "2026-12-15T09:44:08.347Z"
     },
     {
       "id": "cat-3",
       "storeId": "store-1",
       "name": "Gastrointestinal",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-09T11:22:36.478Z"
+      "createdAt": "2026-12-15T09:44:08.347Z"
     },
     {
       "id": "cat-4",
       "storeId": "store-1",
       "name": "Antihistamines & Respiratory",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-09T11:22:36.478Z"
+      "createdAt": "2026-12-15T09:44:08.347Z"
     },
     {
       "id": "cat-5",
       "storeId": "store-1",
       "name": "Cardiovascular & Hypertension",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-09T11:22:36.478Z"
+      "createdAt": "2026-12-15T09:44:08.347Z"
     },
     {
       "id": "cat-6",
       "storeId": "store-1",
       "name": "Antidiabetics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-09T11:22:36.478Z"
+      "createdAt": "2026-12-15T09:44:08.347Z"
     },
     {
       "id": "cat-7",
       "storeId": "store-1",
       "name": "Vitamins & Supplements",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-09T11:22:36.478Z"
+      "createdAt": "2026-12-15T09:44:08.347Z"
     },
     {
       "id": "cat-8",
       "storeId": "store-1",
       "name": "Dermatological",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-09T11:22:36.478Z"
+      "createdAt": "2026-12-15T09:44:08.347Z"
     },
     {
       "id": "cat-9",
       "storeId": "store-1",
       "name": "Surgical & First Aid",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-09T11:22:36.478Z"
+      "createdAt": "2026-12-15T09:44:08.347Z"
+    },
+    {
+      "id": "cat-10",
+      "storeId": "store-1",
+      "name": "Syrup",
+      "createdBy": "usr-owner-1",
+      "createdAt": "2026-12-15T09:44:08.347Z"
     }
   ],
-  "deletedIds": [],
+  "deletedIds": [
+    "pay2-e2e-1796815795170"
+  ],
   "adjustments": [],
-  "lastUpdated": "2026-12-09T11:22:36.478Z",
-  "saleReturns": [],
+  "lastUpdated": "2026-12-15T09:44:08.348Z",
+  "saleReturns": [
+    {
+      "id": "ret-credit-1796815795249",
+      "items": [
+        {
+          "batchId": "batch-e2e-1796815795086",
+          "quantity": 1,
+          "unitPrice": 200,
+          "medicineId": "med-e2e-1796815795086",
+          "batchNumber": "E2E-B1",
+          "medicineName": "E2E Test Syrup",
+          "refundAmount": 100
+        }
+      ],
+      "saleId": "sale2-e2e-1796815795179",
+      "staffId": "staff-e2e",
+      "storeId": "store-1",
+      "createdBy": "staff-e2e",
+      "staffName": "E2E Staff",
+      "returnDate": "2026-12-09",
+      "returnTime": "14:30:00",
+      "totalRefund": 100,
+      "cashRefunded": 0,
+      "invoiceNumber": "INV-E2E-2-1796815795179",
+      "creditAdjusted": 100
+    },
+    {
+      "id": "ret-cash-1796815795236",
+      "items": [
+        {
+          "batchId": "batch-e2e-1796815795086",
+          "quantity": 1,
+          "unitPrice": 200,
+          "medicineId": "med-e2e-1796815795086",
+          "batchNumber": "E2E-B1",
+          "medicineName": "E2E Test Syrup",
+          "refundAmount": 200
+        }
+      ],
+      "saleId": "sale3-e2e-1796815795196",
+      "staffId": "staff-e2e",
+      "storeId": "store-1",
+      "createdBy": "staff-e2e",
+      "staffName": "E2E Staff",
+      "returnDate": "2026-12-09",
+      "returnTime": "14:15:00",
+      "totalRefund": 200,
+      "cashRefunded": 200,
+      "invoiceNumber": "INV-E2E-3",
+      "creditAdjusted": 0
+    }
+  ],
   "cleanVersion": "pharmacare_clean_v3",
   "staffMembers": [
     {
@@ -233,6 +746,102 @@
   ],
   "stockTransactions": [
     {
+      "id": "stx-1796815795252-j043",
+      "type": "return",
+      "batchId": "batch-e2e-1796815795086",
+      "storeId": "store-1",
+      "createdBy": "staff-e2e",
+      "timestamp": "2026-12-09T11:29:55.252Z",
+      "medicineId": "med-e2e-1796815795086",
+      "batchNumber": "E2E-B1",
+      "newQuantity": 42,
+      "referenceId": "ret-credit-1796815795249",
+      "medicineName": "E2E Test Syrup",
+      "createdByName": "E2E Staff",
+      "quantityChange": 1,
+      "previousQuantity": 41
+    },
+    {
+      "id": "stx-1796815795239-i35o",
+      "type": "return",
+      "batchId": "batch-e2e-1796815795086",
+      "storeId": "store-1",
+      "createdBy": "staff-e2e",
+      "timestamp": "2026-12-09T11:29:55.239Z",
+      "medicineId": "med-e2e-1796815795086",
+      "batchNumber": "E2E-B1",
+      "newQuantity": 41,
+      "referenceId": "ret-cash-1796815795236",
+      "medicineName": "E2E Test Syrup",
+      "createdByName": "E2E Staff",
+      "quantityChange": 1,
+      "previousQuantity": 40
+    },
+    {
+      "id": "stx-1796815795199-gb8t",
+      "type": "sale",
+      "batchId": "batch-e2e-1796815795086",
+      "storeId": "store-1",
+      "createdBy": "staff-e2e",
+      "timestamp": "2026-12-09T11:29:55.199Z",
+      "medicineId": "med-e2e-1796815795086",
+      "batchNumber": "E2E-B1",
+      "newQuantity": 40,
+      "referenceId": "sale3-e2e-1796815795196",
+      "medicineName": "E2E Test Syrup",
+      "createdByName": "E2E Staff",
+      "quantityChange": -2,
+      "previousQuantity": 42
+    },
+    {
+      "id": "stx-1796815795183-xfx4",
+      "type": "sale",
+      "batchId": "batch-e2e-1796815795086",
+      "storeId": "store-1",
+      "createdBy": "staff-e2e",
+      "timestamp": "2026-12-09T11:29:55.183Z",
+      "medicineId": "med-e2e-1796815795086",
+      "batchNumber": "E2E-B1",
+      "newQuantity": 42,
+      "referenceId": "sale2-e2e-1796815795179",
+      "medicineName": "E2E Test Syrup",
+      "createdByName": "E2E Staff",
+      "quantityChange": -1,
+      "previousQuantity": 43
+    },
+    {
+      "id": "stx-1796815795117-u47k",
+      "type": "sale",
+      "batchId": "batch-e2e-1796815795086",
+      "storeId": "store-1",
+      "createdBy": "staff-e2e",
+      "timestamp": "2026-12-09T11:29:55.117Z",
+      "medicineId": "med-e2e-1796815795086",
+      "batchNumber": "E2E-B1",
+      "newQuantity": 43,
+      "referenceId": "sale1-e2e-1796815795114",
+      "medicineName": "E2E Test Syrup",
+      "createdByName": "E2E Staff",
+      "quantityChange": -7,
+      "previousQuantity": 50
+    },
+    {
+      "id": "stx-1796815795096-x0f4",
+      "type": "opening",
+      "batchId": "batch-e2e-1796815795086",
+      "storeId": "store-1",
+      "createdBy": "usr-owner-1",
+      "timestamp": "2026-12-09T11:29:55.096Z",
+      "medicineId": "med-e2e-1796815795086",
+      "batchNumber": "E2E-B1",
+      "newQuantity": 50,
+      "referenceId": "med-e2e-1796815795086",
+      "medicineName": "E2E Test Syrup",
+      "createdByName": "Dr. Abdul Rehman (Owner)",
+      "quantityChange": 50,
+      "previousQuantity": 0
+    },
+    {
       "id": "stx-1796815353529-zzc7",
       "type": "opening",
       "batchId": "bat-test-1",
@@ -249,5 +858,20 @@
       "previousQuantity": 0
     }
   ],
-  "saleAdditionalCharges": []
+  "saleAdditionalCharges": [
+    {
+      "id": "chg1",
+      "storeId": "store-1",
+      "saleId": "sale2-e2e-1796815795179",
+      "invoiceNumber": "INV-E2E-2-1796815795179",
+      "chargeName": "ECG",
+      "category": "ECG",
+      "isCustom": true,
+      "amount": 100,
+      "date": "2026-12-09",
+      "time": "13:00:00",
+      "staffId": "staff-e2e",
+      "staffName": "E2E Staff"
+    }
+  ]
 }

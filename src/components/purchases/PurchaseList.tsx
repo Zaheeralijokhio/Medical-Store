@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { Purchase } from '../../types/pharmacy';
-import { formatPKR, exportToCSV } from '../../utils/helpers';
+import { formatPKR, exportToCSV, getStoreTodayDateStr } from '../../utils/helpers';
 import { NewPurchaseModal } from './NewPurchaseModal';
 
 export const PurchaseList: React.FC = () => {
@@ -71,7 +71,7 @@ export const PurchaseList: React.FC = () => {
       PaymentMethod: p.paymentMethod,
       ReceivedBy: p.receivedBy,
     }));
-    exportToCSV(`Purchases_History_${new Date().toISOString().split('T')[0]}`, rows);
+    exportToCSV(`Purchases_History_${getStoreTodayDateStr()}`, rows);
   };
 
   const handlePayBalance = (purchase: Purchase) => {
@@ -424,7 +424,7 @@ export const PurchaseList: React.FC = () => {
                         {item.quantity} units @ {formatPKR(item.purchasePrice)}
                       </span>
                       <span className="text-[10px] text-teal-700 font-mono">
-                        Total: {formatPKR(item.total)}
+                        Total: {formatPKR(item.total ?? (item as any).totalCost ?? Number(item.quantity || 0) * Number(item.purchasePrice || 0))}
                       </span>
                     </div>
                   </div>

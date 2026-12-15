@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { Supplier } from '../../types/pharmacy';
-import { formatPKR, exportToCSV } from '../../utils/helpers';
+import { formatPKR, exportToCSV, getStoreTodayDateStr } from '../../utils/helpers';
 
 export const SupplierList: React.FC = () => {
   const { suppliers, purchases, addSupplier, updateSupplier, deleteSupplier, recordSupplierPayment } = useStore();
@@ -41,7 +41,11 @@ export const SupplierList: React.FC = () => {
   const [openingBalance, setOpeningBalance] = useState<number>(0);
 
   // Supplier Ledger Modal
-  const [selectedSupplierForLedger, setSelectedSupplierForLedger] = useState<Supplier | null>(null);
+  const [selectedSupplierLedgerId, setSelectedSupplierLedgerId] = useState<string | null>(null);
+  const selectedSupplierForLedger = useMemo(
+    () => (selectedSupplierLedgerId ? suppliers.find(s => s.id === selectedSupplierLedgerId) || null : null),
+    [suppliers, selectedSupplierLedgerId]
+  );
   const [disburseAmount, setDisburseAmount] = useState<number>(0);
 
   const filteredSuppliers = useMemo(() => {
@@ -120,10 +124,9 @@ export const SupplierList: React.FC = () => {
   const handleDisbursePayment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSupplierForLedger || disburseAmount <= 0) return;
-    recordSupplierPayment(selectedSupplierForLedger.id, disburseAmount);
-    // Refresh active supplier reference
-    const updated = suppliers.find(s => s.id === selectedSupplierForLedger.id);
-    if (updated) setSelectedSupplierForLedger({ ...updated, totalPaid: updated.totalPaid + disburseAmount, outstandingBalance: Math.max(0, updated.outstandingBalance - disburseAmount) });
+    const actualPay = Math.min(disburseAmount, selectedSupplierForLedger.outstandingBalance);
+    if (actualPay <= 0) return;
+    recordSupplierPayment(selectedSupplierForLedger.id, actualPay);
     setDisburseAmount(0);
   };
 
@@ -139,7 +142,7 @@ export const SupplierList: React.FC = () => {
       TotalPaid: s.totalPaid,
       OutstandingBalance: s.outstandingBalance,
     }));
-    exportToCSV(`Suppliers_Ledger_${new Date().toISOString().split('T')[0]}`, rows);
+    exportToCSV(`Suppliers_Ledger_${getStoreTodayDateStr()}`, rows);
   };
 
   return (
@@ -257,7 +260,7 @@ export const SupplierList: React.FC = () => {
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => setSelectedSupplierForLedger(sup)}
+                  onClick={() => setSelectedSupplierLedgerId(sup.id)}
                   className="flex-1 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#0F766E] font-bold text-xs flex items-center justify-center gap-1.5 min-h-[42px]"
                 >
                   <Receipt className="w-4 h-4" /> Ledger &amp; Pay
@@ -349,7 +352,7 @@ export const SupplierList: React.FC = () => {
                     <td className="py-3 px-3 text-right">
                       <div className="flex items-center justify-end gap-1">
                         <button
-                          onClick={() => setSelectedSupplierForLedger(sup)}
+                          onClick={() => setSelectedSupplierLedgerId(sup.id)}
                           className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#0F766E] font-semibold text-[11px] inline-flex items-center gap-1"
                         >
                           <Receipt className="w-3.5 h-3.5" /> Ledger
@@ -396,7 +399,7 @@ export const SupplierList: React.FC = () => {
                 </p>
               </div>
               <button
-                onClick={() => setSelectedSupplierForLedger(null)}
+                onClick={() => setSelectedSupplierLedgerId(null)}
                 className="text-slate-400 hover:text-slate-600"
               >
                 <X className="w-4 h-4" />
@@ -488,7 +491,7 @@ export const SupplierList: React.FC = () => {
 
             <div className="flex justify-end pt-2">
               <button
-                onClick={() => setSelectedSupplierForLedger(null)}
+                onClick={() => setSelectedSupplierLedgerId(null)}
                 className="px-4 py-2 bg-slate-800 text-white rounded-lg font-bold text-xs"
               >
                 Close Ledger

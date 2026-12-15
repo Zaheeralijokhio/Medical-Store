@@ -589,14 +589,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Install / Download App Guide Modal (fallback when browser prompt is unavailable, e.g. iOS Safari or Desktop Firefox) */}
       {showInstallModal && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setShowInstallModal(false)}
         >
           <div
-            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden"
+            className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
-            <div className="px-5 py-4 bg-[#0B191E] text-white flex items-center justify-between gap-3">
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-[#0B191E] text-white flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-slate-950 shrink-0">
                   <Download className="w-4 h-4 stroke-[2.5]" />
@@ -614,17 +614,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 type="button"
                 onClick={() => setShowInstallModal(false)}
                 aria-label="Close install instructions"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 space-y-4 text-xs text-slate-700">
+            <div className="p-4 sm:p-5 space-y-3.5 text-xs text-slate-700 overflow-y-auto flex-1">
               {isIOS ? (
                 <div className="p-3.5 rounded-xl bg-teal-50 border border-teal-200 space-y-2">
                   <p className="font-bold text-slate-900 flex items-center gap-2">
-                    <Smartphone className="w-4 h-4 text-[#0F766E]" />
+                    <Smartphone className="w-4 h-4 text-[#0F766E] shrink-0" />
                     Install on iPhone / iPad (Safari)
                   </p>
                   <ol className="list-decimal list-inside space-y-1.5 text-slate-700 leading-relaxed">
@@ -643,7 +643,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <>
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
                     <p className="font-bold text-slate-900 flex items-center gap-2">
-                      <Monitor className="w-4 h-4 text-[#0F766E]" />
+                      <Monitor className="w-4 h-4 text-[#0F766E] shrink-0" />
                       Desktop (Windows / Mac — Chrome or Edge)
                     </p>
                     <p className="text-slate-600 leading-relaxed">
@@ -653,7 +653,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                   <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
                     <p className="font-bold text-slate-900 flex items-center gap-2">
-                      <Smartphone className="w-4 h-4 text-[#0F766E]" />
+                      <Smartphone className="w-4 h-4 text-[#0F766E] shrink-0" />
                       Android Phone / Tablet (Chrome)
                     </p>
                     <p className="text-slate-600 leading-relaxed">
@@ -666,7 +666,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 onClick={() => setShowInstallModal(false)}
-                className="w-full py-2.5 rounded-xl bg-[#0F766E] hover:bg-teal-800 text-white font-bold text-xs transition-colors cursor-pointer"
+                className="w-full min-h-[44px] py-2.5 rounded-xl bg-[#0F766E] hover:bg-teal-800 text-white font-bold text-xs transition-colors cursor-pointer"
               >
                 Got it
               </button>

@@ -143,7 +143,7 @@ export const ExpenseManagement: React.FC = () => {
       AddedBy: e.addedByName,
       ReceiptRef: e.receiptRef || 'N/A',
     }));
-    exportToCSV(`Pharmacy_Expenses_${new Date().toISOString().split('T')[0]}`, rows);
+    exportToCSV(`Pharmacy_Expenses_${getStoreTodayDateStr()}`, rows);
   };
 
   const getCategoryIcon = (cat: ExpenseCategory) => {

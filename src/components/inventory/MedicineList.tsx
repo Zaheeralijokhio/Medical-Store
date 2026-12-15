@@ -408,6 +408,11 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
   const {
     medicines,
     purchases,
+    stockTransactions,
+    auditLogs,
+    sales,
+    saleReturns,
+    adjustments,
     deleteMedicine,
     updateMedicine,
     addBatch,
@@ -469,14 +474,30 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
     if (!canViewPurchaseHistory) return {};
     return computeMedicinePurchaseSummaryMap(purchases, {
       storeId: currentUser?.storeId,
+      medicines,
+      stockTransactions,
+      auditLogs,
+      sales,
+      saleReturns,
+      adjustments,
     });
-  }, [purchases, currentUser?.storeId, canViewPurchaseHistory]);
+  }, [
+    purchases,
+    medicines,
+    stockTransactions,
+    auditLogs,
+    sales,
+    saleReturns,
+    adjustments,
+    currentUser?.storeId,
+    canViewPurchaseHistory,
+  ]);
 
   const getFixedPrice = (med: Medicine): number => {
     if (med.fixedSalePrice !== undefined && med.fixedSalePrice > 0) {
       return med.fixedSalePrice;
     }
-    return med.batches[0]?.salePrice || 0;
+    return (med.batches || [])[0]?.salePrice || 0;
   };
 
   // Distinct categories & manufacturers
@@ -1008,7 +1029,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
         ) : (
           filteredMedicines.map(med => {
             const statusInfo = getMedicineStockStatus(med, settings.expiryAlertDays);
-            const primaryBatch = med.batches[0];
+            const primaryBatch = (med.batches || [])[0];
             const fixedPrice = getFixedPrice(med);
             const isChecked = !!selectedForSale[med.id];
             const checkedQty = selectedForSale[med.id] || 1;
@@ -1255,27 +1276,29 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
                       <button
                         type="button"
                         onClick={() => setSelectedMedForPurchaseHistory(med)}
-                        className="col-span-2 mt-0.5 pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2 text-left hover:bg-teal-50/70 rounded-lg px-1.5 py-1 transition-colors"
+                        className="col-span-2 mt-0.5 pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-teal-50/70 rounded-xl px-2 py-1.5 min-h-[44px] transition-colors cursor-pointer"
                         title="Open Medicine Purchase Details"
                       >
-                        <div className="min-w-0">
-                          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">
-                            Total Purchased Qty
+                        <div className="grid grid-cols-2 gap-3 flex-1 min-w-[180px]">
+                          <span className="min-w-0 block">
+                            <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block truncate">
+                              Purchased Qty
+                            </span>
+                            <strong className="font-mono font-bold text-xs text-slate-900 tabular-nums block">
+                              {medPurchaseSummary.totalPurchasedQty.toLocaleString()}
+                            </strong>
                           </span>
-                          <strong className="font-mono font-bold text-xs text-slate-900 tabular-nums">
-                            {medPurchaseSummary.totalPurchasedQty.toLocaleString()}
-                          </strong>
-                        </div>
-                        <div className="min-w-0 text-center">
-                          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block">
-                            Total Purchase Amount
+                          <span className="min-w-0 block">
+                            <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider block truncate">
+                              Purchase Amount
+                            </span>
+                            <strong className="font-mono font-bold text-xs text-[#0F766E] tabular-nums block break-words">
+                              {formatPKR(medPurchaseSummary.totalPurchaseAmount)}
+                            </strong>
                           </span>
-                          <strong className="font-mono font-bold text-xs text-[#0F766E] tabular-nums">
-                            {formatPKR(medPurchaseSummary.totalPurchaseAmount)}
-                          </strong>
                         </div>
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold shrink-0">
-                          <History className="w-3 h-3 shrink-0" />
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold shrink-0">
+                          <History className="w-3.5 h-3.5 shrink-0" />
                           <span>Details</span>
                         </span>
                       </button>
@@ -1293,7 +1316,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
                         setSelectedMedForBatches(med);
                         setShowBatchModal(true);
                       }}
-                      className={`sm:flex-1 min-h-[38px] px-2 py-1.5 rounded-xl font-bold text-[11px] sm:text-xs inline-flex items-center justify-center gap-1 border transition-all whitespace-nowrap tabular-nums min-w-0 ${
+                      className={`sm:flex-1 min-h-[40px] px-1.5 sm:px-2 py-1.5 rounded-xl font-bold text-[11px] sm:text-xs inline-flex items-center justify-center gap-1 border transition-all whitespace-nowrap tabular-nums min-w-0 ${
                         batchCount === 0
                           ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300 shadow-2xs'
                           : 'bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white border-indigo-600/20 shadow-xs shadow-indigo-500/20'
@@ -1310,7 +1333,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
                       type="button"
                       disabled={!canSell}
                       onClick={() => handleSellSingleMedicine(med)}
-                      className="sm:flex-1 min-h-[38px] px-2 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 disabled:from-slate-100 disabled:to-slate-200 text-white disabled:text-slate-400 font-bold text-[11px] sm:text-xs inline-flex items-center justify-center gap-1 transition-all shadow-xs shadow-emerald-600/20 disabled:shadow-none whitespace-nowrap min-w-0"
+                      className="sm:flex-1 min-h-[40px] px-1.5 sm:px-2 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 disabled:from-slate-100 disabled:to-slate-200 text-white disabled:text-slate-400 font-bold text-[11px] sm:text-xs inline-flex items-center justify-center gap-1 transition-all shadow-xs shadow-emerald-600/20 disabled:shadow-none whitespace-nowrap min-w-0"
                     >
                       <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
                       <span>Sell</span>
@@ -1320,7 +1343,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
                     <button
                       type="button"
                       onClick={() => setQuickStockMed(med)}
-                      className="sm:flex-1 min-h-[38px] px-2 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-[11px] sm:text-xs inline-flex items-center justify-center gap-1 transition-all shadow-xs shadow-sky-500/20 whitespace-nowrap min-w-0"
+                      className="sm:flex-1 min-h-[40px] px-1.5 sm:px-2 py-1.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-[11px] sm:text-xs inline-flex items-center justify-center gap-1 transition-all shadow-xs shadow-sky-500/20 whitespace-nowrap min-w-0"
                     >
                       <PackagePlus className="w-3.5 h-3.5 shrink-0" />
                       <span>+ Stock</span>
@@ -1336,7 +1359,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
                           setMedicineToEdit(med);
                           setShowAddEditModal(true);
                         }}
-                        className="min-h-[36px] sm:min-w-[38px] sm:min-h-[38px] px-2.5 sm:px-2 py-1.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-500 hover:border-amber-500 text-amber-700 hover:text-white inline-flex items-center justify-center gap-1.5 text-[11px] font-bold transition-all shadow-2xs shrink-0"
+                        className="min-h-[40px] sm:min-w-[40px] px-2.5 sm:px-2 py-1.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-500 hover:border-amber-500 text-amber-700 hover:text-white inline-flex items-center justify-center gap-1.5 text-[11px] font-bold transition-all shadow-2xs shrink-0"
                         title="Edit Formulation & Fixed Selling Price"
                       >
                         <Edit2 className="w-3.5 h-3.5 shrink-0" />
@@ -1344,7 +1367,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
                       </button>
                     ) : (
                       <span
-                        className="min-h-[36px] sm:min-w-[38px] sm:min-h-[38px] px-2.5 sm:px-2 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-300 inline-flex items-center justify-center gap-1 text-[11px] font-bold cursor-not-allowed"
+                        className="min-h-[40px] sm:min-w-[40px] px-2.5 sm:px-2 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-300 inline-flex items-center justify-center gap-1 text-[11px] font-bold cursor-not-allowed"
                         title="Cashiers cannot modify official medicine prices"
                       >
                         <Lock className="w-3.5 h-3.5 shrink-0" />
@@ -1364,7 +1387,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
                           deleteMedicine(med.id);
                         }
                       }}
-                      className="min-h-[36px] sm:min-w-[38px] sm:min-h-[38px] px-2.5 sm:px-2 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-600 hover:border-rose-600 text-rose-600 hover:text-white inline-flex items-center justify-center gap-1.5 text-[11px] font-bold transition-all shadow-2xs shrink-0"
+                      className="min-h-[40px] sm:min-w-[40px] px-2.5 sm:px-2 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-600 hover:border-rose-600 text-rose-600 hover:text-white inline-flex items-center justify-center gap-1.5 text-[11px] font-bold transition-all shadow-2xs shrink-0"
                       title="Delete Formulation"
                     >
                       <Trash2 className="w-3.5 h-3.5 shrink-0" />
@@ -1469,7 +1492,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
               ) : (
                 filteredMedicines.map(med => {
                   const statusInfo = getMedicineStockStatus(med, settings.expiryAlertDays);
-                  const primaryBatch = med.batches[0];
+                  const primaryBatch = (med.batches || [])[0];
                   const fixedPrice = getFixedPrice(med);
                   const isChecked = !!selectedForSale[med.id];
                   const checkedQty = selectedForSale[med.id] || 1;
@@ -1583,7 +1606,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
                           </span>
                           <span className="text-[9.5px] 2xl:text-[10px] text-slate-400 font-medium">
                             {medPurchaseSummary.transactionCount}{' '}
-                            {medPurchaseSummary.transactionCount === 1 ? 'PO' : 'POs'}
+                            {medPurchaseSummary.transactionCount === 1 ? 'record' : 'records'}
                           </span>
                         </button>
                       </td>

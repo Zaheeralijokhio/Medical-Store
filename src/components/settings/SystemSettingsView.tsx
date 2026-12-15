@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
+import { getStoreTodayDateStr } from '../../utils/helpers';
 import { StoreSettings, User, BackupSnapshot } from '../../types/pharmacy';
 
 export const SystemSettingsView: React.FC = () => {
@@ -35,8 +36,15 @@ export const SystemSettingsView: React.FC = () => {
     resetToDemoData,
     medicines,
     sales,
+    saleReturns,
     purchases,
     suppliers,
+    customers,
+    expenses,
+    payments,
+    adjustments,
+    stockTransactions,
+    auditLogs,
     backupSnapshots,
     fetchBackupSnapshots,
     createInstantSnapshot,
@@ -46,6 +54,8 @@ export const SystemSettingsView: React.FC = () => {
   const { availableUsers, syncStaffList, isAdmin } = useAuth();
 
   const [form, setForm] = useState<StoreSettings>({ ...settings });
+  const [hasUnsavedFormEdits, setHasUnsavedFormEdits] = useState(false);
+  const [hasUnsavedStaffEdits, setHasUnsavedStaffEdits] = useState(false);
   const [successSaved, setSuccessSaved] = useState(false);
   const [snapshotLoading, setSnapshotLoading] = useState(false);
   const [snapshotToast, setSnapshotToast] = useState('');
@@ -88,6 +98,18 @@ export const SystemSettingsView: React.FC = () => {
     fetchDbStatus();
   }, []);
 
+  useEffect(() => {
+    if (!hasUnsavedFormEdits) {
+      setForm({ ...settings });
+    }
+  }, [settings, hasUnsavedFormEdits]);
+
+  useEffect(() => {
+    if (!hasUnsavedStaffEdits) {
+      setStaffUsers(availableUsers);
+    }
+  }, [availableUsers, hasUnsavedStaffEdits]);
+
   const handleForceDatabaseSync = async () => {
     setSyncingDb(true);
     try {
@@ -102,6 +124,7 @@ export const SystemSettingsView: React.FC = () => {
   };
 
   const handleChange = (field: keyof StoreSettings, value: any) => {
+    setHasUnsavedFormEdits(true);
     setForm(prev => ({ ...prev, [field]: value }));
   };
 
@@ -109,17 +132,21 @@ export const SystemSettingsView: React.FC = () => {
     e.preventDefault();
     updateSettings(form);
     syncStaffList(staffUsers);
+    setHasUnsavedFormEdits(false);
+    setHasUnsavedStaffEdits(false);
     setSuccessSaved(true);
     setTimeout(() => setSuccessSaved(false), 3000);
   };
 
   const handleStaffPinChange = (userId: string, newPin: string) => {
+    setHasUnsavedStaffEdits(true);
     setStaffUsers(prev =>
       prev.map(u => (u.id === userId ? { ...u, pin: newPin.slice(0, 4) } : u))
     );
   };
 
   const handleStaffPricePermChange = (userId: string, canModify: boolean) => {
+    setHasUnsavedStaffEdits(true);
     setStaffUsers(prev =>
       prev.map(u =>
         u.id === userId
@@ -180,21 +207,28 @@ export const SystemSettingsView: React.FC = () => {
   // Export full JSON database backup
   const handleExportBackup = () => {
     const backupData = {
-      version: '2.0',
+      version: '2.1',
       exportedAt: new Date().toISOString(),
       settings: form,
       staff: staffUsers,
       medicines,
       sales,
+      saleReturns,
       purchases,
       suppliers,
+      customers,
+      expenses,
+      payments,
+      adjustments,
+      stockTransactions,
+      auditLogs,
     };
 
     const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `PharmaCare_Backup_${new Date().toISOString().split('T')[0]}.json`;
+    link.download = `PharmaCare_Backup_${getStoreTodayDateStr()}.json`;
     link.click();
     URL.revokeObjectURL(url);
   };

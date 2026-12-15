@@ -170,7 +170,7 @@ function getOwnerTemplate(): array {
         'passwordHash' => hashPasswordStr('admin'),
         'designation' => 'Store Owner & Administrator',
         'status' => 'active',
-        'joiningDate' => gmdate('Y-m-d'),
+        'joiningDate' => date('Y-m-d'),
         'permissions' => defaultPermissions(true),
     ];
 }
@@ -480,7 +480,7 @@ function sanitizeDatabaseState(array $data): array {
                 'category' => $cCat,
                 'isCustom' => !empty($chg['isCustom']),
                 'amount' => $amt,
-                'date' => (string)($chg['date'] ?? ($sale['date'] ?? gmdate('Y-m-d'))),
+                'date' => (string)($chg['date'] ?? ($sale['date'] ?? date('Y-m-d'))),
                 'time' => (string)($chg['time'] ?? ($sale['time'] ?? '12:00:00')),
                 'staffId' => (string)($chg['staffId'] ?? ($sale['staffId'] ?? ($sale['createdBy'] ?? 'usr-owner-1'))),
                 'staffName' => (string)($chg['staffName'] ?? ($sale['staffName'] ?? 'Store Dispenser')),
@@ -515,7 +515,7 @@ function sanitizeDatabaseState(array $data): array {
             'storeId' => DEFAULT_STORE_ID,
             'saleId' => $sale['id'],
             'invoiceNumber' => $sale['invoiceNumber'] ?? $sale['id'],
-            'date' => $sale['date'] ?? gmdate('Y-m-d'),
+            'date' => $sale['date'] ?? date('Y-m-d'),
             'time' => $sale['time'] ?? '12:00:00',
             'createdBy' => $sale['staffId'] ?? 'usr-owner-1',
             'createdByName' => $sale['staffName'] ?? 'Store Dispenser',
@@ -1658,6 +1658,7 @@ try {
             'expenses' => mergeCollectionById($existing['expenses'], $incoming['expenses'] ?? [], $deletedSet),
             'adjustments' => mergeCollectionById($existing['adjustments'], $incoming['adjustments'] ?? [], $deletedSet),
             'payments' => mergeCollectionById($existing['payments'] ?? [], $incoming['payments'] ?? [], $deletedSet),
+            'stockTransactions' => mergeCollectionById($existing['stockTransactions'] ?? [], $incoming['stockTransactions'] ?? [], $deletedSet),
             'auditLogs' => array_slice(mergeCollectionById($existing['auditLogs'], $incoming['auditLogs'] ?? [], $deletedSet), 0, 300),
             'notifications' => array_slice(mergeCollectionById($existing['notifications'], $incoming['notifications'] ?? [], $deletedSet), 0, 200),
             'staffMembers' => sanitizeStaffAccounts($mergedStaff),
@@ -1676,7 +1677,12 @@ try {
 
     // 5. Medicine Endpoints
     if ($method === 'POST' && $route === '/medicine') {
-        $med = readJsonBody();
+        $rawBody = readJsonBody();
+        $restockTx = is_array($rawBody['_restockTransaction'] ?? null) ? $rawBody['_restockTransaction'] : null;
+        $inwardAuditLog = is_array($rawBody['_inwardAuditLog'] ?? null) ? $rawBody['_inwardAuditLog'] : null;
+        $med = $rawBody;
+        unset($med['_restockTransaction'], $med['_inwardAuditLog']);
+
         if (empty($med['name'])) {
             sendJson(['success' => false, 'error' => 'Medicine name is required'], 400);
         }
@@ -1704,17 +1710,63 @@ try {
             $db['medicines'][$foundIdx] = $medRecord;
         } else {
             array_unshift($db['medicines'], $medRecord);
+            foreach ($batches as $b) {
+                $bQty = (float)($b['quantity'] ?? 0);
+                if ($bQty > 0) {
+                    array_unshift($db['stockTransactions'], [
+                        'id' => 'stx-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4),
+                        'storeId' => DEFAULT_STORE_ID,
+                        'medicineId' => $id,
+                        'medicineName' => $medRecord['name'],
+                        'batchId' => (string)($b['id'] ?? ''),
+                        'batchNumber' => (string)($b['batchNumber'] ?? ''),
+                        'type' => 'opening',
+                        'quantityChange' => $bQty,
+                        'previousQuantity' => 0,
+                        'newQuantity' => $bQty,
+                        'purchasePrice' => (float)($b['purchasePrice'] ?? 0),
+                        'referenceId' => $id,
+                        'createdBy' => $medRecord['createdBy'],
+                        'createdByName' => $actor['fullName'] ?? 'Store User',
+                        'timestamp' => gmdate('c'),
+                    ]);
+                }
+            }
         }
 
-        array_unshift($db['auditLogs'], [
-            'id' => 'log-' . round(microtime(true) * 1000),
-            'action' => 'MEDICINE_CREATED',
-            'description' => 'Saved medicine ' . $medRecord['name'] . ' (Qty: ' . $totalQty . ')',
-            'userId' => $actor['id'] ?? 'usr-owner-1',
-            'userName' => $actor['fullName'] ?? 'Store User',
-            'userRole' => $actor['role'] ?? 'admin',
-            'timestamp' => gmdate('c'),
-        ]);
+        if ($restockTx !== null && !empty($restockTx['id'])) {
+            $existsStx = false;
+            foreach ($db['stockTransactions'] as $stx) {
+                if (($stx['id'] ?? '') === $restockTx['id']) { $existsStx = true; break; }
+            }
+            if (!$existsStx) {
+                $restockTx['storeId'] = DEFAULT_STORE_ID;
+                array_unshift($db['stockTransactions'], $restockTx);
+            }
+        }
+
+        if ($inwardAuditLog !== null && !empty($inwardAuditLog['action'])) {
+            array_unshift($db['auditLogs'], [
+                'id' => (string)($inwardAuditLog['id'] ?? ('log-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4))),
+                'action' => (string)$inwardAuditLog['action'],
+                'description' => (string)($inwardAuditLog['description'] ?? ('Saved medicine ' . $medRecord['name'])),
+                'details' => is_array($inwardAuditLog['details'] ?? null) ? $inwardAuditLog['details'] : null,
+                'userId' => (string)($inwardAuditLog['userId'] ?? ($actor['id'] ?? 'usr-owner-1')),
+                'userName' => (string)($inwardAuditLog['userName'] ?? ($actor['fullName'] ?? 'Store User')),
+                'userRole' => (string)($inwardAuditLog['userRole'] ?? ($actor['role'] ?? 'admin')),
+                'timestamp' => (string)($inwardAuditLog['timestamp'] ?? gmdate('c')),
+            ]);
+        } else {
+            array_unshift($db['auditLogs'], [
+                'id' => 'log-' . round(microtime(true) * 1000),
+                'action' => 'MEDICINE_CREATED',
+                'description' => 'Saved medicine ' . $medRecord['name'] . ' (Qty: ' . $totalQty . ')',
+                'userId' => $actor['id'] ?? 'usr-owner-1',
+                'userName' => $actor['fullName'] ?? 'Store User',
+                'userRole' => $actor['role'] ?? 'admin',
+                'timestamp' => gmdate('c'),
+            ]);
+        }
         $saved = writeDatabase($sqliteFile, $db);
         sendJson(['success' => true, 'medicine' => $medRecord, 'data' => $saved]);
     }
@@ -1723,7 +1775,12 @@ try {
         $medId = urldecode($m[1]);
         $db = readDatabase($sqliteFile);
         if ($method === 'PUT') {
-            $updates = readJsonBody();
+            $rawBody = readJsonBody();
+            $restockTx = is_array($rawBody['_restockTransaction'] ?? null) ? $rawBody['_restockTransaction'] : null;
+            $inwardAuditLog = is_array($rawBody['_inwardAuditLog'] ?? null) ? $rawBody['_inwardAuditLog'] : null;
+            $updates = $rawBody;
+            unset($updates['_restockTransaction'], $updates['_inwardAuditLog']);
+
             $actor = getActorFromReq($db, $updates);
             $idx = -1;
             foreach ($db['medicines'] as $i => $item) {
@@ -1744,15 +1801,40 @@ try {
             } else {
                 array_unshift($db['medicines'], $merged);
             }
-            array_unshift($db['auditLogs'], [
-                'id' => 'log-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4),
-                'action' => 'MEDICINE_UPDATED',
-                'description' => 'Updated medicine ' . ($merged['name'] ?? $medId) . ' (Stock: ' . $merged['totalQuantity'] . ')',
-                'userId' => $actor['id'] ?? 'usr-owner-1',
-                'userName' => $actor['fullName'] ?? 'Store User',
-                'userRole' => $actor['role'] ?? 'admin',
-                'timestamp' => gmdate('c'),
-            ]);
+
+            if ($restockTx !== null && !empty($restockTx['id'])) {
+                $existsStx = false;
+                foreach ($db['stockTransactions'] as $stx) {
+                    if (($stx['id'] ?? '') === $restockTx['id']) { $existsStx = true; break; }
+                }
+                if (!$existsStx) {
+                    $restockTx['storeId'] = DEFAULT_STORE_ID;
+                    array_unshift($db['stockTransactions'], $restockTx);
+                }
+            }
+
+            if ($inwardAuditLog !== null && !empty($inwardAuditLog['action'])) {
+                array_unshift($db['auditLogs'], [
+                    'id' => (string)($inwardAuditLog['id'] ?? ('log-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4))),
+                    'action' => (string)$inwardAuditLog['action'],
+                    'description' => (string)($inwardAuditLog['description'] ?? ('Updated medicine ' . ($merged['name'] ?? $medId))),
+                    'details' => is_array($inwardAuditLog['details'] ?? null) ? $inwardAuditLog['details'] : null,
+                    'userId' => (string)($inwardAuditLog['userId'] ?? ($actor['id'] ?? 'usr-owner-1')),
+                    'userName' => (string)($inwardAuditLog['userName'] ?? ($actor['fullName'] ?? 'Store User')),
+                    'userRole' => (string)($inwardAuditLog['userRole'] ?? ($actor['role'] ?? 'admin')),
+                    'timestamp' => (string)($inwardAuditLog['timestamp'] ?? gmdate('c')),
+                ]);
+            } else {
+                array_unshift($db['auditLogs'], [
+                    'id' => 'log-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4),
+                    'action' => 'MEDICINE_UPDATED',
+                    'description' => 'Updated medicine ' . ($merged['name'] ?? $medId) . ' (Stock: ' . $merged['totalQuantity'] . ')',
+                    'userId' => $actor['id'] ?? 'usr-owner-1',
+                    'userName' => $actor['fullName'] ?? 'Store User',
+                    'userRole' => $actor['role'] ?? 'admin',
+                    'timestamp' => gmdate('c'),
+                ]);
+            }
             $saved = writeDatabase($sqliteFile, $db);
             sendJson(['success' => true, 'medicine' => $merged, 'data' => $saved]);
         }
@@ -2352,11 +2434,11 @@ try {
                             'wholesalePrice' => (float)($pItem['salePrice'] ?? 0) * 0.9,
                             'quantity' => (float)($pItem['quantity'] ?? 0),
                             'initialQuantity' => (float)($pItem['quantity'] ?? 0),
-                            'mfgDate' => $pItem['mfgDate'] ?? gmdate('Y-m-d'),
-                            'expiryDate' => $pItem['expiryDate'] ?? gmdate('Y-m-d', strtotime('+1 year')),
+                            'mfgDate' => $pItem['mfgDate'] ?? date('Y-m-d'),
+                            'expiryDate' => $pItem['expiryDate'] ?? date('Y-m-d', strtotime('+1 year')),
                             'supplierId' => $poRecord['supplierId'] ?? '',
                             'supplierName' => $poRecord['supplierName'] ?? '',
-                            'receivedDate' => $poRecord['purchaseDate'] ?? gmdate('Y-m-d'),
+                            'receivedDate' => $poRecord['purchaseDate'] ?? date('Y-m-d'),
                         ];
                     }
                     if (!empty($pItem['salePrice']) && (float)$pItem['salePrice'] > 0) {
@@ -2406,7 +2488,7 @@ try {
                 'referenceId' => $poId,
                 'amount' => $paidAmount,
                 'paymentMethod' => $poRecord['paymentMethod'] ?? 'Cash',
-                'date' => $poRecord['purchaseDate'] ?? gmdate('Y-m-d'),
+                'date' => $poRecord['purchaseDate'] ?? date('Y-m-d'),
                 'createdBy' => $poRecord['createdBy'],
             ]);
         }
@@ -2428,39 +2510,59 @@ try {
     if ($method === 'POST' && preg_match('#^/purchase/([^/]+)/payment$#', $route, $m)) {
         $poId = urldecode($m[1]);
         $body = readJsonBody();
-        $amt = (float)($body['amount'] ?? 0);
+        $amt = round((float)($body['amount'] ?? 0), 2);
+        if ($amt <= 0) {
+            sendJson(['success' => false, 'error' => 'Payment amount must be positive'], 400);
+        }
         $db = readDatabase($sqliteFile);
         $actor = getActorFromReq($db, $body);
         $supplierId = '';
+        $supplierName = 'Supplier';
+        $poNumber = $poId;
+        $actualPay = 0.0;
+        $foundPo = false;
         foreach ($db['purchases'] as &$p) {
             if (($p['id'] ?? '') === $poId) {
-                $p['paidAmount'] = (float)($p['paidAmount'] ?? 0) + $amt;
-                $p['balanceAmount'] = max(0, (float)($p['totalAmount'] ?? 0) - $p['paidAmount']);
-                $p['paymentStatus'] = $p['balanceAmount'] <= 0 ? 'Paid' : 'Partial';
+                $foundPo = true;
+                $curBal = max(0.0, (float)($p['balanceAmount'] ?? max(0.0, (float)($p['totalAmount'] ?? 0) - (float)($p['paidAmount'] ?? 0))));
+                $actualPay = round(min($amt, $curBal), 2);
+                $p['paidAmount'] = round((float)($p['paidAmount'] ?? 0) + $actualPay, 2);
+                $p['balanceAmount'] = round(max(0.0, (float)($p['totalAmount'] ?? 0) - $p['paidAmount']), 2);
+                $p['paymentStatus'] = $p['balanceAmount'] <= 0.01 ? 'Paid' : ($p['paidAmount'] > 0 ? 'Partial' : 'Pending');
                 $supplierId = (string)($p['supplierId'] ?? '');
+                $supplierName = (string)($p['supplierName'] ?? 'Supplier');
+                $poNumber = (string)($p['purchaseNumber'] ?? $poId);
+                break;
             }
         }
         unset($p);
-        if ($supplierId !== '') {
+        if (!$foundPo) {
+            sendJson(['success' => false, 'error' => 'Purchase order not found'], 404);
+        }
+        if ($supplierId !== '' && $actualPay > 0) {
             foreach ($db['suppliers'] as &$sup) {
                 if (($sup['id'] ?? '') === $supplierId) {
-                    $sup['totalPaid'] = (float)($sup['totalPaid'] ?? 0) + $amt;
-                    $sup['outstandingBalance'] = max(0, (float)($sup['outstandingBalance'] ?? 0) - $amt);
+                    $sup['totalPaid'] = round((float)($sup['totalPaid'] ?? 0) + $actualPay, 2);
+                    $sup['outstandingBalance'] = round(max(0.0, (float)($sup['outstandingBalance'] ?? 0) - $actualPay), 2);
                 }
             }
             unset($sup);
         }
-        if ($amt > 0) {
+        if ($actualPay > 0) {
             array_unshift($db['payments'], [
-                'id' => 'pay-' . round(microtime(true) * 1000),
+                'id' => 'pay-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4),
                 'storeId' => DEFAULT_STORE_ID,
+                'type' => 'purchase_payment',
                 'partyType' => 'supplier',
                 'partyId' => $supplierId,
+                'partyName' => $supplierName,
                 'referenceId' => $poId,
-                'amount' => $amt,
+                'amount' => $actualPay,
                 'paymentMethod' => $body['paymentMethod'] ?? 'Cash',
-                'date' => gmdate('Y-m-d'),
+                'date' => date('Y-m-d'),
                 'createdBy' => $actor['id'] ?? 'usr-owner-1',
+                'createdByName' => $actor['fullName'] ?? 'Store Owner',
+                'notes' => 'Installment payment for PO ' . $poNumber,
             ]);
         }
         $saved = writeDatabase($sqliteFile, $db);
@@ -2579,7 +2681,7 @@ try {
             'lastPurchaseDate' => $baseRow['lastPurchaseDate'] ?? ($cust['lastPurchaseDate'] ?? null),
             'lastPaymentDate' => $baseRow['lastPaymentDate'] ?? ($cust['lastPaymentDate'] ?? null),
             'createdBy' => $cust['createdBy'] ?? ($baseRow['createdBy'] ?? ($actor['id'] ?? 'usr-owner-1')),
-            'createdAt' => (string)($baseRow['createdAt'] ?? ($cust['createdAt'] ?? gmdate('Y-m-d'))),
+            'createdAt' => (string)($baseRow['createdAt'] ?? ($cust['createdAt'] ?? date('Y-m-d'))),
         ]);
 
         $db['deletedIds'] = array_values(array_filter($db['deletedIds'] ?? [], fn($d) => $d !== $cid));
@@ -3033,27 +3135,45 @@ try {
     if ($method === 'POST' && preg_match('#^/supplier/([^/]+)/payment$#', $route, $m)) {
         $sid = urldecode($m[1]);
         $body = readJsonBody();
-        $amt = (float)($body['amount'] ?? 0);
+        $amt = round((float)($body['amount'] ?? 0), 2);
+        if ($amt <= 0) {
+            sendJson(['success' => false, 'error' => 'Payment amount must be positive'], 400);
+        }
         $db = readDatabase($sqliteFile);
         $actor = getActorFromReq($db, $body);
+        $actualPay = 0.0;
+        $partyName = 'Supplier';
+        $foundSup = false;
         foreach ($db['suppliers'] as &$s) {
             if (($s['id'] ?? '') === $sid) {
-                $s['totalPaid'] = (float)($s['totalPaid'] ?? 0) + $amt;
-                $s['outstandingBalance'] = max(0, (float)($s['outstandingBalance'] ?? 0) - $amt);
+                $foundSup = true;
+                $curOut = max(0.0, (float)($s['outstandingBalance'] ?? 0));
+                $actualPay = round(min($amt, $curOut), 2);
+                $s['totalPaid'] = round((float)($s['totalPaid'] ?? 0) + $actualPay, 2);
+                $s['outstandingBalance'] = round(max(0.0, $curOut - $actualPay), 2);
+                $partyName = (string)($s['companyName'] ?? 'Supplier');
+                break;
             }
         }
         unset($s);
-        if ($amt > 0) {
+        if (!$foundSup) {
+            sendJson(['success' => false, 'error' => 'Supplier not found'], 404);
+        }
+        if ($actualPay > 0) {
             array_unshift($db['payments'], [
-                'id' => 'pay-' . round(microtime(true) * 1000),
+                'id' => 'pay-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4),
                 'storeId' => DEFAULT_STORE_ID,
+                'type' => 'supplier_payment',
                 'partyType' => 'supplier',
                 'partyId' => $sid,
+                'partyName' => $partyName,
                 'referenceId' => $sid,
-                'amount' => $amt,
+                'amount' => $actualPay,
                 'paymentMethod' => $body['paymentMethod'] ?? 'Cash',
-                'date' => gmdate('Y-m-d'),
+                'date' => date('Y-m-d'),
                 'createdBy' => $actor['id'] ?? 'usr-owner-1',
+                'createdByName' => $actor['fullName'] ?? 'Store Owner',
+                'notes' => 'Direct supplier ledger payment to ' . $partyName,
             ]);
         }
         $saved = writeDatabase($sqliteFile, $db);
@@ -3187,7 +3307,7 @@ try {
             'passwordHash' => hashPasswordStr($plainPass),
             'pin' => trim((string)($newStaff['pin'] ?? '5678')),
             'status' => $newStaff['status'] ?? 'active',
-            'joiningDate' => $newStaff['joiningDate'] ?? gmdate('Y-m-d'),
+            'joiningDate' => $newStaff['joiningDate'] ?? date('Y-m-d'),
         ]);
 
         if ($existingIdx >= 0) {
