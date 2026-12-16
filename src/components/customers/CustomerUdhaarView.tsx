@@ -966,7 +966,7 @@ export const CustomerUdhaarView: React.FC = () => {
       {/* Add / Edit Customer Modal */}
       {showAddEditModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
               <h4 className="font-bold text-sm text-slate-900">
                 {editingCustomer ? 'Edit Customer Details' : 'Add New Customer'}
@@ -1098,7 +1098,7 @@ export const CustomerUdhaarView: React.FC = () => {
       {/* Admin Delete Customer Entry Modal */}
       {deleteTarget && (
         <div className="fixed inset-0 z-[60] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
               <h4 className="font-bold text-sm text-slate-900 flex items-center gap-2">
                 <Trash2 className="w-4 h-4 text-rose-600" /> Delete Customer Entry?
@@ -1164,7 +1164,7 @@ export const CustomerUdhaarView: React.FC = () => {
       {/* Admin Delete Individual Recovery Payment Modal */}
       {deletePaymentTarget && (
         <div className="fixed inset-0 z-[60] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
               <h4 className="font-bold text-sm text-slate-900 flex items-center gap-2">
                 <Trash2 className="w-4 h-4 text-rose-600" /> Delete Payment Entry?

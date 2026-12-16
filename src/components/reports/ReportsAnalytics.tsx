@@ -489,14 +489,25 @@ export const ReportsAnalytics: React.FC = () => {
     }[] = [];
 
     dateFilteredSales.forEach(sale => {
-      if (!sale || sale.status === 'returned') return;
+      if (!sale) return;
       const billedTotal = getSaleAdditionalChargesTotal(sale);
       const collectedTotal = getSaleCollectedBreakdown(sale).chargesCollected;
       if (billedTotal <= 0.005 || collectedTotal <= 0.005) return;
-      const ratio = Math.min(1, collectedTotal / billedTotal);
+      const validCharges = getSaleAdditionalCharges(sale).filter(c => Number(c.amount || 0) > 0);
+      if (validCharges.length === 0) return;
+      const rawSum = validCharges.reduce((s, c) => s + Number(c.amount || 0), 0);
+      const ratio = rawSum > 0.005 ? Math.min(1, collectedTotal / rawSum) : 1;
+      let running = 0;
 
-      getSaleAdditionalCharges(sale).forEach(chg => {
-        const collectedAmt = Number((Number(chg.amount || 0) * ratio).toFixed(2));
+      validCharges.forEach((chg, idx) => {
+        const rawAmt = Number(chg.amount || 0);
+        const collectedAmt =
+          ratio >= 0.999999
+            ? Number(rawAmt.toFixed(2))
+            : idx === validCharges.length - 1
+            ? Number(Math.max(0, collectedTotal - running).toFixed(2))
+            : Number((rawAmt * ratio).toFixed(2));
+        running = Number((running + collectedAmt).toFixed(2));
         if (collectedAmt <= 0) return;
         rawEntries.push({
           id: chg.id,

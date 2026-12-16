@@ -230,8 +230,8 @@ export const NotificationCenter: React.FC = () => {
       {/* Configure Thresholds Modal */}
       {showConfigModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden text-xs">
-            <div className="flex items-center justify-between bg-[#0B191E] text-white px-5 py-3.5">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[92dvh] flex flex-col border border-slate-200 shadow-2xl overflow-hidden text-xs">
+            <div className="flex items-center justify-between bg-[#0B191E] text-white px-5 py-3.5 shrink-0">
               <h4 className="font-bold text-sm text-white flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-emerald-400" /> Configure System Alert Thresholds
               </h4>
@@ -240,7 +240,7 @@ export const NotificationCenter: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleSaveThresholds} className="p-5 space-y-3">
+            <form onSubmit={handleSaveThresholds} className="p-5 space-y-3 flex-1 overflow-y-auto">
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">
                   Near Expiry Warning Window (Days)

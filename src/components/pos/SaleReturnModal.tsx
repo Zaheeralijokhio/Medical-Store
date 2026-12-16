@@ -139,9 +139,9 @@ export const SaleReturnModal: React.FC<SaleReturnModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4">
-      <div className="bg-white rounded-2xl max-w-xl w-full border border-slate-200 shadow-2xl overflow-hidden">
+      <div className="bg-white rounded-2xl max-w-xl w-full max-h-[92dvh] flex flex-col border border-slate-200 shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="p-4 bg-[#0B191E] text-white flex items-center justify-between gap-2 border-b border-emerald-500/20">
+        <div className="p-4 bg-[#0B191E] text-white flex items-center justify-between gap-2 border-b border-emerald-500/20 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <RotateCcw className="w-5 h-5 text-amber-400 shrink-0" />
             <div className="min-w-0">
@@ -158,7 +158,7 @@ export const SaleReturnModal: React.FC<SaleReturnModalProps> = ({
           </button>
         </div>
 
-        <div className="p-4 sm:p-5 space-y-4 max-h-[82vh] overflow-y-auto text-xs">
+        <div className="p-4 sm:p-5 space-y-4 flex-1 overflow-y-auto text-xs">
           {statusMessage && (
             <div
               className={`p-3 rounded-xl flex items-center gap-2 font-medium ${

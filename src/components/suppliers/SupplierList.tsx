@@ -19,6 +19,7 @@ import {
   X,
   CreditCard,
   Layers,
+  AlertCircle,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { Supplier } from '../../types/pharmacy';
@@ -39,6 +40,8 @@ export const SupplierList: React.FC = () => {
   const [address, setAddress] = useState('');
   const [ntn, setNtn] = useState('');
   const [openingBalance, setOpeningBalance] = useState<number>(0);
+  const [formError, setFormError] = useState('');
+  const [confirmDeleteSupplier, setConfirmDeleteSupplier] = useState<Supplier | null>(null);
 
   // Supplier Ledger Modal
   const [selectedSupplierLedgerId, setSelectedSupplierLedgerId] = useState<string | null>(null);
@@ -75,6 +78,7 @@ export const SupplierList: React.FC = () => {
     setAddress('');
     setNtn('');
     setOpeningBalance(0);
+    setFormError('');
     setShowAddEditModal(true);
   };
 
@@ -87,13 +91,15 @@ export const SupplierList: React.FC = () => {
     setAddress(s.address);
     setNtn(s.ntn || '');
     setOpeningBalance(s.openingBalance);
+    setFormError('');
     setShowAddEditModal(true);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError('');
     if (!companyName.trim() || !contactPerson.trim() || !phone.trim()) {
-      alert('Company name, contact person, and phone number are required.');
+      setFormError('Company name, contact person, and phone number are required.');
       return;
     }
 
@@ -273,11 +279,7 @@ export const SupplierList: React.FC = () => {
                   <Edit2 className="w-4 h-4" />
                 </button>
                 <button
-                  onClick={() => {
-                    if (confirm(`Delete supplier ${sup.companyName}?`)) {
-                      deleteSupplier(sup.id);
-                    }
-                  }}
+                  onClick={() => setConfirmDeleteSupplier(sup)}
                   className="p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 min-h-[42px] min-w-[42px] flex items-center justify-center"
                   title="Delete"
                 >
@@ -365,11 +367,7 @@ export const SupplierList: React.FC = () => {
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
-                          onClick={() => {
-                            if (confirm(`Delete supplier ${sup.companyName}?`)) {
-                              deleteSupplier(sup.id);
-                            }
-                          }}
+                          onClick={() => setConfirmDeleteSupplier(sup)}
                           className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"
                           title="Delete"
                         >
@@ -388,7 +386,7 @@ export const SupplierList: React.FC = () => {
       {/* Supplier Ledger / History Modal */}
       {selectedSupplierForLedger && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-5 border border-slate-200 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto text-xs">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-5 border border-slate-200 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto text-xs">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <h4 className="font-bold text-sm text-slate-900">
@@ -504,7 +502,7 @@ export const SupplierList: React.FC = () => {
       {/* Add / Edit Supplier Modal */}
       {showAddEditModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
               <h4 className="font-bold text-sm text-slate-900">
                 {editingSupplier ? 'Edit Supplier Information' : 'Register New Pharmaceutical Supplier'}
@@ -513,6 +511,13 @@ export const SupplierList: React.FC = () => {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {formError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{formError}</span>
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-3">
               <div>
@@ -614,6 +619,43 @@ export const SupplierList: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Confirm Delete Supplier Modal */}
+      {confirmDeleteSupplier && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                <Trash2 className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="font-bold text-sm text-slate-900">Delete Supplier?</h4>
+                <p className="text-slate-600 mt-1 leading-relaxed">
+                  Are you sure you want to remove <strong>{confirmDeleteSupplier.companyName}</strong> from your vendor directory?
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteSupplier(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteSupplier(confirmDeleteSupplier.id);
+                  setConfirmDeleteSupplier(null);
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 font-bold text-white"
+              >
+                Delete Supplier
+              </button>
+            </div>
           </div>
         </div>
       )}

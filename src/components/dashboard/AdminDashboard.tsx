@@ -1211,6 +1211,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
             </p>
             <span className="text-[10px] text-teal-700 block mt-0.5 leading-snug">
               {salesStats.todayAdditionalBreakdown.totalEntries} service charge{salesStats.todayAdditionalBreakdown.totalEntries !== 1 ? 's' : ''} collected today
+              {salesStats.todayAdditionalBreakdown.totalUnpaidAdditionalCharges > 0.005 && (
+                <span className="block text-amber-700 font-semibold">
+                  +{formatPKR(salesStats.todayAdditionalBreakdown.totalUnpaidAdditionalCharges)} on unpaid credit
+                </span>
+              )}
             </span>
           </div>
 
@@ -1271,9 +1276,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
                 >
                   {formatPKR(cat.total)}
                 </p>
-                <span className="text-[10px] text-slate-500">
+                <span className="text-[10px] text-slate-500 block">
                   {cat.count} {cat.count === 1 ? 'bill' : 'bills'}
                 </span>
+                {cat.unpaid > 0.005 && (
+                  <span className="block text-[10px] font-semibold text-amber-700 mt-0.5 tabular-nums">
+                    +{formatPKR(cat.unpaid)} credit due
+                  </span>
+                )}
               </div>
             ))}
           </div>

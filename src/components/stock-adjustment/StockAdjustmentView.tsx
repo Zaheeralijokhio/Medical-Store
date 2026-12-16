@@ -30,6 +30,7 @@ export const StockAdjustmentView: React.FC = () => {
   const [adjustedQty, setAdjustedQty] = useState<number>(-1);
   const [adjustmentType, setAdjustmentType] = useState<AdjustmentType>('damage');
   const [reason, setReason] = useState('');
+  const [formError, setFormError] = useState('');
   const [searchLog, setSearchLog] = useState('');
 
   const selectedMed = medicines.find(m => m.id === selectedMedId);
@@ -46,18 +47,20 @@ export const StockAdjustmentView: React.FC = () => {
     setAdjustedQty(-1);
     setAdjustmentType('damage');
     setReason('');
+    setFormError('');
     setShowAdjustModal(true);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError('');
     if (!selectedMed || !selectedBatch) {
-      alert('Please select a valid medicine and batch.');
+      setFormError('Please select a valid medicine and batch.');
       return;
     }
 
     if (!reason.trim()) {
-      alert('A clinical or inventory reason must be specified for the non-editable audit record.');
+      setFormError('A clinical or inventory reason must be specified for the non-editable audit record.');
       return;
     }
 
@@ -72,7 +75,7 @@ export const StockAdjustmentView: React.FC = () => {
     if (res.success) {
       setShowAdjustModal(false);
     } else {
-      alert(res.error || 'Adjustment failed');
+      setFormError(res.error || 'Adjustment failed');
     }
   };
 
@@ -248,7 +251,7 @@ export const StockAdjustmentView: React.FC = () => {
       {/* Perform Adjustment Modal */}
       {showAdjustModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
               <h4 className="font-bold text-sm text-slate-900 flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4 text-teal-600" /> Stock Adjustment Protocol
@@ -257,6 +260,13 @@ export const StockAdjustmentView: React.FC = () => {
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {formError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{formError}</span>
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-3">
               <div>

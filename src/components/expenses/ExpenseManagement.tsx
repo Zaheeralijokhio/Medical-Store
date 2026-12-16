@@ -387,7 +387,7 @@ export const ExpenseManagement: React.FC = () => {
       {/* Add / Edit Expense Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
               <h4 className="font-bold text-sm text-slate-900">
                 {editingExpense ? 'Edit Pharmacy Operational Expense' : 'Record New Pharmacy Operational Expense'}

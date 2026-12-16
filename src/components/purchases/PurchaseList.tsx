@@ -243,7 +243,7 @@ export const PurchaseList: React.FC = () => {
                   className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs flex items-center justify-center gap-1.5 min-h-[42px] transition-colors"
                 >
                   <Eye className="w-4 h-4" />
-                  <span>View Items ({p.items.length})</span>
+                  <span>View Items ({(p.items || []).length})</span>
                 </button>
               </div>
             </div>
@@ -292,7 +292,7 @@ export const PurchaseList: React.FC = () => {
                       {p.invoiceNumber}
                     </td>
                     <td className="py-3 px-3 text-center font-semibold">
-                      {p.items.length} item{p.items.length !== 1 ? 's' : ''}
+                      {(p.items || []).length} item{(p.items || []).length !== 1 ? 's' : ''}
                     </td>
                     <td className="py-3 px-3 text-right font-mono tabular-nums font-bold text-slate-900">
                       {formatPKR(p.totalAmount)}
@@ -349,7 +349,7 @@ export const PurchaseList: React.FC = () => {
       {/* Pay Balance Popover */}
       {payingPurchaseId && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-5 border border-slate-200 shadow-2xl">
+          <div className="bg-white rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl">
             <h4 className="font-bold text-sm text-slate-900 mb-2">Record Supplier Balance Payment</h4>
             <p className="text-xs text-slate-500 mb-3">
               Enter the amount disbursed to clear outstanding supplier invoice balance.
@@ -390,7 +390,7 @@ export const PurchaseList: React.FC = () => {
       {/* Purchase Item Details Modal */}
       {selectedPurchaseDetails && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-5 border border-slate-200 shadow-2xl space-y-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
               <div>
                 <h4 className="font-bold text-sm text-slate-900">
@@ -411,7 +411,7 @@ export const PurchaseList: React.FC = () => {
             <div className="space-y-2 text-xs">
               <span className="font-bold text-slate-700 block">Formulations Received:</span>
               <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-56 overflow-y-auto">
-                {selectedPurchaseDetails.items.map((item, idx) => (
+                {(selectedPurchaseDetails.items || []).map((item, idx) => (
                   <div key={idx} className="p-2.5 flex items-center justify-between">
                     <div>
                       <span className="font-bold text-slate-900 block">{item.medicineName}</span>

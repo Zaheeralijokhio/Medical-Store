@@ -79,7 +79,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const storeLicense = settings?.drugLicenseNumber || 'DRAP-LIC-0001';
 
   return (
-    <div className="login-screen-lock h-dvh max-h-dvh w-full bg-gradient-to-br from-[#071519] via-[#0B2228] to-[#0E3532] flex items-center justify-center p-3 sm:p-5 relative overflow-hidden no-scrollbar select-none">
+    <div className="login-screen-lock min-h-dvh w-full bg-gradient-to-br from-[#071519] via-[#0B2228] to-[#0E3532] flex items-center justify-center p-3 sm:p-5 relative overflow-y-auto no-scrollbar select-none">
       {/* Subtle architectural background lines */}
       <div
         className="absolute inset-0 opacity-[0.06] pointer-events-none"
@@ -90,7 +90,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         }}
       />
 
-      <div className="w-full max-w-[920px] max-h-[calc(100dvh-24px)] sm:max-h-[calc(100dvh-40px)] bg-white rounded-2xl sm:rounded-3xl shadow-2xl shadow-black/40 border border-white/15 overflow-hidden grid grid-cols-1 md:grid-cols-12 relative z-10">
+      <div className="w-full max-w-[920px] my-auto md:max-h-[calc(100dvh-40px)] bg-white rounded-2xl sm:rounded-3xl shadow-2xl shadow-black/40 border border-white/15 overflow-y-auto md:overflow-hidden grid grid-cols-1 md:grid-cols-12 relative z-10">
         {/* Left Showcase Panel */}
         <div className="md:col-span-6 bg-gradient-to-br from-[#081A1F] via-[#0C2930] to-[#0F6B63] text-white px-5 py-4 sm:p-7 lg:p-9 flex flex-col justify-between relative overflow-hidden">
           {/* Subtle decorative radial highlight */}

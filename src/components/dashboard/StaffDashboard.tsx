@@ -365,6 +365,11 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) =>
             </span>
             <span className="px-2.5 py-1 rounded-lg bg-teal-50 text-[#0F766E] border border-teal-200 font-semibold">
               Services: <strong className="font-mono">{formatPKR(storeAdditionalChargesToday)}</strong>
+              {todayAdditionalBreakdown.totalUnpaidAdditionalCharges > 0.005 && (
+                <span className="ml-1 text-[10px] text-amber-700 font-bold">
+                  (+{formatPKR(todayAdditionalBreakdown.totalUnpaidAdditionalCharges, false)} credit)
+                </span>
+              )}
             </span>
             <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
               Udhaar Collected: <strong className="font-mono">{formatPKR(creditCollectionStats.recoveryPaymentsToday)}</strong>
@@ -402,6 +407,11 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ onNavigate }) =>
               >
                 {formatPKR(cat.total)}
               </p>
+              {cat.unpaid > 0.005 && (
+                <span className="block text-[10px] font-semibold text-amber-700 mt-0.5 tabular-nums">
+                  +{formatPKR(cat.unpaid)} credit due
+                </span>
+              )}
             </div>
           ))}
         </div>

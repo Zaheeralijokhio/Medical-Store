@@ -377,21 +377,29 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
                         </p>
                         {availableUsers.map(user => {
                           const isSelected = user.id === currentUser?.id;
+                          const isInactive = user.status !== 'active';
                           return (
                             <button
                               key={user.id}
                               type="button"
+                              disabled={isInactive}
                               onClick={() => {
+                                if (isInactive) return;
                                 switchUser(user.id);
                                 setIsUserMenuOpen(false);
                               }}
                               className={`w-full min-h-[38px] flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium transition-colors ${
-                                isSelected
+                                isInactive
+                                  ? 'opacity-45 cursor-not-allowed text-slate-400'
+                                  : isSelected
                                   ? 'bg-teal-50 text-teal-900 font-bold'
                                   : 'hover:bg-slate-50 text-slate-700'
                               }`}
                             >
-                              <span className="truncate">{user.fullName}</span>
+                              <span className="truncate">
+                                {user.fullName}
+                                {isInactive ? ' (Inactive)' : ''}
+                              </span>
                               <span className="text-[10px] uppercase text-slate-400 shrink-0 ml-2">
                                 {user.id === 'usr-owner-1' ? 'Owner' : user.role}
                               </span>
@@ -425,7 +433,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
       {/* iOS Safari PWA Install Modal */}
       {showIOSInstallGuide && (
         <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-5 border border-slate-200 shadow-2xl text-center">
+          <div className="bg-white rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl text-center">
             <div className="w-12 h-12 bg-emerald-100 text-emerald-700 rounded-2xl flex items-center justify-center mx-auto mb-3">
               <Share className="w-6 h-6" />
             </div>

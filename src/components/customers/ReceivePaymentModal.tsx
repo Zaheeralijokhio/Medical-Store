@@ -112,8 +112,8 @@ export const ReceivePaymentModal: React.FC<ReceivePaymentModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden text-xs">
-        <div className="px-5 py-3.5 bg-[#0B191E] text-white flex items-center justify-between">
+      <div className="bg-white rounded-2xl max-w-md w-full max-h-[92dvh] flex flex-col border border-slate-200 shadow-2xl overflow-hidden text-xs">
+        <div className="px-5 py-3.5 bg-[#0B191E] text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <Banknote className="w-4 h-4 text-emerald-400" />
             <h4 className="font-bold text-sm">Receive Udhaar Payment</h4>
@@ -128,7 +128,7 @@ export const ReceivePaymentModal: React.FC<ReceivePaymentModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
+        <form onSubmit={handleSubmit} className="p-5 space-y-3.5 flex-1 overflow-y-auto">
           {/* Customer Summary */}
           <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
             <div className="flex items-start justify-between gap-2">

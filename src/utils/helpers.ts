@@ -350,6 +350,7 @@ export interface AdditionalChargeCategorySummary {
   isDefault: boolean;
   total: number;
   count: number;
+  unpaid: number;
 }
 
 // Aggregate additional charges by category/custom name across a list of sales
@@ -361,6 +362,7 @@ export function aggregateAdditionalChargesByCategory(
   categories: AdditionalChargeCategorySummary[];
   totalAdditionalCharges: number;
   totalEntries: number;
+  totalUnpaidAdditionalCharges: number;
 } {
   const defaultLowerMap = new Map<string, string>();
   DEFAULT_ADDITIONAL_CHARGE_OPTIONS.forEach(opt => {
@@ -376,34 +378,85 @@ export function aggregateAdditionalChargesByCategory(
         isDefault: true,
         total: 0,
         count: 0,
+        unpaid: 0,
       });
     });
   }
 
   let totalAdditionalCharges = 0;
   let totalEntries = 0;
+  let totalUnpaidAdditionalCharges = 0;
 
   (salesList || []).forEach(sale => {
     if (!sale) return;
-    if (collectedOnly && sale.status === 'returned') return;
     const charges = getSaleAdditionalCharges(sale);
     if (charges.length === 0) return;
 
-    let ratio = 1;
+    const billedChargesTotal = getSaleAdditionalChargesTotal(sale);
+    let collectedChargesTotal = billedChargesTotal;
     if (collectedOnly) {
-      const billedChargesTotal = getSaleAdditionalChargesTotal(sale);
-      const collectedChargesTotal = getSaleCollectedBreakdown(sale).chargesCollected;
-      if (collectedChargesTotal <= 0.005 || billedChargesTotal <= 0.005) {
-        return;
-      }
-      ratio = Math.min(1, collectedChargesTotal / billedChargesTotal);
+      collectedChargesTotal = getSaleCollectedBreakdown(sale).chargesCollected;
+    } else if (sale.status === 'returned') {
+      return;
     }
 
-    charges.forEach(charge => {
+    const validCharges = charges.filter(c => {
+      const amt = Number(c.amount || 0);
+      return Number.isFinite(amt) && amt > 0;
+    });
+    if (validCharges.length === 0) return;
+
+    const sumValidRaw = validCharges.reduce((s, c) => s + Number(c.amount || 0), 0);
+    const hasCollected = !collectedOnly || collectedChargesTotal > 0.005;
+    const unpaidChargesTotal =
+      collectedOnly && sale.status !== 'returned'
+        ? Number(Math.max(0, billedChargesTotal - collectedChargesTotal).toFixed(2))
+        : 0;
+    const hasUnpaid = unpaidChargesTotal > 0.005;
+
+    if (!hasCollected && !hasUnpaid) return;
+
+    const ratio =
+      collectedOnly && sumValidRaw > 0.005
+        ? Math.min(1, collectedChargesTotal / sumValidRaw)
+        : 1;
+    const unpaidRatio =
+      hasUnpaid && sumValidRaw > 0.005
+        ? Math.min(1, unpaidChargesTotal / sumValidRaw)
+        : 0;
+
+    let runningCollected = 0;
+    let runningUnpaid = 0;
+
+    validCharges.forEach((charge, idx) => {
       const rawAmount = Number(charge.amount || 0);
-      if (!Number.isFinite(rawAmount) || rawAmount <= 0) return;
-      const amount = Number((rawAmount * ratio).toFixed(2));
-      if (amount <= 0) return;
+      const isLast = idx === validCharges.length - 1;
+
+      let amount = 0;
+      if (hasCollected) {
+        if (!collectedOnly || ratio >= 0.999999) {
+          amount = Number(rawAmount.toFixed(2));
+        } else if (isLast) {
+          amount = Number(Math.max(0, collectedChargesTotal - runningCollected).toFixed(2));
+        } else {
+          amount = Number((rawAmount * ratio).toFixed(2));
+        }
+        runningCollected = Number((runningCollected + amount).toFixed(2));
+      }
+
+      let unpaidAmt = 0;
+      if (hasUnpaid) {
+        if (unpaidRatio >= 0.999999) {
+          unpaidAmt = Number(rawAmount.toFixed(2));
+        } else if (isLast) {
+          unpaidAmt = Number(Math.max(0, unpaidChargesTotal - runningUnpaid).toFixed(2));
+        } else {
+          unpaidAmt = Number((rawAmount * unpaidRatio).toFixed(2));
+        }
+        runningUnpaid = Number((runningUnpaid + unpaidAmt).toFixed(2));
+      }
+
+      if (amount <= 0 && unpaidAmt <= 0) return;
 
       const rawName = String(charge.chargeName || charge.category || 'Other Charges').trim() || 'Other Charges';
       const key = rawName.toLowerCase();
@@ -413,19 +466,30 @@ export function aggregateAdditionalChargesByCategory(
 
       const existing = bucketMap.get(key);
       if (existing) {
-        existing.total = Number((existing.total + amount).toFixed(2));
-        existing.count += 1;
+        if (amount > 0) {
+          existing.total = Number((existing.total + amount).toFixed(2));
+          existing.count += 1;
+        }
+        if (unpaidAmt > 0) {
+          existing.unpaid = Number((existing.unpaid + unpaidAmt).toFixed(2));
+        }
       } else {
         bucketMap.set(key, {
           name: displayName,
           isDefault,
           total: amount,
-          count: 1,
+          count: amount > 0 ? 1 : 0,
+          unpaid: unpaidAmt,
         });
       }
 
-      totalAdditionalCharges = Number((totalAdditionalCharges + amount).toFixed(2));
-      totalEntries += 1;
+      if (amount > 0) {
+        totalAdditionalCharges = Number((totalAdditionalCharges + amount).toFixed(2));
+        totalEntries += 1;
+      }
+      if (unpaidAmt > 0) {
+        totalUnpaidAdditionalCharges = Number((totalUnpaidAdditionalCharges + unpaidAmt).toFixed(2));
+      }
     });
   });
 
@@ -435,23 +499,24 @@ export function aggregateAdditionalChargesByCategory(
 
   DEFAULT_ADDITIONAL_CHARGE_OPTIONS.forEach(opt => {
     const entry = bucketMap.get(opt.toLowerCase());
-    if (entry && (includeZeroDefaults || entry.total > 0)) {
+    if (entry && (includeZeroDefaults || entry.total > 0 || entry.unpaid > 0)) {
       defaults.push(entry);
     }
   });
 
   bucketMap.forEach(entry => {
-    if (!entry.isDefault && entry.total > 0) {
+    if (!entry.isDefault && (entry.total > 0 || entry.unpaid > 0)) {
       customs.push(entry);
     }
   });
 
-  customs.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  customs.sort((a, b) => b.total - a.total || b.unpaid - a.unpaid || a.name.localeCompare(b.name));
 
   return {
     categories: [...defaults, ...customs],
     totalAdditionalCharges,
     totalEntries,
+    totalUnpaidAdditionalCharges,
   };
 }
 
@@ -605,7 +670,7 @@ export function getSaleRecoveredPaid(sale?: Sale | null): number {
   return Number(val.toFixed(2));
 }
 
-// Collected POS payment split proportionally across medicine sales vs additional charges without rounding drift
+// Collected POS payment settles service/additional charges first so clinical fees remain exact without fractional proration drift
 export function getSaleCollectedBreakdown(sale?: Sale | null): {
   medicineCollected: number;
   chargesCollected: number;
@@ -618,13 +683,7 @@ export function getSaleCollectedBreakdown(sale?: Sale | null): {
     return { medicineCollected: 0, chargesCollected: 0, totalCollected: 0 };
   }
   const chargesTotal = getSaleAdditionalChargesTotal(sale);
-  if (totalCollected >= grandTotal - 0.005) {
-    const chargesCollected = Number(Math.min(totalCollected, chargesTotal).toFixed(2));
-    const medicineCollected = Number(Math.max(0, totalCollected - chargesCollected).toFixed(2));
-    return { medicineCollected, chargesCollected, totalCollected };
-  }
-  const ratio = totalCollected / grandTotal;
-  const chargesCollected = Number(Math.min(totalCollected, chargesTotal * ratio).toFixed(2));
+  const chargesCollected = Number(Math.min(totalCollected, chargesTotal).toFixed(2));
   const medicineCollected = Number(Math.max(0, totalCollected - chargesCollected).toFixed(2));
   return { medicineCollected, chargesCollected, totalCollected };
 }

@@ -213,8 +213,8 @@ const QuickAddStockModal: React.FC<QuickAddStockModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in">
-        <div className="p-4 bg-[#0B191E] text-white flex items-center justify-between">
+      <div className="bg-white rounded-2xl max-w-md w-full max-h-[92dvh] flex flex-col border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in">
+        <div className="p-4 bg-[#0B191E] text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <PackagePlus className="w-5 h-5 text-emerald-400" />
             <div>
@@ -229,7 +229,7 @@ const QuickAddStockModal: React.FC<QuickAddStockModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-3.5 text-xs">
+        <form onSubmit={handleSubmit} className="p-5 space-y-3.5 text-xs flex-1 overflow-y-auto">
           {/* Live Current -> Projected Stock Bar */}
           <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
             <div>
@@ -452,6 +452,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
   const [selectedMedForPurchaseHistory, setSelectedMedForPurchaseHistory] = useState<Medicine | null>(null);
   const [showImportModal, setShowImportModal] = useState(false);
   const [quickStockMed, setQuickStockMed] = useState<Medicine | null>(null);
+  const [confirmDeleteMedicine, setConfirmDeleteMedicine] = useState<Medicine | null>(null);
   const [stockToast, setStockToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -1378,15 +1379,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
                     {/* Delete Formulation */}
                     <button
                       type="button"
-                      onClick={() => {
-                        if (
-                          confirm(
-                            `Are you sure you want to delete ${med.name}? It will be removed immediately from inventory and database across all devices.`
-                          )
-                        ) {
-                          deleteMedicine(med.id);
-                        }
-                      }}
+                      onClick={() => setConfirmDeleteMedicine(med)}
                       className="min-h-[40px] sm:min-w-[40px] px-2.5 sm:px-2 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-600 hover:border-rose-600 text-rose-600 hover:text-white inline-flex items-center justify-center gap-1.5 text-[11px] font-bold transition-all shadow-2xs shrink-0"
                       title="Delete Formulation"
                     >
@@ -1869,15 +1862,7 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
                           {/* Delete Formulation */}
                           <button
                             type="button"
-                            onClick={() => {
-                              if (
-                                confirm(
-                                  `Are you sure you want to delete ${med.name}? It will be removed immediately from inventory and database across all devices.`
-                                )
-                              ) {
-                                deleteMedicine(med.id);
-                              }
-                            }}
+                            onClick={() => setConfirmDeleteMedicine(med)}
                             className="p-1 2xl:p-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-600 hover:border-rose-600 text-rose-600 hover:text-white transition-all shadow-2xs shrink-0"
                             title="Delete Formulation"
                           >
@@ -1966,6 +1951,44 @@ export const MedicineList: React.FC<MedicineListProps> = ({ onNavigate }) => {
         }
         onClose={() => setSelectedMedForPurchaseHistory(null)}
       />
+
+      {/* Confirm Delete Medicine Modal */}
+      {confirmDeleteMedicine && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                <Trash2 className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="font-bold text-sm text-slate-900">Delete Medicine Formulation?</h4>
+                <p className="text-slate-600 mt-1 leading-relaxed">
+                  Are you sure you want to delete <strong>{confirmDeleteMedicine.name}</strong>? It will be removed immediately from inventory and database across all devices.
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteMedicine(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteMedicine(confirmDeleteMedicine.id);
+                  setConfirmDeleteMedicine(null);
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 font-bold text-white"
+              >
+                Delete Medicine
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -426,7 +426,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const target = availableUsers.find(u => u.id === userId);
     if (target) {
       if (target.status !== 'active') {
-        alert('Cannot switch to a deactivated staff account.');
+        console.warn('Cannot switch to a deactivated staff account.');
         return;
       }
       setCurrentUser(target);

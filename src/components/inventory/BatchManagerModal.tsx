@@ -44,13 +44,16 @@ export const BatchManagerModal: React.FC<BatchManagerModalProps> = ({
   const [newMfgDate, setNewMfgDate] = useState('');
   const [newExpiryDate, setNewExpiryDate] = useState('');
   const [newSupplierId, setNewSupplierId] = useState(suppliers[0]?.id || '');
+  const [batchFormError, setBatchFormError] = useState('');
+  const [confirmDeleteBatchId, setConfirmDeleteBatchId] = useState<string | null>(null);
 
   if (!isOpen || !liveMedicine) return null;
 
   const handleCreateBatch = (e: React.FormEvent) => {
     e.preventDefault();
+    setBatchFormError('');
     if (!newBatchNumber.trim()) {
-      alert('Batch number is required.');
+      setBatchFormError('Batch number is required.');
       return;
     }
 
@@ -86,7 +89,7 @@ export const BatchManagerModal: React.FC<BatchManagerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+      <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]">
         {/* Header */}
         <div className="p-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
@@ -128,6 +131,7 @@ export const BatchManagerModal: React.FC<BatchManagerModalProps> = ({
                     liveMedicine.fixedSalePrice !== undefined ? String(liveMedicine.fixedSalePrice) : ''
                   );
                   setNewQuantity('');
+                  setBatchFormError('');
                   setShowAddBatchForm(true);
                 }}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs"
@@ -141,6 +145,12 @@ export const BatchManagerModal: React.FC<BatchManagerModalProps> = ({
           {showAddBatchForm && (
             <form onSubmit={handleCreateBatch} className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
               <h4 className="font-bold text-slate-800 text-xs">Register Additional Batch:</h4>
+              {batchFormError && (
+                <div className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-medium flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{batchFormError}</span>
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="font-semibold text-slate-700 block mb-1">Batch Number *</label>
@@ -302,17 +312,36 @@ export const BatchManagerModal: React.FC<BatchManagerModalProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                      <button
-                        onClick={() => {
-                          if (confirm(`Delete batch ${batch.batchNumber} from ${liveMedicine.name}?`)) {
-                            deleteBatch(liveMedicine.id, batch.id);
-                          }
-                        }}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                        title="Delete Batch"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {confirmDeleteBatchId === batch.id ? (
+                        <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteBatch(liveMedicine.id, batch.id);
+                              setConfirmDeleteBatchId(null);
+                            }}
+                            className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10px]"
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteBatchId(null)}
+                            className="px-2 py-1 rounded bg-white border border-slate-200 text-slate-700 font-semibold text-[10px]"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteBatchId(batch.id)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                          title="Delete Batch"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

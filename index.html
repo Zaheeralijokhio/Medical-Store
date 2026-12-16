@@ -72,7 +72,7 @@
           window.__deferredPWAInstallPrompt = e;
         });
         try {
-          var BUILD_VER = 'pharmacare_build_v50';
+          var BUILD_VER = 'pharmacare_build_v52';
           if (localStorage.getItem('pharmacare_active_build') !== BUILD_VER) {
             [
               'pharmacare_deleted_ids',
@@ -112,15 +112,20 @@
               })
               .catch(function () {});
           } else {
+            var hadController = Boolean(navigator.serviceWorker.controller);
             var refreshing = false;
             navigator.serviceWorker.addEventListener('controllerchange', function () {
+              if (!hadController) {
+                hadController = true;
+                return;
+              }
               if (refreshing) return;
               refreshing = true;
               window.location.reload();
             });
             window.addEventListener('load', function () {
               navigator.serviceWorker
-                .register('/sw.js?v=50', { updateViaCache: 'none' })
+                .register('/sw.js?v=52', { updateViaCache: 'none' })
                 .then(function (reg) {
                   return reg.update().catch(function () {});
                 })

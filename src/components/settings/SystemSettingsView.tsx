@@ -23,6 +23,7 @@ import {
   HardDrive,
   Users,
   Lock,
+  AlertTriangle,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
@@ -59,6 +60,8 @@ export const SystemSettingsView: React.FC = () => {
   const [successSaved, setSuccessSaved] = useState(false);
   const [snapshotLoading, setSnapshotLoading] = useState(false);
   const [snapshotToast, setSnapshotToast] = useState('');
+  const [snapshotError, setSnapshotError] = useState('');
+  const [confirmRestoreFilename, setConfirmRestoreFilename] = useState<string | null>(null);
   const [dbStatus, setDbStatus] = useState<{
     storageEngine: string;
     sqliteConnected?: boolean;
@@ -164,41 +167,44 @@ export const SystemSettingsView: React.FC = () => {
 
   const handleCreateSnapshot = async () => {
     setSnapshotLoading(true);
+    setSnapshotError('');
     try {
       const success = await createInstantSnapshot();
       if (success) {
         setSnapshotToast('New snapshot created successfully on server disk!');
         await fetchBackupSnapshots();
       } else {
-        alert('Failed to create snapshot');
+        setSnapshotError('Failed to create snapshot');
       }
     } catch {
-      alert('Error creating snapshot');
+      setSnapshotError('Error creating snapshot');
     } finally {
       setSnapshotLoading(false);
       setTimeout(() => setSnapshotToast(''), 4000);
     }
   };
 
-  const handleRestore = async (filename: string) => {
-    if (
-      !confirm(
-        `CAUTION: Restoring snapshot "${filename}" will overwrite active database records. Continue?`
-      )
-    ) {
-      return;
-    }
+  const handleRestore = (filename: string) => {
+    setSnapshotError('');
+    setConfirmRestoreFilename(filename);
+  };
+
+  const executeRestore = async () => {
+    if (!confirmRestoreFilename) return;
+    const filename = confirmRestoreFilename;
+    setConfirmRestoreFilename(null);
     setSnapshotLoading(true);
+    setSnapshotError('');
     try {
       const success = await restoreSnapshot(filename);
       if (success) {
         setSnapshotToast(`Snapshot restored successfully! Reloading data...`);
         setTimeout(() => window.location.reload(), 1500);
       } else {
-        alert('Failed to restore snapshot');
+        setSnapshotError('Failed to restore snapshot');
       }
     } catch {
-      alert('Error during restoration');
+      setSnapshotError('Error during restoration');
     } finally {
       setSnapshotLoading(false);
     }
@@ -576,6 +582,20 @@ export const SystemSettingsView: React.FC = () => {
             </button>
           </div>
 
+          {snapshotError && (
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{snapshotError}</span>
+            </div>
+          )}
+
+          {snapshotToast && (
+            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+              <span>{snapshotToast}</span>
+            </div>
+          )}
+
           <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
             {backupSnapshots.length === 0 ? (
               <div className="p-6 text-center text-slate-400">
@@ -619,6 +639,41 @@ export const SystemSettingsView: React.FC = () => {
           </button>
         </div>
       </form>
+
+      {/* Confirm Snapshot Restore Modal */}
+      {confirmRestoreFilename && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="font-bold text-sm text-slate-900">Restore Server Snapshot?</h4>
+                <p className="text-slate-600 mt-1 leading-relaxed">
+                  CAUTION: Restoring snapshot <strong className="font-mono break-all">{confirmRestoreFilename}</strong> will overwrite active database records. Continue?
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setConfirmRestoreFilename(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeRestore}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 font-bold text-white"
+              >
+                Restore Snapshot
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

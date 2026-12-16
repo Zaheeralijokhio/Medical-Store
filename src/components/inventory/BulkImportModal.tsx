@@ -29,6 +29,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
   const [parsedRows, setParsedRows] = useState<any[]>([]);
   const [fileName, setFileName] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const [result, setResult] = useState<{ imported: number; errors: string[] } | null>(null);
 
   if (!isOpen) return null;
@@ -105,6 +106,8 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setUploadError('');
+    setResult(null);
     setFileName(file.name);
     const reader = new FileReader();
 
@@ -114,7 +117,8 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
 
       const lines = text.split(/\r\n|\n/).filter(line => line.trim().length > 0);
       if (lines.length < 2) {
-        alert('CSV must contain a header row and at least one data row.');
+        setParsedRows([]);
+        setUploadError('CSV must contain a header row and at least one data row.');
         return;
       }
 
@@ -149,7 +153,7 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+      <div className="bg-white rounded-2xl max-w-xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]">
         {/* Header */}
         <div className="p-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
@@ -206,10 +210,16 @@ export const BulkImportModal: React.FC<BulkImportModalProps> = ({
                 className="hidden"
               />
             </label>
-            {fileName && (
+            {fileName && !uploadError && (
               <p className="text-xs font-mono text-teal-800 mt-2 font-bold">
                 Selected: {fileName} ({parsedRows.length} valid medicines detected)
               </p>
+            )}
+            {uploadError && (
+              <div className="mt-3 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center justify-center gap-1.5">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{uploadError}</span>
+              </div>
             )}
           </div>
 
