@@ -2618,6 +2618,106 @@ async function startServer() {
       res.status(500).json({ success: false, error: err.message });
     }
   });
+  app.put("/api/adjustment/:id", (req, res) => {
+    try {
+      const { id } = req.params;
+      const db2 = readDatabase();
+      const actor = getActorFromReq(req, db2);
+      const isAdminActor = actor ? actor.role === "admin" || actor.id === "usr-owner-1" : String(req.headers["x-user-id"] || "").trim() === "usr-owner-1";
+      if (!isAdminActor) {
+        return res.status(403).json({ success: false, error: "Unauthorized: Only Admin can update stock audit records." });
+      }
+      const targetIdx = db2.adjustments.findIndex((a) => a && a.id === id);
+      if (targetIdx < 0) {
+        return res.status(404).json({ success: false, error: "Stock adjustment record not found" });
+      }
+      const target = db2.adjustments[targetIdx];
+      const newDelta = Number(req.body?.adjustedQuantity ?? target.adjustedQuantity ?? 0);
+      if (!Number.isFinite(newDelta)) {
+        return res.status(400).json({ success: false, error: "Valid adjustment quantity required" });
+      }
+      const oldDelta = Number.isFinite(Number(target.newQuantity)) && Number.isFinite(Number(target.previousQuantity)) ? Number(target.newQuantity) - Number(target.previousQuantity) : Number(target.adjustedQuantity || 0);
+      const diffToApply = newDelta - oldDelta;
+      const med = db2.medicines.find((m) => m.id === target.medicineId);
+      if (med) {
+        const batch = med.batches.find((b) => b.id === target.batchId || b.batchNumber === target.batchNumber);
+        if (batch) {
+          batch.quantity = Math.max(0, Number(batch.quantity || 0) + diffToApply);
+          med.totalQuantity = med.batches.reduce((sum, b) => sum + Number(b.quantity || 0), 0);
+        }
+      }
+      const nextNewQty = Math.max(0, Number(target.previousQuantity || 0) + newDelta);
+      const nextReason = String(req.body?.reason ?? target.reason ?? "").trim() || target.reason;
+      const nextType = req.body?.adjustmentType || target.adjustmentType;
+      const updated = {
+        ...target,
+        adjustedQuantity: newDelta,
+        newQuantity: nextNewQty,
+        adjustmentType: nextType,
+        reason: nextReason
+      };
+      db2.adjustments[targetIdx] = updated;
+      db2.stockTransactions = db2.stockTransactions.map(
+        (stx) => stx && stx.referenceId === id && stx.type === "adjustment" ? { ...stx, quantityChange: newDelta, newQuantity: nextNewQty } : stx
+      );
+      db2.auditLogs.unshift({
+        id: `log-${Date.now()}`,
+        action: "STOCK_ADJUSTED",
+        description: `Admin updated adjustment for ${target.medicineName} (${target.batchNumber}): ${oldDelta} -> ${newDelta} (${nextType})`,
+        userId: actor?.id || "usr-owner-1",
+        userName: actor?.fullName || "Store Owner",
+        userRole: "admin",
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      const saved = writeDatabase(db2, "STOCK_ADJUSTMENT_UPDATED");
+      res.json({ success: true, adjustment: updated, data: saved });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+  app.delete("/api/adjustment/:id", (req, res) => {
+    try {
+      const { id } = req.params;
+      const db2 = readDatabase();
+      const actor = getActorFromReq(req, db2);
+      const isAdminActor = actor ? actor.role === "admin" || actor.id === "usr-owner-1" : String(req.headers["x-user-id"] || "").trim() === "usr-owner-1";
+      if (!isAdminActor) {
+        return res.status(403).json({ success: false, error: "Unauthorized: Only Admin can delete stock audit records." });
+      }
+      const target = db2.adjustments.find((a) => a && a.id === id);
+      if (!target) {
+        return res.status(404).json({ success: false, error: "Stock adjustment record not found" });
+      }
+      const delta = Number.isFinite(Number(target.newQuantity)) && Number.isFinite(Number(target.previousQuantity)) ? Number(target.newQuantity) - Number(target.previousQuantity) : Number(target.adjustedQuantity || 0);
+      const med = db2.medicines.find((m) => m.id === target.medicineId);
+      if (med) {
+        const batch = med.batches.find((b) => b.id === target.batchId || b.batchNumber === target.batchNumber);
+        if (batch) {
+          batch.quantity = Math.max(0, Number(batch.quantity || 0) - delta);
+          med.totalQuantity = med.batches.reduce((sum, b) => sum + Number(b.quantity || 0), 0);
+        }
+      }
+      if (!Array.isArray(db2.deletedIds)) db2.deletedIds = [];
+      if (!db2.deletedIds.includes(id)) db2.deletedIds.push(id);
+      db2.adjustments = db2.adjustments.filter((a) => a.id !== id);
+      db2.stockTransactions = db2.stockTransactions.filter(
+        (stx) => !(stx && stx.referenceId === id && stx.type === "adjustment")
+      );
+      db2.auditLogs.unshift({
+        id: `log-${Date.now()}`,
+        action: "STOCK_ADJUSTED",
+        description: `Admin deleted adjustment for ${target.medicineName} (${target.batchNumber}) and reversed ${delta} units.`,
+        userId: actor?.id || "usr-owner-1",
+        userName: actor?.fullName || "Store Owner",
+        userRole: "admin",
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      const saved = writeDatabase(db2, "STOCK_ADJUSTMENT_DELETED");
+      res.json({ success: true, data: saved });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
   app.post("/api/customer", (req, res) => {
     try {
       const customer = req.body;

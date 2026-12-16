@@ -214,6 +214,15 @@ interface StoreContextType {
     adjustmentType: StockAdjustment['adjustmentType'];
     reason: string;
   }) => { success: boolean; error?: string };
+  updateStockAdjustment: (
+    id: string,
+    updates: {
+      adjustedQuantity: number;
+      adjustmentType: StockAdjustment['adjustmentType'];
+      reason: string;
+    }
+  ) => { success: boolean; error?: string };
+  deleteStockAdjustment: (id: string) => { success: boolean; error?: string };
 
   // Staff Management
   addStaff: (user: Omit<User, 'id' | 'joiningDate'>) => void;
@@ -3676,6 +3685,179 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return { success: true };
   };
 
+  const updateStockAdjustment = (
+    id: string,
+    updates: {
+      adjustedQuantity: number;
+      adjustmentType: StockAdjustment['adjustmentType'];
+      reason: string;
+    }
+  ): { success: boolean; error?: string } => {
+    const isAdminActor = currentUser?.role === 'admin' || currentUser?.id === OWNER_ACCOUNT.id;
+    if (!isAdminActor) {
+      return { success: false, error: 'Only Admin / Store Owner can update stock audit records.' };
+    }
+
+    const target = adjustments.find(a => a && a.id === id);
+    if (!target) {
+      return { success: false, error: 'Stock adjustment record not found.' };
+    }
+
+    const cleanReason = String(updates.reason || '').trim();
+    if (!cleanReason) {
+      return { success: false, error: 'Audit reason is required.' };
+    }
+
+    const newDelta = Number(updates.adjustedQuantity);
+    if (!Number.isFinite(newDelta)) {
+      return { success: false, error: 'Valid adjustment quantity is required.' };
+    }
+
+    const oldDelta =
+      Number.isFinite(Number(target.newQuantity)) && Number.isFinite(Number(target.previousQuantity))
+        ? Number(target.newQuantity) - Number(target.previousQuantity)
+        : Number(target.adjustedQuantity || 0);
+    const diffToApply = newDelta - oldDelta;
+
+    const ver = markLocalDirty();
+
+    const currentMeds = medicinesRef.current.length > 0 ? medicinesRef.current : medicines;
+    const nextMedicines = currentMeds.map(m => {
+      if (m.id !== target.medicineId) return m;
+      const updatedBatches = m.batches.map(b => {
+        if (b.id !== target.batchId && b.batchNumber !== target.batchNumber) return b;
+        return {
+          ...b,
+          quantity: Math.max(0, Number(b.quantity || 0) + diffToApply),
+        };
+      });
+      const totalQuantity = updatedBatches.reduce((acc, b) => acc + Number(b.quantity || 0), 0);
+      return {
+        ...m,
+        batches: updatedBatches,
+        totalQuantity,
+      };
+    });
+    medicinesRef.current = nextMedicines;
+    setMedicines(nextMedicines);
+    try {
+      localStorage.setItem('pharmacare_medicines', JSON.stringify(nextMedicines));
+    } catch {}
+
+    const nextNewQty = Math.max(0, Number(target.previousQuantity || 0) + newDelta);
+    const updatedRecord: StockAdjustment = {
+      ...target,
+      adjustedQuantity: newDelta,
+      newQuantity: nextNewQty,
+      adjustmentType: updates.adjustmentType,
+      reason: cleanReason,
+    };
+
+    setAdjustments(prev => prev.map(a => (a.id === id ? updatedRecord : a)));
+
+    fetch(`/api/adjustment/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        adjustedQuantity: newDelta,
+        adjustmentType: updates.adjustmentType,
+        reason: cleanReason,
+      }),
+    })
+      .then(res => {
+        if (res.ok) {
+          ackDedicatedMutation(ver);
+          broadcastFullRefresh();
+        }
+      })
+      .catch(() => {});
+
+    logActivity(
+      'STOCK_ADJUSTED',
+      `Admin updated stock adjustment for ${target.medicineName} (Batch ${target.batchNumber}): change ${oldDelta > 0 ? `+${oldDelta}` : oldDelta} -> ${newDelta > 0 ? `+${newDelta}` : newDelta} [${updates.adjustmentType}]: ${cleanReason}`
+    );
+
+    addNotification(
+      'stock_adjustment',
+      'Stock Audit Updated',
+      `${target.medicineName} (Batch ${target.batchNumber}) adjustment updated.`,
+      'info'
+    );
+
+    return { success: true };
+  };
+
+  const deleteStockAdjustment = (id: string): { success: boolean; error?: string } => {
+    const isAdminActor = currentUser?.role === 'admin' || currentUser?.id === OWNER_ACCOUNT.id;
+    if (!isAdminActor) {
+      return { success: false, error: 'Only Admin / Store Owner can delete stock audit records.' };
+    }
+
+    const target = adjustments.find(a => a && a.id === id);
+    if (!target) {
+      return { success: false, error: 'Stock adjustment record not found.' };
+    }
+
+    const delta =
+      Number.isFinite(Number(target.newQuantity)) && Number.isFinite(Number(target.previousQuantity))
+        ? Number(target.newQuantity) - Number(target.previousQuantity)
+        : Number(target.adjustedQuantity || 0);
+
+    const ver = markLocalDirty();
+    recordDeletedId(id);
+
+    const currentMeds = medicinesRef.current.length > 0 ? medicinesRef.current : medicines;
+    const nextMedicines = currentMeds.map(m => {
+      if (m.id !== target.medicineId) return m;
+      const updatedBatches = m.batches.map(b => {
+        if (b.id !== target.batchId && b.batchNumber !== target.batchNumber) return b;
+        return {
+          ...b,
+          quantity: Math.max(0, Number(b.quantity || 0) - delta),
+        };
+      });
+      const totalQuantity = updatedBatches.reduce((acc, b) => acc + Number(b.quantity || 0), 0);
+      return {
+        ...m,
+        batches: updatedBatches,
+        totalQuantity,
+      };
+    });
+    medicinesRef.current = nextMedicines;
+    setMedicines(nextMedicines);
+    try {
+      localStorage.setItem('pharmacare_medicines', JSON.stringify(nextMedicines));
+    } catch {}
+
+    setAdjustments(prev => prev.filter(a => a.id !== id));
+
+    fetch(`/api/adjustment/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    })
+      .then(res => {
+        if (res.ok) {
+          ackDedicatedMutation(ver);
+          broadcastFullRefresh();
+        }
+      })
+      .catch(() => {});
+
+    logActivity(
+      'STOCK_ADJUSTED',
+      `Admin deleted stock adjustment for ${target.medicineName} (Batch ${target.batchNumber}) and reversed ${delta > 0 ? `+${delta}` : delta} units.`
+    );
+
+    addNotification(
+      'stock_adjustment',
+      'Stock Audit Record Deleted',
+      `Removed adjustment for ${target.medicineName} (Batch ${target.batchNumber}) and reversed stock.`,
+      'warning'
+    );
+
+    return { success: true };
+  };
+
   // Staff Management
   const addStaff = (userData: Omit<User, 'id' | 'joiningDate'>) => {
     const ver = markLocalDirty();
@@ -3973,6 +4155,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         deleteExpense,
 
         recordStockAdjustment,
+        updateStockAdjustment,
+        deleteStockAdjustment,
 
         addStaff,
         updateStaff,

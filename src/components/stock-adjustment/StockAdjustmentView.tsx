@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   History,
   CheckCircle2,
+  Edit2,
   Trash2,
   ShieldCheck,
   Search,
@@ -18,11 +19,19 @@ import {
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
-import { AdjustmentType } from '../../types/pharmacy';
+import { OWNER_ACCOUNT } from '../../data/initialData';
+import { AdjustmentType, StockAdjustment } from '../../types/pharmacy';
 
 export const StockAdjustmentView: React.FC = () => {
-  const { medicines, adjustments, recordStockAdjustment } = useStore();
+  const {
+    medicines,
+    adjustments,
+    recordStockAdjustment,
+    updateStockAdjustment,
+    deleteStockAdjustment,
+  } = useStore();
   const { currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'admin' || currentUser?.id === OWNER_ACCOUNT.id;
 
   const [showAdjustModal, setShowAdjustModal] = useState(false);
   const [selectedMedId, setSelectedMedId] = useState(medicines[0]?.id || '');
@@ -32,6 +41,12 @@ export const StockAdjustmentView: React.FC = () => {
   const [reason, setReason] = useState('');
   const [formError, setFormError] = useState('');
   const [searchLog, setSearchLog] = useState('');
+  const [editingLog, setEditingLog] = useState<StockAdjustment | null>(null);
+  const [editQty, setEditQty] = useState<number>(0);
+  const [editType, setEditType] = useState<AdjustmentType>('damage');
+  const [editReason, setEditReason] = useState('');
+  const [editError, setEditError] = useState('');
+  const [confirmDeleteLog, setConfirmDeleteLog] = useState<StockAdjustment | null>(null);
 
   const selectedMed = medicines.find(m => m.id === selectedMedId);
   const activeBatches = selectedMed?.batches || [];
@@ -76,6 +91,34 @@ export const StockAdjustmentView: React.FC = () => {
       setShowAdjustModal(false);
     } else {
       setFormError(res.error || 'Adjustment failed');
+    }
+  };
+
+  const handleOpenEditModal = (log: StockAdjustment) => {
+    setEditingLog(log);
+    setEditQty(Number(log.adjustedQuantity || 0));
+    setEditType(log.adjustmentType);
+    setEditReason(log.reason || '');
+    setEditError('');
+  };
+
+  const handleUpdateSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingLog) return;
+    setEditError('');
+    if (!editReason.trim()) {
+      setEditError('A valid audit reason is required.');
+      return;
+    }
+    const res = updateStockAdjustment(editingLog.id, {
+      adjustedQuantity: Number(editQty),
+      adjustmentType: editType,
+      reason: editReason.trim(),
+    });
+    if (res.success) {
+      setEditingLog(null);
+    } else {
+      setEditError(res.error || 'Update failed');
     }
   };
 
@@ -168,9 +211,29 @@ export const StockAdjustmentView: React.FC = () => {
               </div>
 
               <p className="text-xs text-slate-600">{log.reason}</p>
-              <p className="text-[10px] text-slate-400 font-mono">
-                {log.timestamp} · By {log.performedByName}
-              </p>
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <p className="text-[10px] text-slate-400 font-mono truncate">
+                  {log.timestamp} · By {log.performedByName}
+                </p>
+                {isAdmin && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditModal(log)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#0F766E] border border-teal-200 font-bold text-[11px]"
+                    >
+                      <Edit2 className="w-3 h-3" /> Update
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteLog(log)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px]"
+                    >
+                      <Trash2 className="w-3 h-3" /> Delete
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           ))
         )}
@@ -191,12 +254,13 @@ export const StockAdjustmentView: React.FC = () => {
                 <th className="py-3 px-3">Adjustment Type</th>
                 <th className="py-3 px-3">Audit Reason</th>
                 <th className="py-3 px-3">Performed By</th>
+                {isAdmin && <th className="py-3 px-3 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                  <td colSpan={isAdmin ? 10 : 9} className="py-12 text-center text-slate-400">
                     No stock adjustments recorded. Inventory matches physical shelf counts.
                   </td>
                 </tr>
@@ -240,6 +304,28 @@ export const StockAdjustmentView: React.FC = () => {
                     <td className="py-3 px-3 font-medium text-slate-800">
                       {log.performedByName}
                     </td>
+                    {isAdmin && (
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditModal(log)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-[#0F766E] border border-teal-200 font-bold text-[11px]"
+                            title="Update adjustment"
+                          >
+                            <Edit2 className="w-3 h-3" /> Update
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteLog(log)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px]"
+                            title="Delete adjustment"
+                          >
+                            <Trash2 className="w-3 h-3" /> Delete
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -368,6 +454,154 @@ export const StockAdjustmentView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Admin-Only Update Stock Adjustment Modal */}
+      {isAdmin && editingLog && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl space-y-3 text-xs">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+              <h4 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                <Edit2 className="w-4 h-4 text-[#0F766E]" /> Update Stock Audit Record
+              </h4>
+              <button type="button" onClick={() => setEditingLog(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {editError && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{editError}</span>
+              </div>
+            )}
+
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+              <div className="font-bold text-slate-900 text-xs">{editingLog.medicineName}</div>
+              <div className="text-[11px] font-mono text-[#0F766E]">
+                Batch: {editingLog.batchNumber} · Original Prev Stock: {editingLog.previousQuantity}
+              </div>
+            </div>
+
+            <form onSubmit={handleUpdateSubmit} className="space-y-3">
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Adjustment Reason Category *</label>
+                <select
+                  value={editType}
+                  onChange={e => setEditType(e.target.value as AdjustmentType)}
+                  className="w-full p-2 border border-slate-200 rounded-lg text-xs font-bold"
+                >
+                  <option value="damage">Damaged Medicine / Broken Packaging</option>
+                  <option value="expired">Expired Stock Removal (Safe Disposal)</option>
+                  <option value="missing">Missing / Pilferage Shortage</option>
+                  <option value="physical_verification">Physical Stock Count Reconciliation</option>
+                  <option value="increase">Stock Inward / Unrecorded Inventory</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">
+                  Quantity Change (+ to increase, - to decrease) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  value={editQty}
+                  onChange={e => setEditQty(parseInt(e.target.value, 10) || 0)}
+                  className="w-full p-2 border border-slate-200 rounded-lg font-mono font-bold text-sm"
+                />
+                <span className="text-[11px] text-slate-500 mt-1 block">
+                  Record New Stock will be:{' '}
+                  <strong className="text-slate-900">
+                    {Math.max(0, Number(editingLog.previousQuantity || 0) + Number(editQty || 0))}
+                  </strong>
+                  {' '}(inventory batch quantity adjusts automatically by{' '}
+                  <strong>
+                    {(() => {
+                      const oldD = Number(editingLog.newQuantity) - Number(editingLog.previousQuantity);
+                      const diff = Number(editQty || 0) - oldD;
+                      return diff > 0 ? `+${diff}` : diff;
+                    })()}
+                  </strong>
+                  )
+                </span>
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Audit Justification &amp; Memo *</label>
+                <textarea
+                  rows={2}
+                  required
+                  value={editReason}
+                  onChange={e => setEditReason(e.target.value)}
+                  className="w-full p-2 border border-slate-200 rounded-lg text-xs"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingLog(null)}
+                  className="flex-1 py-2 bg-slate-100 rounded-lg font-semibold text-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2 bg-[#0F766E] hover:bg-[#0D655E] text-white rounded-lg font-bold"
+                >
+                  Save Update
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Admin-Only Confirm Delete Modal */}
+      {isAdmin && confirmDeleteLog && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 border border-slate-200 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="font-bold text-sm text-slate-900">Delete Stock Audit Record?</h4>
+                <p className="text-slate-600 mt-1 leading-relaxed">
+                  Are you sure you want to delete the adjustment for{' '}
+                  <strong>{confirmDeleteLog.medicineName}</strong> (Batch{' '}
+                  <strong className="font-mono">{confirmDeleteLog.batchNumber}</strong>,{' '}
+                  <strong className="font-mono">
+                    {confirmDeleteLog.adjustedQuantity > 0
+                      ? `+${confirmDeleteLog.adjustedQuantity}`
+                      : confirmDeleteLog.adjustedQuantity}
+                  </strong>
+                  )? Deleting this record will reverse its stock change back on the batch.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteLog(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteStockAdjustment(confirmDeleteLog.id);
+                  setConfirmDeleteLog(null);
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold"
+              >
+                Yes, Delete Record
+              </button>
+            </div>
           </div>
         </div>
       )}

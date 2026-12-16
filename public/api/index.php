@@ -2624,6 +2624,125 @@ try {
         sendJson(['success' => true, 'adjustment' => $adj, 'data' => $saved]);
     }
 
+    if (preg_match('#^/adjustment/([^/]+)$#', $route, $m)) {
+        $adjId = urldecode($m[1]);
+        $headers = function_exists('getallheaders') ? array_change_key_case(getallheaders(), CASE_LOWER) : [];
+        $rawActorId = trim((string)($headers['x-user-id'] ?? ($_SERVER['HTTP_X_USER_ID'] ?? '')));
+        $db = readDatabase($sqliteFile);
+        $actor = getActorFromReq($db);
+        $isAdminActor = ($actor && (($actor['role'] ?? '') === 'admin' || ($actor['id'] ?? '') === 'usr-owner-1')) || $rawActorId === 'usr-owner-1';
+        if (!$isAdminActor) {
+            sendJson(['success' => false, 'error' => 'Unauthorized: Only Admin can modify stock audit records.'], 403);
+        }
+
+        $targetIdx = -1;
+        foreach (($db['adjustments'] ?? []) as $idx => $a) {
+            if (($a['id'] ?? '') === $adjId) {
+                $targetIdx = $idx;
+                break;
+            }
+        }
+        if ($targetIdx < 0) {
+            sendJson(['success' => false, 'error' => 'Stock adjustment record not found'], 404);
+        }
+
+        $target = $db['adjustments'][$targetIdx];
+
+        if ($method === 'PUT') {
+            $upd = readJsonBody();
+            $newDelta = (float)($upd['adjustedQuantity'] ?? ($target['adjustedQuantity'] ?? 0));
+            $oldDelta = (isset($target['newQuantity']) && isset($target['previousQuantity']))
+                ? ((float)$target['newQuantity'] - (float)$target['previousQuantity'])
+                : (float)($target['adjustedQuantity'] ?? 0);
+            $diffToApply = $newDelta - $oldDelta;
+
+            foreach ($db['medicines'] as &$med) {
+                if (($med['id'] ?? '') !== ($target['medicineId'] ?? '')) continue;
+                $newTotal = 0;
+                foreach ($med['batches'] as &$b) {
+                    if (($b['id'] ?? '') === ($target['batchId'] ?? '') || ($b['batchNumber'] ?? '') === ($target['batchNumber'] ?? '')) {
+                        $b['quantity'] = max(0, (float)($b['quantity'] ?? 0) + $diffToApply);
+                    }
+                    $newTotal += (float)($b['quantity'] ?? 0);
+                }
+                $med['totalQuantity'] = $newTotal;
+            }
+            unset($med, $b);
+
+            $nextNewQty = max(0, (float)($target['previousQuantity'] ?? 0) + $newDelta);
+            $nextReason = trim((string)($upd['reason'] ?? ($target['reason'] ?? '')));
+            if ($nextReason === '') $nextReason = (string)($target['reason'] ?? '');
+            $nextType = (string)($upd['adjustmentType'] ?? ($target['adjustmentType'] ?? 'damage'));
+
+            $target['adjustedQuantity'] = $newDelta;
+            $target['newQuantity'] = $nextNewQty;
+            $target['adjustmentType'] = $nextType;
+            $target['reason'] = $nextReason;
+            $db['adjustments'][$targetIdx] = $target;
+
+            foreach ($db['stockTransactions'] as &$stx) {
+                if (($stx['referenceId'] ?? '') === $adjId && ($stx['type'] ?? '') === 'adjustment') {
+                    $stx['quantityChange'] = $newDelta;
+                    $stx['newQuantity'] = $nextNewQty;
+                }
+            }
+            unset($stx);
+
+            array_unshift($db['auditLogs'], [
+                'id' => 'log-' . round(microtime(true) * 1000),
+                'action' => 'STOCK_ADJUSTED',
+                'description' => 'Admin updated adjustment for ' . ($target['medicineName'] ?? '') . ' (' . ($target['batchNumber'] ?? '') . '): ' . $oldDelta . ' -> ' . $newDelta,
+                'userId' => $actor['id'] ?? 'usr-owner-1',
+                'userName' => $actor['fullName'] ?? 'Store Owner',
+                'userRole' => 'admin',
+                'timestamp' => gmdate('c'),
+            ]);
+
+            $saved = writeDatabase($sqliteFile, $db);
+            sendJson(['success' => true, 'adjustment' => $target, 'data' => $saved]);
+        }
+
+        if ($method === 'DELETE') {
+            $delta = (isset($target['newQuantity']) && isset($target['previousQuantity']))
+                ? ((float)$target['newQuantity'] - (float)$target['previousQuantity'])
+                : (float)($target['adjustedQuantity'] ?? 0);
+
+            foreach ($db['medicines'] as &$med) {
+                if (($med['id'] ?? '') !== ($target['medicineId'] ?? '')) continue;
+                $newTotal = 0;
+                foreach ($med['batches'] as &$b) {
+                    if (($b['id'] ?? '') === ($target['batchId'] ?? '') || ($b['batchNumber'] ?? '') === ($target['batchNumber'] ?? '')) {
+                        $b['quantity'] = max(0, (float)($b['quantity'] ?? 0) - $delta);
+                    }
+                    $newTotal += (float)($b['quantity'] ?? 0);
+                }
+                $med['totalQuantity'] = $newTotal;
+            }
+            unset($med, $b);
+
+            if (!is_array($db['deletedIds'] ?? null)) $db['deletedIds'] = [];
+            if (!in_array($adjId, $db['deletedIds'], true)) $db['deletedIds'][] = $adjId;
+            $db['adjustments'] = array_values(array_filter($db['adjustments'], fn($a) => ($a['id'] ?? '') !== $adjId));
+            $db['stockTransactions'] = array_values(array_filter(
+                $db['stockTransactions'] ?? [],
+                fn($stx) => !(($stx['referenceId'] ?? '') === $adjId && ($stx['type'] ?? '') === 'adjustment')
+            ));
+
+            array_unshift($db['auditLogs'], [
+                'id' => 'log-' . round(microtime(true) * 1000),
+                'action' => 'STOCK_ADJUSTED',
+                'description' => 'Admin deleted adjustment for ' . ($target['medicineName'] ?? '') . ' (' . ($target['batchNumber'] ?? '') . ') and reversed ' . $delta . ' units.',
+                'userId' => $actor['id'] ?? 'usr-owner-1',
+                'userName' => $actor['fullName'] ?? 'Store Owner',
+                'userRole' => 'admin',
+                'timestamp' => gmdate('c'),
+            ]);
+
+            $saved = writeDatabase($sqliteFile, $db);
+            sendJson(['success' => true, 'data' => $saved]);
+        }
+    }
+
     // 9. Customers & Udhaar Payments
     if ($method === 'POST' && $route === '/customer') {
         $cust = readJsonBody();
