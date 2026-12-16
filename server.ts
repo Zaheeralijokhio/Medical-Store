@@ -1571,7 +1571,13 @@ async function startServer() {
       const saleOut =
         targetSale.outstandingBalance !== undefined
           ? Math.max(0, Number(targetSale.outstandingBalance))
-          : Math.max(0, Number(targetSale.grandTotal || 0) - Math.min(Number(targetSale.grandTotal || 0), Number(targetSale.amountPaid || 0)));
+          : Math.max(
+              0,
+              Number(targetSale.grandTotal || 0) -
+                Math.min(Number(targetSale.grandTotal || 0), Number(targetSale.amountPaid || 0)) -
+                Number(targetSale.recoveredPaid || 0)
+            );
+      const saleCreditDrop = Number(Math.min(saleOut, effectiveRefund).toFixed(2));
 
       let creditAdjusted = 0;
       let cashRefunded = effectiveRefund;
@@ -1579,13 +1585,17 @@ async function startServer() {
         const cust: any = db.customers.find(c => c.id === targetSale.customerId);
         if (cust) {
           const custOut = Math.max(0, Number(cust.outstandingBalance || 0));
-          creditAdjusted = Number(Math.min(custOut, effectiveRefund).toFixed(2));
+          creditAdjusted = saleCreditDrop > 0 ? Number(Math.min(custOut, saleCreditDrop).toFixed(2)) : 0;
           cashRefunded = Number(Math.max(0, effectiveRefund - creditAdjusted).toFixed(2));
+          const prevPaid =
+            cust.totalPaid !== undefined && cust.totalPaid !== null
+              ? Number(cust.totalPaid)
+              : Math.max(0, Number(cust.totalPurchases || 0) - custOut);
           cust.totalPurchases = Number(Math.max(0, Number(cust.totalPurchases || 0) - effectiveRefund).toFixed(2));
+          cust.totalPaid = Number(Math.max(0, prevPaid - cashRefunded).toFixed(2));
           cust.outstandingBalance = Number(Math.max(0, custOut - creditAdjusted).toFixed(2));
         }
       }
-      const saleCreditDrop = Number(Math.min(saleOut, effectiveRefund).toFixed(2));
       const newSaleOut = Number(Math.max(0, saleOut - saleCreditDrop).toFixed(2));
       targetSale.outstandingBalance = newSaleOut;
       if (newSaleOut <= 0.01) {

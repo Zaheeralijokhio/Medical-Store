@@ -2166,7 +2166,8 @@ try {
         $effectiveRefund = round(min(max(0.0, (float)($ret['totalRefund'] ?? 0)), $remainingCap), 2);
         $saleOut = isset($targetSale['outstandingBalance'])
             ? max(0.0, (float)$targetSale['outstandingBalance'])
-            : max(0.0, (float)($targetSale['grandTotal'] ?? 0) - min((float)($targetSale['grandTotal'] ?? 0), (float)($targetSale['amountPaid'] ?? 0)));
+            : max(0.0, (float)($targetSale['grandTotal'] ?? 0) - min((float)($targetSale['grandTotal'] ?? 0), (float)($targetSale['amountPaid'] ?? 0)) - (float)($targetSale['recoveredPaid'] ?? 0));
+        $saleCreditDrop = round(min($saleOut, $effectiveRefund), 2);
 
         $creditAdjusted = 0.0;
         $cashRefunded = $effectiveRefund;
@@ -2174,16 +2175,19 @@ try {
             foreach ($db['customers'] as &$cust) {
                 if (($cust['id'] ?? '') === $targetSale['customerId']) {
                     $custOut = max(0.0, (float)($cust['outstandingBalance'] ?? 0));
-                    $creditAdjusted = round(min($custOut, $effectiveRefund), 2);
+                    $creditAdjusted = $saleCreditDrop > 0 ? round(min($custOut, $saleCreditDrop), 2) : 0.0;
                     $cashRefunded = round(max(0.0, $effectiveRefund - $creditAdjusted), 2);
+                    $prevPaid = isset($cust['totalPaid'])
+                        ? (float)$cust['totalPaid']
+                        : max(0.0, (float)($cust['totalPurchases'] ?? 0) - $custOut);
                     $cust['totalPurchases'] = round(max(0.0, (float)($cust['totalPurchases'] ?? 0) - $effectiveRefund), 2);
+                    $cust['totalPaid'] = round(max(0.0, $prevPaid - $cashRefunded), 2);
                     $cust['outstandingBalance'] = round(max(0.0, $custOut - $creditAdjusted), 2);
                     break;
                 }
             }
             unset($cust);
         }
-        $saleCreditDrop = round(min($saleOut, $effectiveRefund), 2);
         $newSaleOut = round(max(0.0, $saleOut - $saleCreditDrop), 2);
         $targetSale['outstandingBalance'] = $newSaleOut;
         if ($newSaleOut <= 0.01) {

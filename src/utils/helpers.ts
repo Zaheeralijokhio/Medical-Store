@@ -538,12 +538,24 @@ export function getEffectiveSaleReturns(
 ): EffectiveSaleReturn[] {
   const saleById = new Map<string, Sale>();
   const remainingRefundCap = new Map<string, number>();
+  const remainingSaleCreditCap = new Map<string, number>();
   const remainingItemQty = new Map<string, number>();
 
   (salesList || []).forEach(sale => {
     if (!sale || !sale.id) return;
     saleById.set(sale.id, sale);
     remainingRefundCap.set(sale.id, getSaleMedicineRevenue(sale));
+    const saleCreditCap = Math.max(
+      0,
+      Number(
+        (
+          Number(sale.grandTotal || 0) -
+          getSaleAppliedPaid(sale) -
+          getSaleRecoveredPaid(sale)
+        ).toFixed(2)
+      )
+    );
+    remainingSaleCreditCap.set(sale.id, saleCreditCap);
     (sale.items || []).forEach(item => {
       if (!item) return;
       const key = `${sale.id}::${item.medicineId}::${item.batchId || ''}`;
@@ -594,6 +606,7 @@ export function getEffectiveSaleReturns(
       });
     }
 
+    const creditCap = remainingSaleCreditCap.get(ret.saleId) ?? 0;
     const hasExplicitSplit =
       ret.cashRefunded !== undefined || ret.creditAdjusted !== undefined;
     let effectiveCreditAdjusted = 0;
@@ -601,15 +614,21 @@ export function getEffectiveSaleReturns(
     if (effectiveRefund > 0) {
       if (hasExplicitSplit) {
         effectiveCreditAdjusted = Number(
-          Math.min(effectiveRefund, Math.max(0, Number(ret.creditAdjusted || 0))).toFixed(2)
+          Math.min(effectiveRefund, creditCap, Math.max(0, Number(ret.creditAdjusted || 0))).toFixed(2)
         );
         effectiveCashRefunded = Number(
           Math.max(0, effectiveRefund - effectiveCreditAdjusted).toFixed(2)
         );
-      } else if (sale.paymentMethod === 'Credit' && getSaleAppliedPaid(sale) <= 0.01) {
-        effectiveCreditAdjusted = effectiveRefund;
-        effectiveCashRefunded = 0;
+      } else if (creditCap > 0.005 || (sale.paymentMethod === 'Credit' && getSaleAppliedPaid(sale) <= 0.01)) {
+        effectiveCreditAdjusted = Number(Math.min(effectiveRefund, creditCap).toFixed(2));
+        effectiveCashRefunded = Number(
+          Math.max(0, effectiveRefund - effectiveCreditAdjusted).toFixed(2)
+        );
       }
+      remainingSaleCreditCap.set(
+        ret.saleId,
+        Number(Math.max(0, creditCap - effectiveCreditAdjusted).toFixed(2))
+      );
     }
 
     results.push({

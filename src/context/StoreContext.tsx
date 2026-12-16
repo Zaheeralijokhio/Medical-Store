@@ -2383,16 +2383,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const medCapRemaining = Math.max(0, Number((getSaleMedicineRevenue(sale) - priorEffectiveRefund).toFixed(2)));
     const effectiveRefund = Number(Math.min(totalRefund, medCapRemaining).toFixed(2));
 
+    const saleOut = getSaleOutstandingBalance(sale);
     const linkedCustomer = sale.customerId ? customers.find(c => c.id === sale.customerId) : undefined;
     const custOut = linkedCustomer ? Math.max(0, Number(linkedCustomer.outstandingBalance || 0)) : 0;
+    const saleCreditDrop = Number(Math.min(saleOut, effectiveRefund).toFixed(2));
     const creditAdjusted =
-      linkedCustomer && effectiveRefund > 0
-        ? Number(Math.min(custOut, effectiveRefund).toFixed(2))
+      linkedCustomer && effectiveRefund > 0 && saleCreditDrop > 0
+        ? Number(Math.min(custOut, saleCreditDrop).toFixed(2))
         : 0;
     const cashRefunded = Number(Math.max(0, effectiveRefund - creditAdjusted).toFixed(2));
-
-    const saleOut = getSaleOutstandingBalance(sale);
-    const saleCreditDrop = Number(Math.min(saleOut, effectiveRefund).toFixed(2));
     const newSaleOutstanding = Number(Math.max(0, saleOut - saleCreditDrop).toFixed(2));
 
     const now = new Date();
@@ -2484,9 +2483,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setCustomers(prev => {
         const next = prev.map(c => {
           if (c.id !== sale.customerId) return c;
+          const prevPaid =
+            c.totalPaid !== undefined && c.totalPaid !== null
+              ? Number(c.totalPaid)
+              : Math.max(0, Number(c.totalPurchases || 0) - Number(c.outstandingBalance || 0));
           return {
             ...c,
             totalPurchases: Number(Math.max(0, Number(c.totalPurchases || 0) - effectiveRefund).toFixed(2)),
+            totalPaid: Number(Math.max(0, prevPaid - cashRefunded).toFixed(2)),
             outstandingBalance: Number(Math.max(0, Number(c.outstandingBalance || 0) - creditAdjusted).toFixed(2)),
           };
         });
