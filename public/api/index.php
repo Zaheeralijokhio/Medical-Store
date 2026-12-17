@@ -421,7 +421,7 @@ function sanitizeDatabaseState(array $data): array {
     $cleanExpenses = $filterByDeleted($data['expenses'] ?? []);
     $cleanAdjustments = array_values(array_filter(
         is_array($data['adjustments'] ?? null) ? $data['adjustments'] : [],
-        fn($a) => is_array($a) && !empty($a['id']) && !isTestOrDummyRecordId((string)$a['id'])
+        fn($a) => is_array($a) && !empty($a['id']) && !isset($deletedSet[(string)$a['id']]) && !isTestOrDummyRecordId((string)$a['id'])
     ));
 
     $catNames = [];
@@ -591,7 +591,12 @@ function sanitizeDatabaseState(array $data): array {
         'saleItems' => $saleItems,
         'saleAdditionalCharges' => $saleAdditionalCharges,
         'saleReturns' => is_array($data['saleReturns'] ?? null) ? $data['saleReturns'] : [],
-        'stockTransactions' => is_array($data['stockTransactions'] ?? null) ? $data['stockTransactions'] : [],
+        'stockTransactions' => array_values(array_filter(
+            is_array($data['stockTransactions'] ?? null) ? $data['stockTransactions'] : [],
+            fn($t) => is_array($t)
+                && (empty($t['id']) || !isset($deletedSet[(string)$t['id']]))
+                && (empty($t['referenceId']) || !isset($deletedSet[(string)$t['referenceId']]))
+        )),
         'adjustments' => $cleanAdjustments,
         'expenses' => $cleanExpenses,
         'payments' => is_array($data['payments'] ?? null) ? $data['payments'] : [],
@@ -1494,7 +1499,7 @@ function mergeCollectionById(array $existingArr, array $incomingArr, array $dele
     return array_values($map);
 }
 
-function getActorFromReq(array $db, array $body): array {
+function getActorFromReq(array $db, array $body = []): array {
     $headers = function_exists('getallheaders') ? array_change_key_case(getallheaders(), CASE_LOWER) : [];
     $userId = trim((string)($headers['x-user-id'] ?? ($_SERVER['HTTP_X_USER_ID'] ?? ($body['actorId'] ?? ''))));
     $role = trim((string)($headers['x-user-role'] ?? ($_SERVER['HTTP_X_USER_ROLE'] ?? ($body['actorRole'] ?? ''))));
@@ -2628,8 +2633,9 @@ try {
         $adjId = urldecode($m[1]);
         $headers = function_exists('getallheaders') ? array_change_key_case(getallheaders(), CASE_LOWER) : [];
         $rawActorId = trim((string)($headers['x-user-id'] ?? ($_SERVER['HTTP_X_USER_ID'] ?? '')));
+        $upd = $method === 'PUT' ? readJsonBody() : [];
         $db = readDatabase($sqliteFile);
-        $actor = getActorFromReq($db);
+        $actor = getActorFromReq($db, $upd);
         $isAdminActor = ($actor && (($actor['role'] ?? '') === 'admin' || ($actor['id'] ?? '') === 'usr-owner-1')) || $rawActorId === 'usr-owner-1';
         if (!$isAdminActor) {
             sendJson(['success' => false, 'error' => 'Unauthorized: Only Admin can modify stock audit records.'], 403);
@@ -2649,7 +2655,6 @@ try {
         $target = $db['adjustments'][$targetIdx];
 
         if ($method === 'PUT') {
-            $upd = readJsonBody();
             $newDelta = (float)($upd['adjustedQuantity'] ?? ($target['adjustedQuantity'] ?? 0));
             $oldDelta = (isset($target['newQuantity']) && isset($target['previousQuantity']))
                 ? ((float)$target['newQuantity'] - (float)$target['previousQuantity'])
@@ -2722,6 +2727,12 @@ try {
 
             if (!is_array($db['deletedIds'] ?? null)) $db['deletedIds'] = [];
             if (!in_array($adjId, $db['deletedIds'], true)) $db['deletedIds'][] = $adjId;
+            foreach (($db['stockTransactions'] ?? []) as $stx) {
+                if (($stx['referenceId'] ?? '') === $adjId && ($stx['type'] ?? '') === 'adjustment' && !empty($stx['id'])) {
+                    $stxId = (string)$stx['id'];
+                    if (!in_array($stxId, $db['deletedIds'], true)) $db['deletedIds'][] = $stxId;
+                }
+            }
             $db['adjustments'] = array_values(array_filter($db['adjustments'], fn($a) => ($a['id'] ?? '') !== $adjId));
             $db['stockTransactions'] = array_values(array_filter(
                 $db['stockTransactions'] ?? [],

@@ -997,10 +997,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 });
               }
               if (Array.isArray(d.adjustments)) {
+                const cleanIncoming = d.adjustments.filter((a: any) => a && a.id && !delSet.has(a.id) && !isTestOrDummyId(a.id));
                 setAdjustments(prev => {
                   const next = hasUnsyncedLocalEdits
-                    ? mergeById(d.adjustments, prev, delSet)
-                    : mergeById(prev, d.adjustments, delSet);
+                    ? mergeById(cleanIncoming, prev, delSet)
+                    : cleanIncoming;
                   return isSameJson(prev, next) ? prev : next;
                 });
               }
@@ -3753,7 +3754,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       reason: cleanReason,
     };
 
-    setAdjustments(prev => prev.map(a => (a.id === id ? updatedRecord : a)));
+    setAdjustments(prev => {
+      const next = prev.map(a => (a.id === id ? updatedRecord : a));
+      try {
+        localStorage.setItem('pharmacare_adjustments', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    setStockTransactions(prev =>
+      prev.map(stx =>
+        stx && stx.referenceId === id && stx.type === 'adjustment'
+          ? { ...stx, quantityChange: newDelta, newQuantity: nextNewQty }
+          : stx
+      )
+    );
 
     fetch(`/api/adjustment/${encodeURIComponent(id)}`, {
       method: 'PUT',
@@ -3768,6 +3782,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (res.ok) {
           ackDedicatedMutation(ver);
           broadcastFullRefresh();
+        } else {
+          pullLatestDatabaseState(true);
         }
       })
       .catch(() => {});
@@ -3829,7 +3845,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       localStorage.setItem('pharmacare_medicines', JSON.stringify(nextMedicines));
     } catch {}
 
-    setAdjustments(prev => prev.filter(a => a.id !== id));
+    setAdjustments(prev => {
+      const next = prev.filter(a => a.id !== id);
+      try {
+        localStorage.setItem('pharmacare_adjustments', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    setStockTransactions(prev => {
+      const next = prev.filter(stx => {
+        const isLinked = stx && stx.referenceId === id && stx.type === 'adjustment';
+        if (isLinked && stx.id) recordDeletedId(stx.id);
+        return !isLinked;
+      });
+      try {
+        localStorage.setItem('pharmacare_stock_transactions', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
 
     fetch(`/api/adjustment/${encodeURIComponent(id)}`, {
       method: 'DELETE',
@@ -3839,6 +3872,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (res.ok) {
           ackDedicatedMutation(ver);
           broadcastFullRefresh();
+        } else {
+          pullLatestDatabaseState(true);
         }
       })
       .catch(() => {});

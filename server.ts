@@ -314,11 +314,13 @@ function sanitizeDatabaseState(data: any): DatabaseSchema {
       createdBy: e.createdBy || e.addedBy || 'usr-owner-1',
     }));
 
-  const cleanAdjustments = (Array.isArray(data.adjustments) ? data.adjustments : []).map((a: any) => ({
-    ...a,
-    storeId: a.storeId || DEFAULT_STORE_ID,
-    createdBy: a.createdBy || a.performedBy || 'usr-owner-1',
-  }));
+  const cleanAdjustments = (Array.isArray(data.adjustments) ? data.adjustments : [])
+    .filter((a: any) => a && a.id && !deletedSet.has(a.id))
+    .map((a: any) => ({
+      ...a,
+      storeId: a.storeId || DEFAULT_STORE_ID,
+      createdBy: a.createdBy || a.performedBy || 'usr-owner-1',
+    }));
 
   // Derive / synchronize relational child tables
   const categoryNames = new Set<string>(DEFAULT_CATEGORIES);
@@ -461,7 +463,9 @@ function sanitizeDatabaseState(data: any): DatabaseSchema {
     saleItems,
     saleAdditionalCharges,
     saleReturns: Array.isArray(data.saleReturns) ? data.saleReturns : [],
-    stockTransactions: Array.isArray(data.stockTransactions) ? data.stockTransactions : [],
+    stockTransactions: (Array.isArray(data.stockTransactions) ? data.stockTransactions : []).filter(
+      (t: any) => t && (!t.id || !deletedSet.has(t.id)) && (!t.referenceId || !deletedSet.has(t.referenceId))
+    ),
     adjustments: cleanAdjustments,
     expenses: cleanExpenses,
     payments: Array.isArray(data.payments) ? data.payments : [],
@@ -2148,6 +2152,11 @@ async function startServer() {
 
       if (!Array.isArray(db.deletedIds)) db.deletedIds = [];
       if (!db.deletedIds.includes(id)) db.deletedIds.push(id);
+      db.stockTransactions.forEach(stx => {
+        if (stx && stx.referenceId === id && stx.type === 'adjustment' && stx.id && !db.deletedIds!.includes(stx.id)) {
+          db.deletedIds!.push(stx.id);
+        }
+      });
       db.adjustments = db.adjustments.filter(a => a.id !== id);
       db.stockTransactions = db.stockTransactions.filter(
         stx => !(stx && stx.referenceId === id && stx.type === 'adjustment')

@@ -1135,7 +1135,7 @@ function sanitizeDatabaseState(data) {
     storeId: e.storeId || DEFAULT_STORE_ID2,
     createdBy: e.createdBy || e.addedBy || "usr-owner-1"
   }));
-  const cleanAdjustments = (Array.isArray(data.adjustments) ? data.adjustments : []).map((a) => ({
+  const cleanAdjustments = (Array.isArray(data.adjustments) ? data.adjustments : []).filter((a) => a && a.id && !deletedSet.has(a.id)).map((a) => ({
     ...a,
     storeId: a.storeId || DEFAULT_STORE_ID2,
     createdBy: a.createdBy || a.performedBy || "usr-owner-1"
@@ -1272,7 +1272,9 @@ function sanitizeDatabaseState(data) {
     saleItems: saleItems2,
     saleAdditionalCharges,
     saleReturns: Array.isArray(data.saleReturns) ? data.saleReturns : [],
-    stockTransactions: Array.isArray(data.stockTransactions) ? data.stockTransactions : [],
+    stockTransactions: (Array.isArray(data.stockTransactions) ? data.stockTransactions : []).filter(
+      (t) => t && (!t.id || !deletedSet.has(t.id)) && (!t.referenceId || !deletedSet.has(t.referenceId))
+    ),
     adjustments: cleanAdjustments,
     expenses: cleanExpenses,
     payments: Array.isArray(data.payments) ? data.payments : [],
@@ -2699,6 +2701,11 @@ async function startServer() {
       }
       if (!Array.isArray(db2.deletedIds)) db2.deletedIds = [];
       if (!db2.deletedIds.includes(id)) db2.deletedIds.push(id);
+      db2.stockTransactions.forEach((stx) => {
+        if (stx && stx.referenceId === id && stx.type === "adjustment" && stx.id && !db2.deletedIds.includes(stx.id)) {
+          db2.deletedIds.push(stx.id);
+        }
+      });
       db2.adjustments = db2.adjustments.filter((a) => a.id !== id);
       db2.stockTransactions = db2.stockTransactions.filter(
         (stx) => !(stx && stx.referenceId === id && stx.type === "adjustment")
