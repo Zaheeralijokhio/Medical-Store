@@ -177,30 +177,32 @@ export const PurchaseList: React.FC = () => {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pro-card p-4">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pro-card p-3.5 sm:p-4">
+        <div className="min-w-0">
           <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
-            <FileText className="w-5 h-5 text-[#0F766E]" />
-            Supplier Invoices
+            <FileText className="w-5 h-5 text-[#0F766E] shrink-0" />
+            <span>Supplier Invoices</span>
           </h3>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 leading-snug mt-0.5">
             Standalone cumulative invoice bills — does not affect Medicine Catalogue, Stock, Suppliers, Payments, or Dashboard
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+        <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
           <button
+            type="button"
             onClick={handleExportCSV}
-            className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors min-h-[42px]"
+            className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors min-h-[44px] whitespace-nowrap"
           >
-            <Download className="w-3.5 h-3.5 text-slate-500" /> Export CSV
+            <Download className="w-3.5 h-3.5 text-slate-500 shrink-0" /> Export CSV
           </button>
 
           <button
+            type="button"
             onClick={() => setShowNewModal(true)}
-            className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-xs shadow-xs transition-colors min-h-[42px]"
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-xs shadow-xs transition-colors min-h-[44px] whitespace-nowrap"
           >
-            <Plus className="w-4 h-4" /> Record New Invoice
+            <Plus className="w-4 h-4 shrink-0" /> Record New Invoice
           </button>
         </div>
       </div>
@@ -215,12 +217,12 @@ export const PurchaseList: React.FC = () => {
       )}
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="p-4 pro-card">
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+        <div className="p-3.5 sm:p-4 pro-card min-w-0 min-[360px]:col-span-2 sm:col-span-1">
+          <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
             Total Invoice Bills
           </span>
-          <h4 className="text-xl font-black text-slate-900 mt-1 tabular-nums">
+          <h4 className="text-lg sm:text-xl font-black text-slate-900 mt-1 tabular-nums break-words">
             {formatPKR(totalPurchased)}
           </h4>
           <span className="text-[11px] text-slate-400">
@@ -228,38 +230,38 @@ export const PurchaseList: React.FC = () => {
           </span>
         </div>
 
-        <div className="p-4 pro-card">
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+        <div className="p-3.5 sm:p-4 pro-card min-w-0">
+          <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
             Total Paid
           </span>
-          <h4 className="text-xl font-black text-emerald-700 mt-1 tabular-nums">
+          <h4 className="text-base sm:text-xl font-black text-emerald-700 mt-1 tabular-nums break-words">
             {formatPKR(totalPaid)}
           </h4>
-          <span className="text-[11px] text-slate-400">Paid across recorded bills</span>
+          <span className="text-[11px] text-slate-400">Paid across bills</span>
         </div>
 
-        <div className="p-4 pro-card">
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-            Outstanding Balance
+        <div className="p-3.5 sm:p-4 pro-card min-w-0">
+          <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
+            Outstanding
           </span>
-          <h4 className="text-xl font-black text-rose-700 mt-1 tabular-nums">
+          <h4 className="text-base sm:text-xl font-black text-rose-700 mt-1 tabular-nums break-words">
             {formatPKR(totalPending)}
           </h4>
-          <span className="text-[11px] text-slate-400">Remaining unpaid bill balance</span>
+          <span className="text-[11px] text-slate-400">Unpaid balance</span>
         </div>
       </div>
 
       {/* Filters Bar */}
-      <div className="p-4 pro-card space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div className="p-3.5 sm:p-4 pro-card space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
             <input
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder="Search invoice #, ref #, supplier, notes..."
-              className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500 min-h-[40px]"
+              className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500 min-h-[44px]"
             />
           </div>
 
@@ -267,7 +269,7 @@ export const PurchaseList: React.FC = () => {
             <select
               value={statusFilter}
               onChange={e => setStatusFilter(e.target.value)}
-              className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:bg-white font-semibold min-h-[40px]"
+              className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs text-slate-700 focus:bg-white font-semibold min-h-[44px]"
             >
               <option value="All">All Payment Statuses</option>
               <option value="Paid">Fully Paid</option>
@@ -313,69 +315,73 @@ export const PurchaseList: React.FC = () => {
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100 tabular-nums">
-                <div>
+              <div className="grid grid-cols-1 min-[340px]:grid-cols-3 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100 tabular-nums">
+                <div className="min-w-0">
                   <span className="text-[10px] text-slate-400 block">Total Bill</span>
-                  <strong className="font-mono text-slate-900">{formatPKR(p.totalAmount)}</strong>
+                  <strong className="font-mono text-[11px] text-slate-900 break-words">{formatPKR(p.totalAmount)}</strong>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-[10px] text-slate-400 block">Paid</span>
-                  <strong className="font-mono text-emerald-700">{formatPKR(p.paidAmount)}</strong>
+                  <strong className="font-mono text-[11px] text-emerald-700 break-words">{formatPKR(p.paidAmount)}</strong>
                 </div>
-                <div className="text-right">
+                <div className="min-w-0 min-[340px]:text-right">
                   <span className="text-[10px] text-slate-400 block">Balance</span>
-                  <strong className="font-mono text-rose-700">
+                  <strong className="font-mono text-[11px] text-rose-700 break-words">
                     {p.balanceAmount > 0 ? formatPKR(p.balanceAmount) : 'Rs. 0'}
                   </strong>
                 </div>
               </div>
 
               {p.notes && (
-                <p className="text-[11px] text-slate-600 line-clamp-2">{p.notes}</p>
+                <p className="text-[11px] text-slate-600 line-clamp-2 break-words">{p.notes}</p>
               )}
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="space-y-2">
                 {p.balanceAmount > 0 && (
                   <button
+                    type="button"
                     onClick={() => {
                       setPayingPurchaseId(p.id);
                       setPaymentAmount(p.balanceAmount);
                     }}
-                    className="flex-1 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-xs min-h-[42px] transition-colors"
+                    className="w-full py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold text-xs min-h-[44px] transition-colors"
                   >
                     Pay Balance
                   </button>
                 )}
-                <button
-                  onClick={() => setSelectedPurchaseDetails(p)}
-                  className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs flex items-center justify-center gap-1.5 min-h-[42px] transition-colors"
-                >
-                  <Eye className="w-4 h-4" />
-                  <span>View Bill</span>
-                </button>
-                {isAdmin && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(p)}
-                      className="flex-1 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-semibold text-xs flex items-center justify-center gap-1.5 min-h-[42px] transition-colors"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Edit</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActionError('');
-                        setDeletingPurchase(p);
-                      }}
-                      className="flex-1 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-xs flex items-center justify-center gap-1.5 min-h-[42px] transition-colors"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete</span>
-                    </button>
-                  </>
-                )}
+                <div className={`grid gap-2 ${isAdmin ? 'grid-cols-3' : 'grid-cols-1'}`}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPurchaseDetails(p)}
+                    className="py-2.5 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs flex items-center justify-center gap-1 min-h-[44px] transition-colors whitespace-nowrap"
+                  >
+                    <Eye className="w-3.5 h-3.5 shrink-0" />
+                    <span>View</span>
+                  </button>
+                  {isAdmin && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(p)}
+                        className="py-2.5 px-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-semibold text-xs flex items-center justify-center gap-1 min-h-[44px] transition-colors whitespace-nowrap"
+                      >
+                        <Pencil className="w-3.5 h-3.5 shrink-0" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActionError('');
+                          setDeletingPurchase(p);
+                        }}
+                        className="py-2.5 px-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-xs flex items-center justify-center gap-1 min-h-[44px] transition-colors whitespace-nowrap"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>Delete</span>
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
           ))
@@ -498,10 +504,10 @@ export const PurchaseList: React.FC = () => {
 
       {/* Pay Balance Modal */}
       {payingPurchaseId && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-4 sm:p-5 border border-slate-200 shadow-2xl">
             <h4 className="font-bold text-sm text-slate-900 mb-2">Update Invoice Bill Payment</h4>
-            <p className="text-xs text-slate-500 mb-3">
+            <p className="text-xs text-slate-500 mb-3 leading-snug">
               Enter the amount paid toward this invoice bill balance. This only updates this invoice record.
             </p>
             <div className="space-y-3 text-xs">
@@ -513,22 +519,24 @@ export const PurchaseList: React.FC = () => {
                   step="0.01"
                   value={paymentAmount}
                   onChange={e => setPaymentAmount(parseFloat(e.target.value) || 0)}
-                  className="w-full p-2 border border-slate-200 rounded-lg font-mono font-bold text-sm"
+                  className="w-full min-h-[44px] px-3 py-2 border border-slate-200 rounded-xl font-mono font-bold text-base sm:text-sm"
                 />
               </div>
-              <div className="flex gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2">
                 <button
+                  type="button"
                   onClick={() => setPayingPurchaseId(null)}
-                  className="flex-1 py-2 bg-slate-100 text-slate-600 rounded-lg font-semibold"
+                  className="w-full sm:flex-1 min-h-[44px] py-2.5 bg-slate-100 text-slate-600 rounded-xl font-semibold"
                 >
                   Cancel
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     const target = purchases.find(p => p.id === payingPurchaseId);
                     if (target) handlePayBalance(target);
                   }}
-                  className="flex-1 py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-lg"
+                  className="w-full sm:flex-1 min-h-[44px] py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl"
                 >
                   Confirm Payment
                 </button>
@@ -540,20 +548,22 @@ export const PurchaseList: React.FC = () => {
 
       {/* Full Invoice Bill Details Modal */}
       {selectedPurchaseDetails && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-4 sm:p-5 border border-slate-200 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
-              <div>
-                <h4 className="font-bold text-sm text-slate-900">
+              <div className="min-w-0">
+                <h4 className="font-bold text-sm text-slate-900 break-words">
                   Invoice Bill #{selectedPurchaseDetails.invoiceNumber}
                 </h4>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-[11px] text-slate-500 mt-0.5 break-words">
                   Ref: {selectedPurchaseDetails.purchaseNumber} • Supplier: {selectedPurchaseDetails.supplierName}
                 </p>
               </div>
               <button
+                type="button"
+                aria-label="Close modal"
                 onClick={() => setSelectedPurchaseDetails(null)}
-                className="text-slate-400 hover:text-slate-600 p-1"
+                className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -561,41 +571,41 @@ export const PurchaseList: React.FC = () => {
 
             {/* Complete Invoice Metadata */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
-              <div>
+              <div className="min-w-0">
                 <span className="text-[10px] text-slate-400 uppercase font-semibold block">Invoice Date</span>
-                <strong className="text-slate-800 font-mono">{selectedPurchaseDetails.purchaseDate}</strong>
+                <strong className="text-slate-800 font-mono break-words">{selectedPurchaseDetails.purchaseDate}</strong>
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-[10px] text-slate-400 uppercase font-semibold block">Payment Status</span>
                 <strong className="text-slate-800">{selectedPurchaseDetails.paymentStatus}</strong>
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-[10px] text-slate-400 uppercase font-semibold block">Payment Mode</span>
-                <strong className="text-slate-800">{selectedPurchaseDetails.paymentMethod}</strong>
+                <strong className="text-slate-800 break-words">{selectedPurchaseDetails.paymentMethod}</strong>
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-[10px] text-slate-400 uppercase font-semibold block">Recorded By</span>
-                <strong className="text-slate-800">{selectedPurchaseDetails.receivedBy}</strong>
+                <strong className="text-slate-800 break-words">{selectedPurchaseDetails.receivedBy}</strong>
               </div>
             </div>
 
             {/* Totals Strip */}
-            <div className="grid grid-cols-3 gap-2 text-xs bg-emerald-50/50 p-3 rounded-xl border border-emerald-200 tabular-nums">
-              <div>
+            <div className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-2 text-xs bg-emerald-50/50 p-3 rounded-xl border border-emerald-200 tabular-nums">
+              <div className="min-w-0">
                 <span className="text-[10px] text-slate-500 block">Total Bill</span>
-                <strong className="font-mono text-sm text-slate-900">
+                <strong className="font-mono text-sm text-slate-900 break-words">
                   {formatPKR(selectedPurchaseDetails.totalAmount)}
                 </strong>
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-[10px] text-slate-500 block">Paid Amount</span>
-                <strong className="font-mono text-sm text-emerald-700">
+                <strong className="font-mono text-sm text-emerald-700 break-words">
                   {formatPKR(selectedPurchaseDetails.paidAmount)}
                 </strong>
               </div>
-              <div className="text-right">
+              <div className="min-w-0 min-[400px]:text-right">
                 <span className="text-[10px] text-slate-500 block">Balance Due</span>
-                <strong className="font-mono text-sm text-rose-700">
+                <strong className="font-mono text-sm text-rose-700 break-words">
                   {formatPKR(selectedPurchaseDetails.balanceAmount)}
                 </strong>
               </div>
@@ -608,7 +618,7 @@ export const PurchaseList: React.FC = () => {
                   Recorded Lines ({(selectedPurchaseDetails.items || []).length})
                 </span>
                 <div className="border border-slate-200 rounded-xl overflow-x-auto max-h-56 overflow-y-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full text-left text-xs min-w-[360px]">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500 font-semibold">
                         <th className="py-2 px-3">Description</th>
@@ -639,17 +649,18 @@ export const PurchaseList: React.FC = () => {
                 <span className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
                   Invoice Notes / Bill Details
                 </span>
-                <p className="text-slate-700 whitespace-pre-wrap">{selectedPurchaseDetails.notes}</p>
+                <p className="text-slate-700 whitespace-pre-wrap break-words">{selectedPurchaseDetails.notes}</p>
               </div>
             ) : null}
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-200">
-              <span className="text-[11px] text-slate-500">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-slate-200">
+              <span className="text-[11px] text-slate-500 leading-snug">
                 Standalone cumulative bill (not linked to other store data)
               </span>
               <button
+                type="button"
                 onClick={() => setSelectedPurchaseDetails(null)}
-                className="px-4 py-2 bg-slate-800 text-white rounded-lg text-xs font-bold shrink-0"
+                className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 bg-slate-800 text-white rounded-xl text-xs font-bold shrink-0"
               >
                 Close
               </button>
@@ -660,30 +671,31 @@ export const PurchaseList: React.FC = () => {
 
       {/* Edit Invoice Bill Modal (Admin only) */}
       {editingPurchase && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-            <div className="p-4 bg-[#0B191E] text-white flex items-center justify-between gap-2 shrink-0 border-b border-emerald-500/20">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Pencil className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
+            <div className="p-3.5 sm:p-4 bg-[#0B191E] text-white flex items-start sm:items-center justify-between gap-2 shrink-0 border-b border-emerald-500/20">
+              <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                <Pencil className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
                 <div className="min-w-0">
-                  <h3 className="font-bold text-sm text-white truncate">
+                  <h3 className="font-bold text-sm text-white leading-snug break-words">
                     Edit Invoice Bill #{editingPurchase.invoiceNumber}
                   </h3>
-                  <p className="text-[11px] text-slate-300">
+                  <p className="text-[11px] text-slate-300 leading-snug mt-0.5">
                     Ref: {editingPurchase.purchaseNumber} — updates only this standalone bill
                   </p>
                 </div>
               </div>
               <button
                 type="button"
+                aria-label="Close modal"
                 onClick={() => setEditingPurchase(null)}
-                className="p-1.5 text-slate-400 hover:text-white rounded-lg"
+                className="min-w-[38px] min-h-[38px] flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 rounded-lg shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveEdit} className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
+            <form onSubmit={handleSaveEdit} className="p-3.5 sm:p-5 overflow-y-auto overscroll-contain space-y-3.5 sm:space-y-4 text-xs flex-1">
               {editError && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
                   {editError}
@@ -698,7 +710,7 @@ export const PurchaseList: React.FC = () => {
                     value={editSupplierName}
                     onChange={e => setEditSupplierName(e.target.value)}
                     required
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    className="w-full min-h-[44px] px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
                 <div>
@@ -708,7 +720,7 @@ export const PurchaseList: React.FC = () => {
                     value={editInvoiceNumber}
                     onChange={e => setEditInvoiceNumber(e.target.value)}
                     required
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    className="w-full min-h-[44px] px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-base sm:text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
                 <div>
@@ -718,7 +730,7 @@ export const PurchaseList: React.FC = () => {
                     value={editPurchaseDate}
                     onChange={e => setEditPurchaseDate(e.target.value)}
                     required
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    className="w-full min-h-[44px] px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-base sm:text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
                 <div>
@@ -730,7 +742,7 @@ export const PurchaseList: React.FC = () => {
                     value={editTotalAmount}
                     onChange={e => setEditTotalAmount(e.target.value)}
                     required
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    className="w-full min-h-[44px] px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-base sm:text-sm focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
                 <div>
@@ -738,7 +750,7 @@ export const PurchaseList: React.FC = () => {
                   <select
                     value={editPaymentStatus}
                     onChange={e => setEditPaymentStatus(e.target.value as 'Paid' | 'Partial' | 'Pending')}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    className="w-full min-h-[44px] px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-base sm:text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                   >
                     <option value="Paid">Paid (Full)</option>
                     <option value="Partial">Partial Payment</option>
@@ -750,7 +762,7 @@ export const PurchaseList: React.FC = () => {
                   <select
                     value={editPaymentMethod}
                     onChange={e => setEditPaymentMethod(e.target.value as PaymentMethod)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    className="w-full min-h-[44px] px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-base sm:text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                   >
                     <option value="Bank Transfer">Bank Transfer</option>
                     <option value="Cash">Cash</option>
@@ -771,7 +783,7 @@ export const PurchaseList: React.FC = () => {
                     max={parsedEditTotal || undefined}
                     value={editPaidAmount}
                     onChange={e => setEditPaidAmount(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    className="w-full min-h-[44px] px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-base sm:text-sm focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
               )}
@@ -782,36 +794,36 @@ export const PurchaseList: React.FC = () => {
                   rows={2}
                   value={editNotes}
                   onChange={e => setEditNotes(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-2 bg-slate-50 border border-slate-200 p-3 rounded-xl tabular-nums">
-                <div>
+              <div className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-2 bg-slate-50 border border-slate-200 p-3 rounded-xl tabular-nums">
+                <div className="min-w-0">
                   <span className="text-[10px] text-slate-500 block">Total Bill</span>
-                  <strong className="font-mono text-slate-900">{formatPKR(parsedEditTotal)}</strong>
+                  <strong className="font-mono text-slate-900 text-xs sm:text-sm break-words">{formatPKR(parsedEditTotal)}</strong>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-[10px] text-slate-500 block">Paid</span>
-                  <strong className="font-mono text-emerald-700">{formatPKR(parsedEditPaid)}</strong>
+                  <strong className="font-mono text-emerald-700 text-xs sm:text-sm break-words">{formatPKR(parsedEditPaid)}</strong>
                 </div>
-                <div className="text-right">
+                <div className="min-w-0 min-[400px]:text-right">
                   <span className="text-[10px] text-slate-500 block">Balance</span>
-                  <strong className="font-mono text-rose-700">{formatPKR(computedEditBalance)}</strong>
+                  <strong className="font-mono text-rose-700 text-xs sm:text-sm break-words">{formatPKR(computedEditBalance)}</strong>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 pt-2 border-t border-slate-200">
+              <div className="flex flex-col-reverse sm:flex-row items-center gap-2 pt-2 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => setEditingPurchase(null)}
-                  className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold min-h-[42px]"
+                  className="w-full sm:flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold min-h-[44px]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold min-h-[42px]"
+                  className="w-full sm:flex-1 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold min-h-[44px]"
                 >
                   Save Changes
                 </button>
@@ -823,47 +835,47 @@ export const PurchaseList: React.FC = () => {
 
       {/* Delete Invoice Confirmation Modal (Admin only) */}
       {deletingPurchase && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-5 border border-slate-200 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-4 sm:p-5 border border-slate-200 shadow-2xl space-y-4">
             <div className="flex items-start gap-3">
               <div className="p-2.5 rounded-xl bg-rose-100 text-rose-700 shrink-0">
                 <AlertTriangle className="w-5 h-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h4 className="font-bold text-sm text-slate-900">Delete Invoice Bill?</h4>
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed break-words">
                   This permanently deletes Invoice <strong>#{deletingPurchase.invoiceNumber}</strong> ({deletingPurchase.supplierName}, {formatPKR(deletingPurchase.totalAmount)}). Medicines, stock, suppliers, and P&amp;L are not affected.
                 </p>
               </div>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-1">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Ref #</span>
-                <span className="font-mono font-semibold text-slate-800">{deletingPurchase.purchaseNumber}</span>
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-1.5">
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500 shrink-0">Ref #</span>
+                <span className="font-mono font-semibold text-slate-800 break-all text-right">{deletingPurchase.purchaseNumber}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Date</span>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500 shrink-0">Date</span>
                 <span className="font-mono text-slate-800">{deletingPurchase.purchaseDate}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Total Bill</span>
-                <span className="font-mono font-bold text-slate-900">{formatPKR(deletingPurchase.totalAmount)}</span>
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500 shrink-0">Total Bill</span>
+                <span className="font-mono font-bold text-slate-900 tabular-nums">{formatPKR(deletingPurchase.totalAmount)}</span>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col-reverse sm:flex-row items-center gap-2">
               <button
                 type="button"
                 onClick={() => setDeletingPurchase(null)}
-                className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs min-h-[42px]"
+                className="w-full sm:flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs min-h-[44px]"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmDelete}
-                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs min-h-[42px]"
+                className="w-full sm:flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs min-h-[44px]"
               >
                 Delete Invoice
               </button>

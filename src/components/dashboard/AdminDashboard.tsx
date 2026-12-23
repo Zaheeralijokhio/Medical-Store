@@ -1719,32 +1719,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       </div>
 
       {/* Standalone Supplier Invoices Analysis Card (Manual Bills Only) */}
-      <div className="pro-card p-4 sm:p-5 rounded-2xl space-y-4">
+      <div className="pro-card p-3.5 sm:p-5 rounded-2xl space-y-3.5 sm:space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
-              <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-sky-700" />
-              Supplier Invoices Analysis (Manual Bills)
+              <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-sky-700 shrink-0" />
+              <span className="leading-snug">Supplier Invoices Analysis (Manual Bills)</span>
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5 leading-snug">
               Only bills you add manually — kept separate from medicines, stock, supplier balances &amp; P&amp;L
             </p>
           </div>
           <button
             type="button"
             onClick={() => onNavigate('purchases')}
-            className="text-xs font-bold text-[#0F766E] hover:text-teal-800 flex items-center gap-1 self-start sm:self-auto shrink-0 cursor-pointer"
+            className="text-xs font-bold text-[#0F766E] hover:text-teal-800 flex items-center gap-1 self-start sm:self-auto shrink-0 min-h-[36px] cursor-pointer"
           >
             Open Supplier Invoices <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 min-w-0">
+        <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+          <div className="p-3 sm:p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 min-w-0">
             <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
               Total Invoice Bills
             </span>
-            <p className="text-base sm:text-xl font-black font-mono text-slate-900 mt-1 tabular-nums break-words">
+            <p className="text-sm sm:text-xl font-black font-mono text-slate-900 mt-1 tabular-nums break-words">
               {formatPKR(supplierInvoiceStats.totalAmount)}
             </p>
             <span className="text-[10px] text-slate-500 block mt-0.5 tabular-nums">
@@ -1752,11 +1752,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
             </span>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 min-w-0">
+          <div className="p-3 sm:p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 min-w-0">
             <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">
               Total Paid
             </span>
-            <p className="text-base sm:text-xl font-black font-mono text-emerald-700 mt-1 tabular-nums break-words">
+            <p className="text-sm sm:text-xl font-black font-mono text-emerald-700 mt-1 tabular-nums break-words">
               {formatPKR(supplierInvoiceStats.totalPaid)}
             </p>
             <span className="text-[10px] text-emerald-700 block mt-0.5 tabular-nums">
@@ -1764,11 +1764,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
             </span>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200/80 min-w-0">
+          <div className="p-3 sm:p-3.5 rounded-xl bg-rose-50/70 border border-rose-200/80 min-w-0">
             <span className="text-[10px] font-bold text-rose-700 uppercase tracking-wider block">
               Remaining Balance
             </span>
-            <p className="text-base sm:text-xl font-black font-mono text-rose-700 mt-1 tabular-nums break-words">
+            <p className="text-sm sm:text-xl font-black font-mono text-rose-700 mt-1 tabular-nums break-words">
               {formatPKR(supplierInvoiceStats.totalBalance)}
             </p>
             <span className="text-[10px] text-rose-600 block mt-0.5 tabular-nums">
@@ -1776,14 +1776,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
             </span>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200/80 min-w-0">
+          <div className="p-3 sm:p-3.5 rounded-xl bg-sky-50/70 border border-sky-200/80 min-w-0">
             <span className="text-[10px] font-bold text-sky-800 uppercase tracking-wider block">
               This Month Bills
             </span>
-            <p className="text-base sm:text-xl font-black font-mono text-sky-800 mt-1 tabular-nums break-words">
+            <p className="text-sm sm:text-xl font-black font-mono text-sky-800 mt-1 tabular-nums break-words">
               {formatPKR(supplierInvoiceStats.monthAmount)}
             </p>
-            <span className="text-[10px] text-sky-700 block mt-0.5 tabular-nums">
+            <span className="text-[10px] text-sky-700 block mt-0.5 tabular-nums break-words">
               Today · {formatPKR(supplierInvoiceStats.todayAmount)}
             </span>
           </div>
@@ -1814,7 +1814,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
                     key={bill.id}
                     type="button"
                     onClick={() => onNavigate('purchases')}
-                    className="w-full text-left p-3 rounded-xl bg-slate-50/90 hover:bg-slate-100/90 border border-slate-200/80 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                    className="w-full text-left p-3 rounded-xl bg-slate-50/90 hover:bg-slate-100/90 border border-slate-200/80 flex flex-col min-[380px]:flex-row min-[380px]:items-center justify-between gap-1.5 sm:gap-2 min-h-[56px] transition-colors cursor-pointer"
                   >
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-slate-900 truncate">
@@ -1824,7 +1824,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
                         {bill.invoiceNumber || bill.purchaseNumber} · {String(bill.purchaseDate || '').slice(0, 10)}
                       </div>
                     </div>
-                    <div className="text-right shrink-0 tabular-nums">
+                    <div className="text-left min-[380px]:text-right shrink-0 tabular-nums">
                       <div className="text-xs font-extrabold font-mono text-slate-900">
                         {formatPKR(Number(bill.totalAmount || 0))}
                       </div>
@@ -1842,12 +1842,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
             </div>
           </div>
         ) : (
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
-            <span>No manual supplier invoices recorded yet. Click to add your first cumulative bill.</span>
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-slate-500">
+            <span className="leading-snug">No manual supplier invoices recorded yet. Click to add your first cumulative bill.</span>
             <button
               type="button"
               onClick={() => onNavigate('purchases')}
-              className="px-3 py-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 text-white font-bold text-xs shrink-0 cursor-pointer transition-colors"
+              className="w-full sm:w-auto min-h-[42px] px-3.5 py-2 rounded-xl bg-[#0F766E] hover:bg-teal-800 text-white font-bold text-xs shrink-0 cursor-pointer transition-colors"
             >
               Add Invoice Bill
             </button>

@@ -106,17 +106,17 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4">
-      <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4">
+      <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
         {/* Header */}
-        <div className="p-4 bg-[#0B191E] text-white flex items-center justify-between gap-2 shrink-0 border-b border-emerald-500/20">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <FileText className="w-5 h-5 text-emerald-400 shrink-0" />
+        <div className="p-3.5 sm:p-4 bg-[#0B191E] text-white flex items-start sm:items-center justify-between gap-2 shrink-0 border-b border-emerald-500/20">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+            <FileText className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
             <div className="min-w-0">
-              <h3 className="font-bold text-sm text-white truncate">
+              <h3 className="font-bold text-sm text-white leading-snug">
                 Record Cumulative Invoice Bill
               </h3>
-              <p className="text-[11px] text-slate-300">
+              <p className="text-[11px] text-slate-300 leading-snug mt-0.5">
                 Standalone invoice record — not linked to medicines, stock, suppliers, payments, or dashboard totals
               </p>
             </div>
@@ -124,14 +124,15 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white shrink-0"
+            aria-label="Close modal"
+            className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Scrollable Form */}
-        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 overflow-y-auto text-xs flex-1">
+        <form onSubmit={handleSubmit} className="p-3.5 sm:p-5 space-y-3.5 sm:space-y-4 overflow-y-auto overscroll-contain text-xs flex-1">
           {formError && (
             <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-xs">
               {formError}
@@ -149,7 +150,7 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
                 value={supplierName}
                 onChange={e => setSupplierName(e.target.value)}
                 placeholder="e.g. GSK Distributor"
-                className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-[44px] px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-base sm:text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
               />
             </div>
 
@@ -163,7 +164,7 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
                 value={supplierInvoiceNumber}
                 onChange={e => setSupplierInvoiceNumber(e.target.value)}
                 placeholder="e.g. INV-9921"
-                className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-mono font-bold focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-[44px] px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-base sm:text-xs font-mono font-bold focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
               />
             </div>
 
@@ -176,7 +177,7 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
                 required
                 value={purchaseDate}
                 onChange={e => setPurchaseDate(e.target.value)}
-                className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-[44px] px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-base sm:text-xs focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
               />
             </div>
 
@@ -192,7 +193,7 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
                 value={totalAmount}
                 onChange={e => setTotalAmount(e.target.value)}
                 placeholder="e.g. 45000"
-                className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-sm font-mono font-black text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-[44px] px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-base sm:text-sm font-mono font-black text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
               />
             </div>
 
@@ -203,7 +204,7 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
               <select
                 value={paymentStatus}
                 onChange={e => setPaymentStatus(e.target.value as 'Paid' | 'Partial' | 'Pending')}
-                className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-[44px] px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-base sm:text-xs font-bold focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
               >
                 <option value="Paid">Fully Paid</option>
                 <option value="Partial">Partial Payment</option>
@@ -218,7 +219,7 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
               <select
                 value={paymentMethod}
                 onChange={e => setPaymentMethod(e.target.value as PaymentMethod)}
-                className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-[44px] px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-base sm:text-xs font-semibold focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
               >
                 <option value="Bank Transfer">Bank Transfer</option>
                 <option value="Cash">Cash</option>
@@ -229,8 +230,8 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
           </div>
 
           {paymentStatus === 'Partial' && (
-            <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
+            <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
                 <label className="font-semibold text-slate-700 shrink-0">Paid Now (PKR):</label>
                 <input
                   type="number"
@@ -240,12 +241,12 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
                   value={paidAmount}
                   onChange={e => setPaidAmount(e.target.value)}
                   placeholder="0"
-                  className="w-32 p-2 bg-white border border-slate-300 rounded-lg font-mono text-xs font-bold"
+                  className="w-full sm:w-36 min-h-[44px] px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono text-base sm:text-xs font-bold"
                 />
               </div>
-              <div className="text-xs text-slate-700">
+              <div className="text-xs text-slate-700 tabular-nums">
                 Remaining Balance:{' '}
-                <strong className="font-mono text-rose-700 tabular-nums">
+                <strong className="font-mono text-rose-700">
                   {formatPKR(remainingBalance)}
                 </strong>
               </div>
@@ -257,31 +258,31 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
               Invoice Notes / Bill Details (Optional)
             </label>
             <textarea
-              rows={3}
+              rows={2}
               value={notes}
               onChange={e => setNotes(e.target.value)}
               placeholder="Write any bill details, discounts, distributor contact, cheque #, or remarks..."
-              className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+              className="w-full p-3 bg-white border border-slate-200 rounded-xl text-base sm:text-xs focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
             />
           </div>
 
           {/* Summary Strip */}
-          <div className="p-4 bg-emerald-50/60 border border-emerald-200 rounded-xl grid grid-cols-3 gap-2 tabular-nums">
-            <div>
+          <div className="p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-xl grid grid-cols-1 min-[400px]:grid-cols-3 gap-2 tabular-nums">
+            <div className="min-w-0">
               <span className="text-[10px] font-semibold text-slate-500 uppercase block">Total Bill</span>
-              <strong className="text-sm sm:text-base font-black text-slate-900 font-mono">
+              <strong className="text-sm sm:text-base font-black text-slate-900 font-mono break-words">
                 {formatPKR(parsedTotal)}
               </strong>
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-[10px] font-semibold text-slate-500 uppercase block">Paid</span>
-              <strong className="text-sm sm:text-base font-black text-emerald-700 font-mono">
+              <strong className="text-sm sm:text-base font-black text-emerald-700 font-mono break-words">
                 {formatPKR(parsedPaid)}
               </strong>
             </div>
-            <div className="text-right">
+            <div className="min-w-0 min-[400px]:text-right">
               <span className="text-[10px] font-semibold text-slate-500 uppercase block">Balance</span>
-              <strong className="text-sm sm:text-base font-black text-rose-700 font-mono">
+              <strong className="text-sm sm:text-base font-black text-rose-700 font-mono break-words">
                 {formatPKR(remainingBalance)}
               </strong>
             </div>
@@ -291,13 +292,13 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 min-h-[42px] py-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl font-semibold text-slate-700"
+              className="w-full sm:flex-1 min-h-[44px] py-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl font-semibold text-slate-700"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="flex-1 min-h-[42px] py-2.5 px-3 bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold rounded-xl shadow-xs"
+              className="w-full sm:flex-1 min-h-[44px] py-2.5 px-3 bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold rounded-xl shadow-xs"
             >
               Save Invoice Bill
             </button>
