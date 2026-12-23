@@ -1774,12 +1774,16 @@ async function startServer() {
   app.post('/api/purchase', (req: Request, res: Response) => {
     try {
       const purchase = req.body;
-      if (!purchase || !Array.isArray(purchase.items) || purchase.items.length === 0) {
+      const isInvoiceOnly = Boolean(purchase?.invoiceOnly);
+      const rawItems = Array.isArray(purchase?.items) ? purchase.items : [];
+      if (!purchase || (!isInvoiceOnly && rawItems.length === 0)) {
         return res.status(400).json({ success: false, error: 'Purchase items required' });
       }
+      if (isInvoiceOnly && Number(purchase.totalAmount || 0) <= 0) {
+        return res.status(400).json({ success: false, error: 'Total invoice bill amount must be positive' });
+      }
 
-      const isInvoiceOnly = Boolean(purchase.invoiceOnly);
-      for (const pItem of purchase.items) {
+      for (const pItem of rawItems) {
         const skipItem = isInvoiceOnly || Boolean(pItem.skipStockAddition) || !pItem.medicineId;
         if (!pItem.quantity || Number(pItem.quantity) <= 0) {
           return res.status(400).json({ success: false, error: 'Purchase item quantity must be positive' });
@@ -1803,9 +1807,11 @@ async function startServer() {
 
       const poRecord = {
         ...purchase,
+        items: rawItems,
         id: purchase.id || `po-${Date.now()}`,
         storeId: DEFAULT_STORE_ID,
         createdBy: purchase.createdBy || actor?.id || 'usr-owner-1',
+        supplierId: isInvoiceOnly ? '' : (purchase.supplierId || ''),
         totalAmount,
         paidAmount,
         balanceAmount,
@@ -1874,30 +1880,32 @@ async function startServer() {
         }
       }
 
-      // Update supplier ledger balances
-      const sup = db.suppliers.find(s => s.id === poRecord.supplierId);
-      if (sup) {
-        sup.totalPurchases = Number(sup.totalPurchases || 0) + totalAmount;
-        sup.totalPaid = Number(sup.totalPaid || 0) + paidAmount;
-        sup.outstandingBalance = Number(sup.outstandingBalance || 0) + balanceAmount;
-      }
+      // Update supplier ledger balances & payment ledger ONLY when NOT a standalone invoice-only bill
+      if (!isInvoiceOnly) {
+        const sup = db.suppliers.find(s => s.id === poRecord.supplierId);
+        if (sup) {
+          sup.totalPurchases = Number(sup.totalPurchases || 0) + totalAmount;
+          sup.totalPaid = Number(sup.totalPaid || 0) + paidAmount;
+          sup.outstandingBalance = Number(sup.outstandingBalance || 0) + balanceAmount;
+        }
 
-      // Record payment if paidAmount > 0
-      if (paidAmount > 0) {
-        db.payments.unshift({
-          id: `pay-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
-          storeId: DEFAULT_STORE_ID,
-          type: 'purchase_payment',
-          referenceId: poRecord.id,
-          partyId: poRecord.supplierId,
-          partyName: poRecord.supplierName,
-          amount: paidAmount,
-          paymentMethod: poRecord.paymentMethod || 'Cash',
-          date: poRecord.purchaseDate,
-          createdBy: poRecord.createdBy,
-          createdByName: poRecord.receivedBy || 'Store Owner',
-          notes: `Payment on PO ${poRecord.purchaseNumber}`,
-        });
+        // Record payment if paidAmount > 0
+        if (paidAmount > 0) {
+          db.payments.unshift({
+            id: `pay-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
+            storeId: DEFAULT_STORE_ID,
+            type: 'purchase_payment',
+            referenceId: poRecord.id,
+            partyId: poRecord.supplierId,
+            partyName: poRecord.supplierName,
+            amount: paidAmount,
+            paymentMethod: poRecord.paymentMethod || 'Cash',
+            date: poRecord.purchaseDate,
+            createdBy: poRecord.createdBy,
+            createdByName: poRecord.receivedBy || 'Store Owner',
+            notes: `Payment on PO ${poRecord.purchaseNumber}`,
+          });
+        }
       }
 
       db.auditLogs.unshift({
@@ -1938,26 +1946,28 @@ async function startServer() {
       po.balanceAmount = Math.max(0, po.totalAmount - po.paidAmount);
       po.paymentStatus = po.balanceAmount === 0 ? 'Paid' : 'Partial';
 
-      const sup = db.suppliers.find(s => s.id === po.supplierId);
-      if (sup) {
-        sup.totalPaid += actualPay;
-        sup.outstandingBalance = Math.max(0, sup.outstandingBalance - actualPay);
-      }
+      if (!(po as any).invoiceOnly) {
+        const sup = db.suppliers.find(s => s.id === po.supplierId);
+        if (sup) {
+          sup.totalPaid += actualPay;
+          sup.outstandingBalance = Math.max(0, sup.outstandingBalance - actualPay);
+        }
 
-      db.payments.unshift({
-        id: `pay-${Date.now()}`,
-        storeId: DEFAULT_STORE_ID,
-        type: 'purchase_payment',
-        referenceId: po.id,
-        partyId: po.supplierId,
-        partyName: po.supplierName,
-        amount: actualPay,
-        paymentMethod,
-        date: getServerTodayDateStr(),
-        createdBy: 'usr-owner-1',
-        createdByName: 'Store Owner',
-        notes: `Installment payment for PO ${po.purchaseNumber}`,
-      });
+        db.payments.unshift({
+          id: `pay-${Date.now()}`,
+          storeId: DEFAULT_STORE_ID,
+          type: 'purchase_payment',
+          referenceId: po.id,
+          partyId: po.supplierId,
+          partyName: po.supplierName,
+          amount: actualPay,
+          paymentMethod,
+          date: getServerTodayDateStr(),
+          createdBy: 'usr-owner-1',
+          createdByName: 'Store Owner',
+          notes: `Installment payment for PO ${po.purchaseNumber}`,
+        });
+      }
 
       const saved = writeDatabase(db, 'PURCHASE_PAYMENT');
       res.json({ success: true, purchase: po, data: saved });

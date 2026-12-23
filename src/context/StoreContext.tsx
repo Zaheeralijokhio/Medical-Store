@@ -2760,8 +2760,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } catch {}
     }
 
-    // Update Supplier ledger (only if matching supplier exists)
-    if (purchaseData.supplierId) {
+    // Update Supplier ledger only when NOT a standalone invoice-only bill
+    if (!isInvoiceOnly && purchaseData.supplierId) {
       setSuppliers(prev =>
         prev.map(sup => {
           if (sup.id !== purchaseData.supplierId) return sup;
@@ -2831,15 +2831,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (actualPay <= 0) return;
 
     const ver = markLocalDirty();
-    const targetSupplierId = targetPurchase?.supplierId || '';
+    const isInvoiceOnly = Boolean(targetPurchase?.invoiceOnly);
+    const targetSupplierId = isInvoiceOnly ? '' : (targetPurchase?.supplierId || '');
 
-    setPurchases(prev =>
-      prev.map(p => {
+    setPurchases(prev => {
+      const next = prev.map(p => {
         if (p.id !== purchaseId) return p;
         const pay = Math.max(0, Math.min(actualPay, Number(p.balanceAmount || 0)));
-        const newPaid = p.paidAmount + pay;
-        const newBalance = Math.max(0, p.totalAmount - newPaid);
-        const newStatus = newBalance === 0 ? 'Paid' : newPaid > 0 ? 'Partial' : 'Pending';
+        const newPaid = Number((p.paidAmount + pay).toFixed(2));
+        const newBalance = Number(Math.max(0, p.totalAmount - newPaid).toFixed(2));
+        const newStatus: Purchase['paymentStatus'] = newBalance === 0 ? 'Paid' : newPaid > 0 ? 'Partial' : 'Pending';
 
         return {
           ...p,
@@ -2847,8 +2848,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           balanceAmount: newBalance,
           paymentStatus: newStatus,
         };
-      })
-    );
+      });
+      purchasesRef.current = next;
+      try {
+        localStorage.setItem('pharmacare_purchases', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
 
     if (targetSupplierId) {
       setSuppliers(sups =>

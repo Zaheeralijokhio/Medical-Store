@@ -286,7 +286,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
     let todayPurchases = 0;
     let monthPurchases = 0;
     purchases.forEach(p => {
-      if (!p) return;
+      if (!p || p.invoiceOnly) return;
       const pDate = String(p.purchaseDate || '').slice(0, 10);
       if (pDate === todayStr) todayPurchases += Number(p.totalAmount || 0);
       if (pDate.startsWith(currentMonthStr)) monthPurchases += Number(p.totalAmount || 0);
@@ -849,7 +849,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
       const daySales = Number(Math.max(0, collectedDaySales - dayCashReturns + dayUdhaarRecovery).toFixed(2));
 
       const dayPurchases = (purchases || [])
-        .filter(p => p && String(p.purchaseDate || '').slice(0, 10) === dateStr)
+        .filter(p => p && !p.invoiceOnly && String(p.purchaseDate || '').slice(0, 10) === dateStr)
         .reduce((sum, p) => sum + Number(p.totalAmount || 0), 0);
 
       days.push({ date: dateStr, label, sales: daySales, purchases: dayPurchases });

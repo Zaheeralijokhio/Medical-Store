@@ -339,7 +339,7 @@ export function computeMedicinePurchaseSummaryMap(
 
   // 1. Process Purchase Orders
   (purchases || []).forEach(purchase => {
-    if (!purchase || !purchase.id) return;
+    if (!purchase || !purchase.id || purchase.invoiceOnly) return;
 
     if (seenPurchaseIds.has(purchase.id)) return;
     seenPurchaseIds.add(purchase.id);

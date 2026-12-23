@@ -47,7 +47,7 @@ export const PurchaseList: React.FC = () => {
     });
   }, [purchases, searchQuery, statusFilter]);
 
-  // Aggregations
+  // Aggregations (standalone on this page only)
   const totalPurchased = purchases.reduce((sum, p) => sum + Number(p.totalAmount || 0), 0);
   const totalPaid = purchases.reduce((sum, p) => sum + Number(p.paidAmount || 0), 0);
   const totalPending = purchases.reduce((sum, p) => sum + Number(p.balanceAmount || 0), 0);
@@ -58,8 +58,7 @@ export const PurchaseList: React.FC = () => {
       ReferenceNumber: p.purchaseNumber,
       Supplier: p.supplierName,
       InvoiceDate: p.purchaseDate,
-      ItemsCount: (p.items || []).length,
-      TotalAmount: p.totalAmount,
+      TotalBillAmount: p.totalAmount,
       PaidAmount: p.paidAmount,
       BalanceAmount: p.balanceAmount,
       PaymentStatus: p.paymentStatus,
@@ -87,7 +86,7 @@ export const PurchaseList: React.FC = () => {
             Supplier Invoices
           </h3>
           <p className="text-xs text-slate-500">
-            View supplier invoices, total amounts, and complete invoice data (does not add to Medicine Catalogue)
+            Standalone cumulative invoice bills — does not affect Medicine Catalogue, Stock, Suppliers, Payments, or Dashboard
           </p>
         </div>
 
@@ -112,12 +111,14 @@ export const PurchaseList: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="p-4 pro-card">
           <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-            Total Invoice Amount
+            Total Invoice Bills
           </span>
           <h4 className="text-xl font-black text-slate-900 mt-1 tabular-nums">
             {formatPKR(totalPurchased)}
           </h4>
-          <span className="text-[11px] text-slate-400">{purchases.length} supplier invoice{purchases.length !== 1 ? 's' : ''}</span>
+          <span className="text-[11px] text-slate-400">
+            {purchases.length} cumulative invoice{purchases.length !== 1 ? 's' : ''}
+          </span>
         </div>
 
         <div className="p-4 pro-card">
@@ -127,7 +128,7 @@ export const PurchaseList: React.FC = () => {
           <h4 className="text-xl font-black text-emerald-700 mt-1 tabular-nums">
             {formatPKR(totalPaid)}
           </h4>
-          <span className="text-[11px] text-slate-400">Paid across recorded invoices</span>
+          <span className="text-[11px] text-slate-400">Paid across recorded bills</span>
         </div>
 
         <div className="p-4 pro-card">
@@ -137,7 +138,7 @@ export const PurchaseList: React.FC = () => {
           <h4 className="text-xl font-black text-rose-700 mt-1 tabular-nums">
             {formatPKR(totalPending)}
           </h4>
-          <span className="text-[11px] text-slate-400">Remaining unpaid invoice balance</span>
+          <span className="text-[11px] text-slate-400">Remaining unpaid bill balance</span>
         </div>
       </div>
 
@@ -150,7 +151,7 @@ export const PurchaseList: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search invoice #, supplier, item, notes..."
+              placeholder="Search invoice #, ref #, supplier, notes..."
               className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500 min-h-[40px]"
             />
           </div>
@@ -175,7 +176,7 @@ export const PurchaseList: React.FC = () => {
         {filteredPurchases.length === 0 ? (
           <div className="py-12 text-center text-slate-400 pro-card">
             <FileText className="w-8 h-8 mx-auto mb-2 opacity-30" />
-            <p className="text-xs">No invoices found matching your search.</p>
+            <p className="text-xs">No invoice bills found matching your search.</p>
           </div>
         ) : (
           filteredPurchases.map(p => (
@@ -207,7 +208,7 @@ export const PurchaseList: React.FC = () => {
 
               <div className="grid grid-cols-3 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100 tabular-nums">
                 <div>
-                  <span className="text-[10px] text-slate-400 block">Total</span>
+                  <span className="text-[10px] text-slate-400 block">Total Bill</span>
                   <strong className="font-mono text-slate-900">{formatPKR(p.totalAmount)}</strong>
                 </div>
                 <div>
@@ -243,7 +244,7 @@ export const PurchaseList: React.FC = () => {
                   className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs flex items-center justify-center gap-1.5 min-h-[42px] transition-colors"
                 >
                   <Eye className="w-4 h-4" />
-                  <span>View Invoice ({(p.items || []).length})</span>
+                  <span>View Bill</span>
                 </button>
               </div>
             </div>
@@ -260,9 +261,8 @@ export const PurchaseList: React.FC = () => {
                 <th className="py-3 px-3">Invoice / Bill #</th>
                 <th className="py-3 px-3">Ref #</th>
                 <th className="py-3 px-3">Date</th>
-                <th className="py-3 px-3">Supplier Name</th>
-                <th className="py-3 px-3 text-center">Items</th>
-                <th className="py-3 px-3 text-right">Total Amount</th>
+                <th className="py-3 px-3">Supplier / Vendor</th>
+                <th className="py-3 px-3 text-right">Total Bill</th>
                 <th className="py-3 px-3 text-right">Paid</th>
                 <th className="py-3 px-3 text-right">Balance</th>
                 <th className="py-3 px-3 text-center">Status</th>
@@ -272,8 +272,8 @@ export const PurchaseList: React.FC = () => {
             <tbody className="divide-y divide-slate-100">
               {filteredPurchases.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-400">
-                    No invoices found matching your search.
+                  <td colSpan={9} className="py-12 text-center text-slate-400">
+                    No invoice bills found matching your search.
                   </td>
                 </tr>
               ) : (
@@ -290,9 +290,6 @@ export const PurchaseList: React.FC = () => {
                     </td>
                     <td className="py-3 px-3 font-bold text-slate-900">
                       {p.supplierName}
-                    </td>
-                    <td className="py-3 px-3 text-center font-semibold">
-                      {(p.items || []).length} item{(p.items || []).length !== 1 ? 's' : ''}
                     </td>
                     <td className="py-3 px-3 text-right font-mono tabular-nums font-bold text-slate-900 whitespace-nowrap">
                       {formatPKR(p.totalAmount)}
@@ -332,7 +329,7 @@ export const PurchaseList: React.FC = () => {
                         <button
                           onClick={() => setSelectedPurchaseDetails(p)}
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px]"
-                          title="View Complete Invoice Data"
+                          title="View Complete Invoice Bill Data"
                         >
                           <Eye className="w-3.5 h-3.5" /> View
                         </button>
@@ -346,13 +343,13 @@ export const PurchaseList: React.FC = () => {
         </div>
       </div>
 
-      {/* Pay Balance Popover */}
+      {/* Pay Balance Modal */}
       {payingPurchaseId && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl">
-            <h4 className="font-bold text-sm text-slate-900 mb-2">Record Invoice Balance Payment</h4>
+            <h4 className="font-bold text-sm text-slate-900 mb-2">Update Invoice Bill Payment</h4>
             <p className="text-xs text-slate-500 mb-3">
-              Enter the amount paid to clear remaining balance on this invoice.
+              Enter the amount paid toward this invoice bill balance. This only updates this invoice record.
             </p>
             <div className="space-y-3 text-xs">
               <div>
@@ -388,14 +385,14 @@ export const PurchaseList: React.FC = () => {
         </div>
       )}
 
-      {/* Full Invoice Data Modal */}
+      {/* Full Invoice Bill Details Modal */}
       {selectedPurchaseDetails && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl space-y-4">
+          <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90dvh] overflow-y-auto p-5 border border-slate-200 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
               <div>
                 <h4 className="font-bold text-sm text-slate-900">
-                  Invoice #{selectedPurchaseDetails.invoiceNumber}
+                  Invoice Bill #{selectedPurchaseDetails.invoiceNumber}
                 </h4>
                 <p className="text-[11px] text-slate-500 mt-0.5">
                   Ref: {selectedPurchaseDetails.purchaseNumber} • Supplier: {selectedPurchaseDetails.supplierName}
@@ -432,7 +429,7 @@ export const PurchaseList: React.FC = () => {
             {/* Totals Strip */}
             <div className="grid grid-cols-3 gap-2 text-xs bg-emerald-50/50 p-3 rounded-xl border border-emerald-200 tabular-nums">
               <div>
-                <span className="text-[10px] text-slate-500 block">Total Amount</span>
+                <span className="text-[10px] text-slate-500 block">Total Bill</span>
                 <strong className="font-mono text-sm text-slate-900">
                   {formatPKR(selectedPurchaseDetails.totalAmount)}
                 </strong>
@@ -451,67 +448,55 @@ export const PurchaseList: React.FC = () => {
               </div>
             </div>
 
-            {/* Full Invoice Items Table */}
-            <div className="space-y-2 text-xs">
-              <span className="font-bold text-slate-700 block">
-                Invoice Items ({(selectedPurchaseDetails.items || []).length})
-              </span>
-              <div className="border border-slate-200 rounded-xl overflow-x-auto max-h-64 overflow-y-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500 font-semibold">
-                      <th className="py-2 px-3">Item / Description</th>
-                      <th className="py-2 px-3">Batch #</th>
-                      <th className="py-2 px-3">Expiry</th>
-                      <th className="py-2 px-3 text-center">Qty</th>
-                      <th className="py-2 px-3 text-right">Rate</th>
-                      <th className="py-2 px-3 text-right">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {(selectedPurchaseDetails.items || []).map((item, idx) => (
-                      <tr key={idx}>
-                        <td className="py-2.5 px-3 font-semibold text-slate-900">
-                          {item.medicineName}
-                        </td>
-                        <td className="py-2.5 px-3 font-mono text-slate-600">
-                          {item.batchNumber || '-'}
-                        </td>
-                        <td className="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap">
-                          {item.expiryDate || '-'}
-                        </td>
-                        <td className="py-2.5 px-3 text-center font-mono font-semibold text-slate-800">
-                          {item.quantity}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
-                          {formatPKR(item.purchasePrice)}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
-                          {formatPKR(item.total ?? (item as any).totalCost ?? Number(item.quantity || 0) * Number(item.purchasePrice || 0))}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {selectedPurchaseDetails.notes && (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs">
-                <span className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
-                  Invoice Notes / Additional Data
+            {/* Legacy items if any exist on older records */}
+            {(selectedPurchaseDetails.items || []).length > 0 && (
+              <div className="space-y-2 text-xs">
+                <span className="font-bold text-slate-700 block">
+                  Recorded Lines ({(selectedPurchaseDetails.items || []).length})
                 </span>
-                <p className="text-slate-700 whitespace-pre-wrap">{selectedPurchaseDetails.notes}</p>
+                <div className="border border-slate-200 rounded-xl overflow-x-auto max-h-56 overflow-y-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500 font-semibold">
+                        <th className="py-2 px-3">Description</th>
+                        <th className="py-2 px-3 text-center">Qty</th>
+                        <th className="py-2 px-3 text-right">Rate</th>
+                        <th className="py-2 px-3 text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {(selectedPurchaseDetails.items || []).map((item, idx) => (
+                        <tr key={idx}>
+                          <td className="py-2 px-3 font-semibold text-slate-900">{item.medicineName}</td>
+                          <td className="py-2 px-3 text-center font-mono">{item.quantity}</td>
+                          <td className="py-2 px-3 text-right font-mono">{formatPKR(item.purchasePrice)}</td>
+                          <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">
+                            {formatPKR(item.total ?? (item as any).totalCost ?? Number(item.quantity || 0) * Number(item.purchasePrice || 0))}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-2 border-t border-slate-200">
+            {selectedPurchaseDetails.notes ? (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+                <span className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
+                  Invoice Notes / Bill Details
+                </span>
+                <p className="text-slate-700 whitespace-pre-wrap">{selectedPurchaseDetails.notes}</p>
+              </div>
+            ) : null}
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-200">
               <span className="text-[11px] text-slate-500">
-                Invoice-only record (not added to Medicine Catalogue)
+                Standalone cumulative bill (not linked to other store data)
               </span>
               <button
                 onClick={() => setSelectedPurchaseDetails(null)}
-                className="px-4 py-2 bg-slate-800 text-white rounded-lg text-xs font-bold"
+                className="px-4 py-2 bg-slate-800 text-white rounded-lg text-xs font-bold shrink-0"
               >
                 Close
               </button>
@@ -520,7 +505,7 @@ export const PurchaseList: React.FC = () => {
         </div>
       )}
 
-      {/* New Invoice Modal */}
+      {/* New Cumulative Invoice Bill Modal */}
       <NewPurchaseModal
         isOpen={showNewModal}
         onClose={() => setShowNewModal(false)}

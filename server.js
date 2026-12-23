@@ -2390,11 +2390,15 @@ async function startServer() {
   app.post("/api/purchase", (req, res) => {
     try {
       const purchase = req.body;
-      if (!purchase || !Array.isArray(purchase.items) || purchase.items.length === 0) {
+      const isInvoiceOnly = Boolean(purchase?.invoiceOnly);
+      const rawItems = Array.isArray(purchase?.items) ? purchase.items : [];
+      if (!purchase || !isInvoiceOnly && rawItems.length === 0) {
         return res.status(400).json({ success: false, error: "Purchase items required" });
       }
-      const isInvoiceOnly = Boolean(purchase.invoiceOnly);
-      for (const pItem of purchase.items) {
+      if (isInvoiceOnly && Number(purchase.totalAmount || 0) <= 0) {
+        return res.status(400).json({ success: false, error: "Total invoice bill amount must be positive" });
+      }
+      for (const pItem of rawItems) {
         const skipItem = isInvoiceOnly || Boolean(pItem.skipStockAddition) || !pItem.medicineId;
         if (!pItem.quantity || Number(pItem.quantity) <= 0) {
           return res.status(400).json({ success: false, error: "Purchase item quantity must be positive" });
@@ -2414,9 +2418,11 @@ async function startServer() {
       const paymentStatus = balanceAmount === 0 ? "Paid" : paidAmount > 0 ? "Partial" : "Pending";
       const poRecord = {
         ...purchase,
+        items: rawItems,
         id: purchase.id || `po-${Date.now()}`,
         storeId: DEFAULT_STORE_ID2,
         createdBy: purchase.createdBy || actor?.id || "usr-owner-1",
+        supplierId: isInvoiceOnly ? "" : purchase.supplierId || "",
         totalAmount,
         paidAmount,
         balanceAmount,
@@ -2479,27 +2485,29 @@ async function startServer() {
           }
         }
       }
-      const sup = db2.suppliers.find((s) => s.id === poRecord.supplierId);
-      if (sup) {
-        sup.totalPurchases = Number(sup.totalPurchases || 0) + totalAmount;
-        sup.totalPaid = Number(sup.totalPaid || 0) + paidAmount;
-        sup.outstandingBalance = Number(sup.outstandingBalance || 0) + balanceAmount;
-      }
-      if (paidAmount > 0) {
-        db2.payments.unshift({
-          id: `pay-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
-          storeId: DEFAULT_STORE_ID2,
-          type: "purchase_payment",
-          referenceId: poRecord.id,
-          partyId: poRecord.supplierId,
-          partyName: poRecord.supplierName,
-          amount: paidAmount,
-          paymentMethod: poRecord.paymentMethod || "Cash",
-          date: poRecord.purchaseDate,
-          createdBy: poRecord.createdBy,
-          createdByName: poRecord.receivedBy || "Store Owner",
-          notes: `Payment on PO ${poRecord.purchaseNumber}`
-        });
+      if (!isInvoiceOnly) {
+        const sup = db2.suppliers.find((s) => s.id === poRecord.supplierId);
+        if (sup) {
+          sup.totalPurchases = Number(sup.totalPurchases || 0) + totalAmount;
+          sup.totalPaid = Number(sup.totalPaid || 0) + paidAmount;
+          sup.outstandingBalance = Number(sup.outstandingBalance || 0) + balanceAmount;
+        }
+        if (paidAmount > 0) {
+          db2.payments.unshift({
+            id: `pay-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
+            storeId: DEFAULT_STORE_ID2,
+            type: "purchase_payment",
+            referenceId: poRecord.id,
+            partyId: poRecord.supplierId,
+            partyName: poRecord.supplierName,
+            amount: paidAmount,
+            paymentMethod: poRecord.paymentMethod || "Cash",
+            date: poRecord.purchaseDate,
+            createdBy: poRecord.createdBy,
+            createdByName: poRecord.receivedBy || "Store Owner",
+            notes: `Payment on PO ${poRecord.purchaseNumber}`
+          });
+        }
       }
       db2.auditLogs.unshift({
         id: `log-${Date.now()}`,
@@ -2533,25 +2541,27 @@ async function startServer() {
       po.paidAmount += actualPay;
       po.balanceAmount = Math.max(0, po.totalAmount - po.paidAmount);
       po.paymentStatus = po.balanceAmount === 0 ? "Paid" : "Partial";
-      const sup = db2.suppliers.find((s) => s.id === po.supplierId);
-      if (sup) {
-        sup.totalPaid += actualPay;
-        sup.outstandingBalance = Math.max(0, sup.outstandingBalance - actualPay);
+      if (!po.invoiceOnly) {
+        const sup = db2.suppliers.find((s) => s.id === po.supplierId);
+        if (sup) {
+          sup.totalPaid += actualPay;
+          sup.outstandingBalance = Math.max(0, sup.outstandingBalance - actualPay);
+        }
+        db2.payments.unshift({
+          id: `pay-${Date.now()}`,
+          storeId: DEFAULT_STORE_ID2,
+          type: "purchase_payment",
+          referenceId: po.id,
+          partyId: po.supplierId,
+          partyName: po.supplierName,
+          amount: actualPay,
+          paymentMethod,
+          date: getServerTodayDateStr(),
+          createdBy: "usr-owner-1",
+          createdByName: "Store Owner",
+          notes: `Installment payment for PO ${po.purchaseNumber}`
+        });
       }
-      db2.payments.unshift({
-        id: `pay-${Date.now()}`,
-        storeId: DEFAULT_STORE_ID2,
-        type: "purchase_payment",
-        referenceId: po.id,
-        partyId: po.supplierId,
-        partyName: po.supplierName,
-        amount: actualPay,
-        paymentMethod,
-        date: getServerTodayDateStr(),
-        createdBy: "usr-owner-1",
-        createdByName: "Store Owner",
-        notes: `Installment payment for PO ${po.purchaseNumber}`
-      });
       const saved = writeDatabase(db2, "PURCHASE_PAYMENT");
       res.json({ success: true, purchase: po, data: saved });
     } catch (err) {

@@ -2386,8 +2386,13 @@ try {
     // 7. Purchases & Payments
     if ($method === 'POST' && $route === '/purchase') {
         $po = readJsonBody();
-        if (empty($po['items']) || !is_array($po['items'])) {
+        $isInvoiceOnly = !empty($po['invoiceOnly']);
+        $rawItems = is_array($po['items'] ?? null) ? $po['items'] : [];
+        if (!$isInvoiceOnly && empty($rawItems)) {
             sendJson(['success' => false, 'error' => 'Purchase items required'], 400);
+        }
+        if ($isInvoiceOnly && (float)($po['totalAmount'] ?? 0) <= 0) {
+            sendJson(['success' => false, 'error' => 'Total invoice bill amount must be positive'], 400);
         }
         $db = readDatabase($sqliteFile);
         $actor = getActorFromReq($db, $po);
@@ -2405,6 +2410,8 @@ try {
 
         $poRecord = array_merge($po, [
             'id' => $poId,
+            'items' => $rawItems,
+            'supplierId' => $isInvoiceOnly ? '' : (string)($po['supplierId'] ?? ''),
             'storeId' => DEFAULT_STORE_ID,
             'createdBy' => $po['createdBy'] ?? ($actor['id'] ?? 'usr-owner-1'),
             'totalAmount' => $totalAmount,
@@ -2412,9 +2419,11 @@ try {
             'balanceAmount' => $balanceAmount,
             'paymentStatus' => $paymentStatus,
         ]);
+        if ($isInvoiceOnly) {
+            $poRecord['invoiceOnly'] = true;
+        }
         array_unshift($db['purchases'], $poRecord);
 
-        $isInvoiceOnly = !empty($poRecord['invoiceOnly']);
         if (!$isInvoiceOnly) {
             foreach ($poRecord['items'] as $pItem) {
                 $skipStock = !empty($pItem['skipStockAddition']) || empty($pItem['medicineId']);
@@ -2479,29 +2488,31 @@ try {
             }
         }
 
-        if (!empty($poRecord['supplierId'])) {
-            foreach ($db['suppliers'] as &$sup) {
-                if (($sup['id'] ?? '') === $poRecord['supplierId']) {
-                    $sup['totalPurchases'] = (float)($sup['totalPurchases'] ?? 0) + $totalAmount;
-                    $sup['totalPaid'] = (float)($sup['totalPaid'] ?? 0) + $paidAmount;
-                    $sup['outstandingBalance'] = (float)($sup['outstandingBalance'] ?? 0) + $balanceAmount;
+        if (!$isInvoiceOnly) {
+            if (!empty($poRecord['supplierId'])) {
+                foreach ($db['suppliers'] as &$sup) {
+                    if (($sup['id'] ?? '') === $poRecord['supplierId']) {
+                        $sup['totalPurchases'] = (float)($sup['totalPurchases'] ?? 0) + $totalAmount;
+                        $sup['totalPaid'] = (float)($sup['totalPaid'] ?? 0) + $paidAmount;
+                        $sup['outstandingBalance'] = (float)($sup['outstandingBalance'] ?? 0) + $balanceAmount;
+                    }
                 }
+                unset($sup);
             }
-            unset($sup);
-        }
 
-        if ($paidAmount > 0) {
-            array_unshift($db['payments'], [
-                'id' => 'pay-' . round(microtime(true) * 1000),
-                'storeId' => DEFAULT_STORE_ID,
-                'partyType' => 'supplier',
-                'partyId' => $poRecord['supplierId'] ?? '',
-                'referenceId' => $poId,
-                'amount' => $paidAmount,
-                'paymentMethod' => $poRecord['paymentMethod'] ?? 'Cash',
-                'date' => $poRecord['purchaseDate'] ?? date('Y-m-d'),
-                'createdBy' => $poRecord['createdBy'],
-            ]);
+            if ($paidAmount > 0) {
+                array_unshift($db['payments'], [
+                    'id' => 'pay-' . round(microtime(true) * 1000),
+                    'storeId' => DEFAULT_STORE_ID,
+                    'partyType' => 'supplier',
+                    'partyId' => $poRecord['supplierId'] ?? '',
+                    'referenceId' => $poId,
+                    'amount' => $paidAmount,
+                    'paymentMethod' => $poRecord['paymentMethod'] ?? 'Cash',
+                    'date' => $poRecord['purchaseDate'] ?? date('Y-m-d'),
+                    'createdBy' => $poRecord['createdBy'],
+                ]);
+            }
         }
 
         array_unshift($db['auditLogs'], [
@@ -2532,9 +2543,11 @@ try {
         $poNumber = $poId;
         $actualPay = 0.0;
         $foundPo = false;
+        $foundInvoiceOnly = false;
         foreach ($db['purchases'] as &$p) {
             if (($p['id'] ?? '') === $poId) {
                 $foundPo = true;
+                $foundInvoiceOnly = !empty($p['invoiceOnly']);
                 $curBal = max(0.0, (float)($p['balanceAmount'] ?? max(0.0, (float)($p['totalAmount'] ?? 0) - (float)($p['paidAmount'] ?? 0))));
                 $actualPay = round(min($amt, $curBal), 2);
                 $p['paidAmount'] = round((float)($p['paidAmount'] ?? 0) + $actualPay, 2);
@@ -2550,31 +2563,33 @@ try {
         if (!$foundPo) {
             sendJson(['success' => false, 'error' => 'Purchase order not found'], 404);
         }
-        if ($supplierId !== '' && $actualPay > 0) {
-            foreach ($db['suppliers'] as &$sup) {
-                if (($sup['id'] ?? '') === $supplierId) {
-                    $sup['totalPaid'] = round((float)($sup['totalPaid'] ?? 0) + $actualPay, 2);
-                    $sup['outstandingBalance'] = round(max(0.0, (float)($sup['outstandingBalance'] ?? 0) - $actualPay), 2);
+        if (!$foundInvoiceOnly) {
+            if ($supplierId !== '' && $actualPay > 0) {
+                foreach ($db['suppliers'] as &$sup) {
+                    if (($sup['id'] ?? '') === $supplierId) {
+                        $sup['totalPaid'] = round((float)($sup['totalPaid'] ?? 0) + $actualPay, 2);
+                        $sup['outstandingBalance'] = round(max(0.0, (float)($sup['outstandingBalance'] ?? 0) - $actualPay), 2);
+                    }
                 }
+                unset($sup);
             }
-            unset($sup);
-        }
-        if ($actualPay > 0) {
-            array_unshift($db['payments'], [
-                'id' => 'pay-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4),
-                'storeId' => DEFAULT_STORE_ID,
-                'type' => 'purchase_payment',
-                'partyType' => 'supplier',
-                'partyId' => $supplierId,
-                'partyName' => $supplierName,
-                'referenceId' => $poId,
-                'amount' => $actualPay,
-                'paymentMethod' => $body['paymentMethod'] ?? 'Cash',
-                'date' => date('Y-m-d'),
-                'createdBy' => $actor['id'] ?? 'usr-owner-1',
-                'createdByName' => $actor['fullName'] ?? 'Store Owner',
-                'notes' => 'Installment payment for PO ' . $poNumber,
-            ]);
+            if ($actualPay > 0) {
+                array_unshift($db['payments'], [
+                    'id' => 'pay-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4),
+                    'storeId' => DEFAULT_STORE_ID,
+                    'type' => 'purchase_payment',
+                    'partyType' => 'supplier',
+                    'partyId' => $supplierId,
+                    'partyName' => $supplierName,
+                    'referenceId' => $poId,
+                    'amount' => $actualPay,
+                    'paymentMethod' => $body['paymentMethod'] ?? 'Cash',
+                    'date' => date('Y-m-d'),
+                    'createdBy' => $actor['id'] ?? 'usr-owner-1',
+                    'createdByName' => $actor['fullName'] ?? 'Store Owner',
+                    'notes' => 'Installment payment for PO ' . $poNumber,
+                ]);
+            }
         }
         $saved = writeDatabase($sqliteFile, $db);
         sendJson(['success' => true, 'data' => $saved]);

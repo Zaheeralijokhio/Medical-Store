@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pharmacare-cache-v56';
+const CACHE_NAME = 'pharmacare-cache-v57';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/icon.svg',
