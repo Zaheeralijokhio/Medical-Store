@@ -36,6 +36,7 @@ import {
   ChevronUp,
   ArrowUpDown,
   RotateCcw,
+  FileText,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
@@ -120,6 +121,56 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
     () => getDashboardCreditAndCollectionStats(sales || [], customers || [], payments || [], todayStr),
     [sales, customers, payments, todayStr]
   );
+
+  // Standalone Supplier Invoices (strictly manual invoiceOnly bills — never pulls from stock, medicines, or supplier balances)
+  const supplierInvoiceStats = useMemo(() => {
+    const manualBills = (purchases || []).filter(p => p && Boolean(p.invoiceOnly));
+    let totalAmount = 0;
+    let totalPaid = 0;
+    let totalBalance = 0;
+    let todayAmount = 0;
+    let monthAmount = 0;
+    let paidCount = 0;
+    let partialCount = 0;
+    let pendingCount = 0;
+
+    manualBills.forEach(bill => {
+      const total = Number(bill.totalAmount || 0);
+      const paid = Number(bill.paidAmount || 0);
+      const balance = Number(bill.balanceAmount || 0);
+      const bDate = String(bill.purchaseDate || '').slice(0, 10);
+
+      totalAmount += total;
+      totalPaid += paid;
+      totalBalance += balance;
+      if (bDate === todayStr) todayAmount += total;
+      if (bDate.startsWith(currentMonthStr)) monthAmount += total;
+
+      if (bill.paymentStatus === 'Paid' || balance <= 0.01) paidCount += 1;
+      else if (bill.paymentStatus === 'Partial' || paid > 0) partialCount += 1;
+      else pendingCount += 1;
+    });
+
+    const recentBills = [...manualBills]
+      .sort((a, b) => String(b.purchaseDate || '').localeCompare(String(a.purchaseDate || '')))
+      .slice(0, 4);
+
+    const paidPct = totalAmount > 0 ? Math.min(100, Math.round((totalPaid / totalAmount) * 100)) : 0;
+
+    return {
+      count: manualBills.length,
+      totalAmount: Number(totalAmount.toFixed(2)),
+      totalPaid: Number(totalPaid.toFixed(2)),
+      totalBalance: Number(totalBalance.toFixed(2)),
+      todayAmount: Number(todayAmount.toFixed(2)),
+      monthAmount: Number(monthAmount.toFixed(2)),
+      paidCount,
+      partialCount,
+      pendingCount,
+      paidPct,
+      recentBills,
+    };
+  }, [purchases, todayStr, currentMonthStr]);
 
   // Inventory Aggregations
   const inventoryStats = useMemo(() => {
@@ -1665,6 +1716,143 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
             </span>
           </button>
         </div>
+      </div>
+
+      {/* Standalone Supplier Invoices Analysis Card (Manual Bills Only) */}
+      <div className="pro-card p-4 sm:p-5 rounded-2xl space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+              <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-sky-700" />
+              Supplier Invoices Analysis (Manual Bills)
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Only bills you add manually — kept separate from medicines, stock, supplier balances &amp; P&amp;L
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('purchases')}
+            className="text-xs font-bold text-[#0F766E] hover:text-teal-800 flex items-center gap-1 self-start sm:self-auto shrink-0 cursor-pointer"
+          >
+            Open Supplier Invoices <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 xs:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 min-w-0">
+            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+              Total Invoice Bills
+            </span>
+            <p className="text-base sm:text-xl font-black font-mono text-slate-900 mt-1 tabular-nums break-words">
+              {formatPKR(supplierInvoiceStats.totalAmount)}
+            </p>
+            <span className="text-[10px] text-slate-500 block mt-0.5 tabular-nums">
+              {supplierInvoiceStats.count} manual bill{supplierInvoiceStats.count !== 1 ? 's' : ''} added
+            </span>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 min-w-0">
+            <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">
+              Total Paid
+            </span>
+            <p className="text-base sm:text-xl font-black font-mono text-emerald-700 mt-1 tabular-nums break-words">
+              {formatPKR(supplierInvoiceStats.totalPaid)}
+            </p>
+            <span className="text-[10px] text-emerald-700 block mt-0.5 tabular-nums">
+              {supplierInvoiceStats.paidPct}% cleared · {supplierInvoiceStats.paidCount} paid
+            </span>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200/80 min-w-0">
+            <span className="text-[10px] font-bold text-rose-700 uppercase tracking-wider block">
+              Remaining Balance
+            </span>
+            <p className="text-base sm:text-xl font-black font-mono text-rose-700 mt-1 tabular-nums break-words">
+              {formatPKR(supplierInvoiceStats.totalBalance)}
+            </p>
+            <span className="text-[10px] text-rose-600 block mt-0.5 tabular-nums">
+              {supplierInvoiceStats.partialCount} partial · {supplierInvoiceStats.pendingCount} pending
+            </span>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200/80 min-w-0">
+            <span className="text-[10px] font-bold text-sky-800 uppercase tracking-wider block">
+              This Month Bills
+            </span>
+            <p className="text-base sm:text-xl font-black font-mono text-sky-800 mt-1 tabular-nums break-words">
+              {formatPKR(supplierInvoiceStats.monthAmount)}
+            </p>
+            <span className="text-[10px] text-sky-700 block mt-0.5 tabular-nums">
+              Today · {formatPKR(supplierInvoiceStats.todayAmount)}
+            </span>
+          </div>
+        </div>
+
+        {supplierInvoiceStats.count > 0 ? (
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 tabular-nums">
+                <span>Payment Progress</span>
+                <span>
+                  Paid {supplierInvoiceStats.paidPct}% · Due {100 - supplierInvoiceStats.paidPct}%
+                </span>
+              </div>
+              <div className="w-full h-2 rounded-full bg-rose-100 overflow-hidden">
+                <div
+                  style={{ width: `${supplierInvoiceStats.paidPct}%` }}
+                  className="h-full rounded-full bg-emerald-600 transition-all duration-300"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {supplierInvoiceStats.recentBills.map(bill => {
+                const bal = Number(bill.balanceAmount || 0);
+                return (
+                  <button
+                    key={bill.id}
+                    type="button"
+                    onClick={() => onNavigate('purchases')}
+                    className="w-full text-left p-3 rounded-xl bg-slate-50/90 hover:bg-slate-100/90 border border-slate-200/80 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900 truncate">
+                        {bill.supplierName || 'Vendor'}
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-mono truncate mt-0.5">
+                        {bill.invoiceNumber || bill.purchaseNumber} · {String(bill.purchaseDate || '').slice(0, 10)}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0 tabular-nums">
+                      <div className="text-xs font-extrabold font-mono text-slate-900">
+                        {formatPKR(Number(bill.totalAmount || 0))}
+                      </div>
+                      <div
+                        className={`text-[10px] font-semibold ${
+                          bal <= 0.01 ? 'text-emerald-700' : 'text-rose-600'
+                        }`}
+                      >
+                        {bal <= 0.01 ? 'Paid' : `Due ${formatPKR(bal, false)}`}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
+            <span>No manual supplier invoices recorded yet. Click to add your first cumulative bill.</span>
+            <button
+              type="button"
+              onClick={() => onNavigate('purchases')}
+              className="px-3 py-1.5 rounded-lg bg-[#0F766E] hover:bg-teal-800 text-white font-bold text-xs shrink-0 cursor-pointer transition-colors"
+            >
+              Add Invoice Bill
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Row 2: Operational Quick-Access Tiles (8 Tiles) */}

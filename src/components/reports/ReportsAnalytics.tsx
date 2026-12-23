@@ -199,7 +199,7 @@ export const ReportsAnalytics: React.FC = () => {
     [sales, dateRange, customStartDate, customEndDate, todayStr, weekStartStr]
   );
   const dateFilteredPurchases = useMemo(
-    () => (purchases || []).filter(p => p && filterByDate(p.purchaseDate)),
+    () => (purchases || []).filter(p => p && !p.invoiceOnly && filterByDate(p.purchaseDate)),
     [purchases, dateRange, customStartDate, customEndDate, todayStr, weekStartStr]
   );
   const dateFilteredExpenses = useMemo(

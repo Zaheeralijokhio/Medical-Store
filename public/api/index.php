@@ -890,6 +890,11 @@ function getDatabaseConnection(string $sqliteFile): PDO {
     ensureColumnExists($pdo, 'payments', 'created_by_name', 'TEXT');
     ensureColumnExists($pdo, 'payments', 'allocations_json', 'TEXT');
 
+    ensureColumnExists($pdo, 'purchases', 'invoice_only', 'INTEGER DEFAULT 0');
+    ensureColumnExists($pdo, 'purchases', 'notes', 'TEXT');
+    ensureColumnExists($pdo, 'purchases', 'payment_method', 'TEXT');
+    ensureColumnExists($pdo, 'purchases', 'received_by', 'TEXT');
+
     $pdo->exec("
         CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(name);
         CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone);
@@ -1019,7 +1024,7 @@ function syncNormalizedTables(PDO $pdo, array $clean): void {
     // Purchases & Purchase Items
     $pdo->exec('DELETE FROM purchases');
     $pdo->exec('DELETE FROM purchase_items');
-    $stmtPur = $pdo->prepare('INSERT OR REPLACE INTO purchases (id, store_id, purchase_number, supplier_id, supplier_name, invoice_number, purchase_date, total_amount, paid_amount, balance_amount, payment_status, items_json, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $stmtPur = $pdo->prepare('INSERT OR REPLACE INTO purchases (id, store_id, purchase_number, supplier_id, supplier_name, invoice_number, purchase_date, total_amount, paid_amount, balance_amount, payment_status, items_json, created_by, invoice_only, notes, payment_method, received_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     $stmtPItem = $pdo->prepare('INSERT OR REPLACE INTO purchase_items (id, purchase_id, store_id, medicine_id, medicine_name, batch_number, quantity, purchase_price, sale_price, total_cost) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     foreach (($clean['purchases'] ?? []) as $p) {
         $stmtPur->execute([
@@ -1027,6 +1032,8 @@ function syncNormalizedTables(PDO $pdo, array $clean): void {
             (string)($p['supplierName'] ?? ''), (string)($p['invoiceNumber'] ?? ''), (string)($p['purchaseDate'] ?? ''),
             (float)($p['totalAmount'] ?? 0), (float)($p['paidAmount'] ?? 0), (float)($p['balanceAmount'] ?? 0),
             (string)($p['paymentStatus'] ?? 'Paid'), json_encode($p['items'] ?? []), (string)($p['createdBy'] ?? 'usr-owner-1'),
+            !empty($p['invoiceOnly']) ? 1 : 0, (string)($p['notes'] ?? ''), (string)($p['paymentMethod'] ?? 'Cash'),
+            (string)($p['receivedBy'] ?? ''),
         ]);
     }
     foreach (($clean['purchaseItems'] ?? []) as $pi) {
@@ -1337,21 +1344,36 @@ function reconstructFromRelationalTables(PDO $pdo): ?array {
         // Keep existing payments fallback
     }
 
-    $base['purchases'] = array_map(fn($p) => [
-        'id' => $p['id'],
-        'storeId' => $p['store_id'] ?? DEFAULT_STORE_ID,
-        'purchaseNumber' => $p['purchase_number'] ?? '',
-        'supplierId' => $p['supplier_id'] ?? '',
-        'supplierName' => $p['supplier_name'] ?? '',
-        'invoiceNumber' => $p['invoice_number'] ?? '',
-        'purchaseDate' => $p['purchase_date'] ?? '',
-        'totalAmount' => (float)($p['total_amount'] ?? 0),
-        'paidAmount' => (float)($p['paid_amount'] ?? 0),
-        'balanceAmount' => (float)($p['balance_amount'] ?? 0),
-        'paymentStatus' => $p['payment_status'] ?? 'Paid',
-        'items' => json_decode((string)($p['items_json'] ?? '[]'), true) ?: [],
-        'createdBy' => $p['created_by'] ?? 'usr-owner-1',
-    ], $purRows);
+    $base['purchases'] = array_map(function($p) {
+        $row = [
+            'id' => $p['id'],
+            'storeId' => $p['store_id'] ?? DEFAULT_STORE_ID,
+            'purchaseNumber' => $p['purchase_number'] ?? '',
+            'supplierId' => $p['supplier_id'] ?? '',
+            'supplierName' => $p['supplier_name'] ?? '',
+            'invoiceNumber' => $p['invoice_number'] ?? '',
+            'purchaseDate' => $p['purchase_date'] ?? '',
+            'totalAmount' => (float)($p['total_amount'] ?? 0),
+            'paidAmount' => (float)($p['paid_amount'] ?? 0),
+            'balanceAmount' => (float)($p['balance_amount'] ?? 0),
+            'paymentStatus' => $p['payment_status'] ?? 'Paid',
+            'items' => json_decode((string)($p['items_json'] ?? '[]'), true) ?: [],
+            'createdBy' => $p['created_by'] ?? 'usr-owner-1',
+        ];
+        if (!empty($p['invoice_only'])) {
+            $row['invoiceOnly'] = true;
+        }
+        if (isset($p['notes']) && $p['notes'] !== '') {
+            $row['notes'] = (string)$p['notes'];
+        }
+        if (isset($p['payment_method']) && $p['payment_method'] !== '') {
+            $row['paymentMethod'] = (string)$p['payment_method'];
+        }
+        if (isset($p['received_by']) && $p['received_by'] !== '') {
+            $row['receivedBy'] = (string)$p['received_by'];
+        }
+        return $row;
+    }, $purRows);
 
     $base['expenses'] = array_map(fn($e) => [
         'id' => $e['id'],
