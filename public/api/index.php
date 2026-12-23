@@ -2617,6 +2617,106 @@ try {
         sendJson(['success' => true, 'data' => $saved]);
     }
 
+    if (preg_match('#^/purchase/([^/]+)$#', $route, $m) && ($method === 'PUT' || $method === 'DELETE')) {
+        $poId = urldecode($m[1]);
+        $headers = function_exists('getallheaders') ? array_change_key_case(getallheaders(), CASE_LOWER) : [];
+        $rawActorId = trim((string)($headers['x-user-id'] ?? ($_SERVER['HTTP_X_USER_ID'] ?? '')));
+        $upd = $method === 'PUT' ? readJsonBody() : [];
+        $db = readDatabase($sqliteFile);
+        $actor = getActorFromReq($db, $upd);
+        $isAdminActor = ($actor && (($actor['role'] ?? '') === 'admin' || ($actor['id'] ?? '') === 'usr-owner-1')) || $rawActorId === 'usr-owner-1';
+        if (!$isAdminActor) {
+            sendJson(['success' => false, 'error' => 'Unauthorized: Only Admin can edit or delete supplier invoices.'], 403);
+        }
+
+        $targetIdx = -1;
+        foreach (($db['purchases'] ?? []) as $idx => $p) {
+            if (($p['id'] ?? '') === $poId) {
+                $targetIdx = $idx;
+                break;
+            }
+        }
+        if ($targetIdx < 0) {
+            sendJson(['success' => false, 'error' => 'Invoice record not found'], 404);
+        }
+
+        $target = $db['purchases'][$targetIdx];
+
+        if ($method === 'PUT') {
+            $nextSupplier = trim((string)($upd['supplierName'] ?? ($target['supplierName'] ?? '')));
+            $nextInvNo = trim((string)($upd['invoiceNumber'] ?? ($target['invoiceNumber'] ?? '')));
+            $nextDate = trim((string)($upd['purchaseDate'] ?? ($target['purchaseDate'] ?? '')));
+            $nextTotal = round(max(0, (float)($upd['totalAmount'] ?? ($target['totalAmount'] ?? 0))), 2);
+            $nextPaidRaw = round(max(0, (float)($upd['paidAmount'] ?? ($target['paidAmount'] ?? 0))), 2);
+            $nextPaid = round(min($nextTotal, $nextPaidRaw), 2);
+            $nextBalance = round(max(0, $nextTotal - $nextPaid), 2);
+
+            if ($nextSupplier === '') {
+                sendJson(['success' => false, 'error' => 'Supplier / Vendor name is required'], 400);
+            }
+            if ($nextInvNo === '') {
+                sendJson(['success' => false, 'error' => 'Invoice / Bill number is required'], 400);
+            }
+            if ($nextTotal <= 0) {
+                sendJson(['success' => false, 'error' => 'Total invoice bill amount must be greater than 0'], 400);
+            }
+
+            $nextStatus = $nextBalance <= 0.01 ? 'Paid' : ($nextPaid > 0 ? 'Partial' : 'Pending');
+            $nextMethod = trim((string)($upd['paymentMethod'] ?? ($target['paymentMethod'] ?? 'Cash')));
+            $nextNotes = isset($upd['notes']) ? trim((string)$upd['notes']) : (string)($target['notes'] ?? '');
+
+            $target['supplierName'] = $nextSupplier;
+            $target['invoiceNumber'] = $nextInvNo;
+            if ($nextDate !== '') $target['purchaseDate'] = $nextDate;
+            $target['totalAmount'] = $nextTotal;
+            $target['paidAmount'] = $nextPaid;
+            $target['balanceAmount'] = $nextBalance;
+            $target['paymentStatus'] = $nextStatus;
+            $target['paymentMethod'] = $nextMethod !== '' ? $nextMethod : 'Cash';
+            $target['notes'] = $nextNotes;
+            if (!empty($target['invoiceOnly']) || empty($target['items'])) {
+                $target['invoiceOnly'] = true;
+                $target['supplierId'] = '';
+            }
+            $db['purchases'][$targetIdx] = $target;
+
+            array_unshift($db['auditLogs'], [
+                'id' => 'log-' . round(microtime(true) * 1000),
+                'action' => 'PURCHASE_UPDATED',
+                'description' => 'Admin updated supplier invoice #' . $nextInvNo . ' (' . $nextSupplier . ') — Rs. ' . $nextTotal,
+                'userId' => $actor['id'] ?? 'usr-owner-1',
+                'userName' => $actor['fullName'] ?? 'Store Owner',
+                'userRole' => 'admin',
+                'timestamp' => gmdate('c'),
+            ]);
+
+            $saved = writeDatabase($sqliteFile, $db);
+            sendJson(['success' => true, 'purchase' => $target, 'data' => $saved]);
+        }
+
+        if ($method === 'DELETE') {
+            if (!is_array($db['deletedIds'] ?? null)) $db['deletedIds'] = [];
+            if (!in_array($poId, $db['deletedIds'], true)) $db['deletedIds'][] = $poId;
+            $db['purchases'] = array_values(array_filter(
+                $db['purchases'] ?? [],
+                fn($p) => ($p['id'] ?? '') !== $poId
+            ));
+
+            array_unshift($db['auditLogs'], [
+                'id' => 'log-' . round(microtime(true) * 1000),
+                'action' => 'PURCHASE_DELETED',
+                'description' => 'Admin deleted supplier invoice #' . ($target['invoiceNumber'] ?? $poId) . ' (' . ($target['supplierName'] ?? '') . ')',
+                'userId' => $actor['id'] ?? 'usr-owner-1',
+                'userName' => $actor['fullName'] ?? 'Store Owner',
+                'userRole' => 'admin',
+                'timestamp' => gmdate('c'),
+            ]);
+
+            $saved = writeDatabase($sqliteFile, $db);
+            sendJson(['success' => true, 'data' => $saved]);
+        }
+    }
+
     // 8. Adjustments
     if ($method === 'POST' && $route === '/adjustment') {
         $adj = readJsonBody();

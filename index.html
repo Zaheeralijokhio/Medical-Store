@@ -72,7 +72,7 @@
           window.__deferredPWAInstallPrompt = e;
         });
         try {
-          var BUILD_VER = 'pharmacare_build_v58';
+          var BUILD_VER = 'pharmacare_build_v59';
           if (localStorage.getItem('pharmacare_active_build') !== BUILD_VER) {
             [
               'pharmacare_deleted_ids',
@@ -125,7 +125,7 @@
             });
             window.addEventListener('load', function () {
               navigator.serviceWorker
-                .register('/sw.js?v=58', { updateViaCache: 'none' })
+                .register('/sw.js?v=59', { updateViaCache: 'none' })
                 .then(function (reg) {
                   return reg.update().catch(function () {});
                 })

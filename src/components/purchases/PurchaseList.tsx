@@ -11,14 +11,20 @@ import {
   Download,
   Eye,
   X,
+  Pencil,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
-import { Purchase } from '../../types/pharmacy';
+import { useAuth } from '../../context/AuthContext';
+import { PaymentMethod, Purchase } from '../../types/pharmacy';
 import { formatPKR, exportToCSV, getStoreTodayDateStr } from '../../utils/helpers';
 import { NewPurchaseModal } from './NewPurchaseModal';
 
 export const PurchaseList: React.FC = () => {
-  const { purchases, recordPurchasePayment } = useStore();
+  const { currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'admin' || currentUser?.id === 'usr-owner-1';
+  const { purchases, recordPurchasePayment, updatePurchase, deletePurchase } = useStore();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
@@ -26,6 +32,21 @@ export const PurchaseList: React.FC = () => {
   const [selectedPurchaseDetails, setSelectedPurchaseDetails] = useState<Purchase | null>(null);
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [payingPurchaseId, setPayingPurchaseId] = useState<string | null>(null);
+
+  // Edit & Delete modals state (Admin only)
+  const [editingPurchase, setEditingPurchase] = useState<Purchase | null>(null);
+  const [editSupplierName, setEditSupplierName] = useState('');
+  const [editInvoiceNumber, setEditInvoiceNumber] = useState('');
+  const [editPurchaseDate, setEditPurchaseDate] = useState('');
+  const [editTotalAmount, setEditTotalAmount] = useState('');
+  const [editPaymentStatus, setEditPaymentStatus] = useState<'Paid' | 'Partial' | 'Pending'>('Paid');
+  const [editPaidAmount, setEditPaidAmount] = useState('');
+  const [editPaymentMethod, setEditPaymentMethod] = useState<PaymentMethod>('Bank Transfer');
+  const [editNotes, setEditNotes] = useState('');
+  const [editError, setEditError] = useState('');
+
+  const [deletingPurchase, setDeletingPurchase] = useState<Purchase | null>(null);
+  const [actionError, setActionError] = useState('');
 
   // Filtered invoices
   const filteredPurchases = useMemo(() => {
@@ -76,6 +97,83 @@ export const PurchaseList: React.FC = () => {
     setPaymentAmount(0);
   };
 
+  const openEditModal = (p: Purchase) => {
+    setEditError('');
+    setActionError('');
+    setEditingPurchase(p);
+    setEditSupplierName(p.supplierName || '');
+    setEditInvoiceNumber(p.invoiceNumber || '');
+    setEditPurchaseDate(String(p.purchaseDate || getStoreTodayDateStr()).slice(0, 10));
+    setEditTotalAmount(String(p.totalAmount ?? ''));
+    const status: 'Paid' | 'Partial' | 'Pending' =
+      p.paymentStatus === 'Paid' || p.paymentStatus === 'Partial' || p.paymentStatus === 'Pending'
+        ? p.paymentStatus
+        : Number(p.balanceAmount || 0) <= 0.01
+        ? 'Paid'
+        : Number(p.paidAmount || 0) > 0
+        ? 'Partial'
+        : 'Pending';
+    setEditPaymentStatus(status);
+    setEditPaidAmount(String(p.paidAmount ?? ''));
+    setEditPaymentMethod(p.paymentMethod || 'Bank Transfer');
+    setEditNotes(p.notes || '');
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPurchase) return;
+    setEditError('');
+
+    const parsedTotal = Math.max(0, Number(parseFloat(editTotalAmount) || 0));
+    const parsedPaid =
+      editPaymentStatus === 'Paid'
+        ? parsedTotal
+        : editPaymentStatus === 'Pending'
+        ? 0
+        : Math.max(0, Math.min(parsedTotal, Number(parseFloat(editPaidAmount) || 0)));
+
+    const res = updatePurchase(editingPurchase.id, {
+      supplierName: editSupplierName,
+      invoiceNumber: editInvoiceNumber,
+      purchaseDate: editPurchaseDate,
+      totalAmount: parsedTotal,
+      paidAmount: parsedPaid,
+      paymentMethod: editPaymentMethod,
+      notes: editNotes,
+    });
+
+    if (!res.success) {
+      setEditError(res.error || 'Could not update invoice bill.');
+      return;
+    }
+
+    setEditingPurchase(null);
+  };
+
+  const handleConfirmDelete = () => {
+    if (!deletingPurchase) return;
+    setActionError('');
+    const res = deletePurchase(deletingPurchase.id);
+    if (!res.success) {
+      setActionError(res.error || 'Could not delete invoice bill.');
+      setDeletingPurchase(null);
+      return;
+    }
+    if (selectedPurchaseDetails?.id === deletingPurchase.id) {
+      setSelectedPurchaseDetails(null);
+    }
+    setDeletingPurchase(null);
+  };
+
+  const parsedEditTotal = Math.max(0, Number(parseFloat(editTotalAmount) || 0));
+  const parsedEditPaid =
+    editPaymentStatus === 'Paid'
+      ? parsedEditTotal
+      : editPaymentStatus === 'Pending'
+      ? 0
+      : Math.max(0, Math.min(parsedEditTotal, Number(parseFloat(editPaidAmount) || 0)));
+  const computedEditBalance = Number(Math.max(0, parsedEditTotal - parsedEditPaid).toFixed(2));
+
   return (
     <div className="space-y-4">
       {/* Header */}
@@ -106,6 +204,15 @@ export const PurchaseList: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {actionError && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center justify-between gap-2">
+          <span>{actionError}</span>
+          <button type="button" onClick={() => setActionError('')} className="p-1 text-rose-500 hover:text-rose-800">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -227,7 +334,7 @@ export const PurchaseList: React.FC = () => {
                 <p className="text-[11px] text-slate-600 line-clamp-2">{p.notes}</p>
               )}
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {p.balanceAmount > 0 && (
                   <button
                     onClick={() => {
@@ -246,6 +353,29 @@ export const PurchaseList: React.FC = () => {
                   <Eye className="w-4 h-4" />
                   <span>View Bill</span>
                 </button>
+                {isAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(p)}
+                      className="flex-1 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-semibold text-xs flex items-center justify-center gap-1.5 min-h-[42px] transition-colors"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionError('');
+                        setDeletingPurchase(p);
+                      }}
+                      className="flex-1 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-xs flex items-center justify-center gap-1.5 min-h-[42px] transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           ))
@@ -328,11 +458,34 @@ export const PurchaseList: React.FC = () => {
                         )}
                         <button
                           onClick={() => setSelectedPurchaseDetails(p)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px]"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[11px] cursor-pointer"
                           title="View Complete Invoice Bill Data"
                         >
                           <Eye className="w-3.5 h-3.5" /> View
                         </button>
+                        {isAdmin && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(p)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-semibold text-[11px] cursor-pointer"
+                              title="Edit Invoice Bill"
+                            >
+                              <Pencil className="w-3.5 h-3.5" /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActionError('');
+                                setDeletingPurchase(p);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-[11px] cursor-pointer"
+                              title="Delete Invoice Bill"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Delete
+                            </button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -499,6 +652,220 @@ export const PurchaseList: React.FC = () => {
                 className="px-4 py-2 bg-slate-800 text-white rounded-lg text-xs font-bold shrink-0"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Invoice Bill Modal (Admin only) */}
+      {editingPurchase && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+            <div className="p-4 bg-[#0B191E] text-white flex items-center justify-between gap-2 shrink-0 border-b border-emerald-500/20">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Pencil className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="font-bold text-sm text-white truncate">
+                    Edit Invoice Bill #{editingPurchase.invoiceNumber}
+                  </h3>
+                  <p className="text-[11px] text-slate-300">
+                    Ref: {editingPurchase.purchaseNumber} — updates only this standalone bill
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingPurchase(null)}
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
+              {editError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
+                  {editError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Supplier / Vendor Name</label>
+                  <input
+                    type="text"
+                    value={editSupplierName}
+                    onChange={e => setEditSupplierName(e.target.value)}
+                    required
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Invoice / Bill Number</label>
+                  <input
+                    type="text"
+                    value={editInvoiceNumber}
+                    onChange={e => setEditInvoiceNumber(e.target.value)}
+                    required
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Invoice Date</label>
+                  <input
+                    type="date"
+                    value={editPurchaseDate}
+                    onChange={e => setEditPurchaseDate(e.target.value)}
+                    required
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Cumulative Total Bill Amount (PKR)</label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={editTotalAmount}
+                    onChange={e => setEditTotalAmount(e.target.value)}
+                    required
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Payment Status</label>
+                  <select
+                    value={editPaymentStatus}
+                    onChange={e => setEditPaymentStatus(e.target.value as 'Paid' | 'Partial' | 'Pending')}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  >
+                    <option value="Paid">Paid (Full)</option>
+                    <option value="Partial">Partial Payment</option>
+                    <option value="Pending">Pending / Unpaid</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Payment Mode</label>
+                  <select
+                    value={editPaymentMethod}
+                    onChange={e => setEditPaymentMethod(e.target.value as PaymentMethod)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  >
+                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="Cash">Cash</option>
+                    <option value="Card">Card</option>
+                    <option value="JazzCash">JazzCash</option>
+                    <option value="EasyPaisa">EasyPaisa</option>
+                  </select>
+                </div>
+              </div>
+
+              {editPaymentStatus === 'Partial' && (
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Paid Amount (PKR)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    max={parsedEditTotal || undefined}
+                    value={editPaidAmount}
+                    onChange={e => setEditPaidAmount(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Notes / Bill Details (Optional)</label>
+                <textarea
+                  rows={2}
+                  value={editNotes}
+                  onChange={e => setEditNotes(e.target.value)}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 bg-slate-50 border border-slate-200 p-3 rounded-xl tabular-nums">
+                <div>
+                  <span className="text-[10px] text-slate-500 block">Total Bill</span>
+                  <strong className="font-mono text-slate-900">{formatPKR(parsedEditTotal)}</strong>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block">Paid</span>
+                  <strong className="font-mono text-emerald-700">{formatPKR(parsedEditPaid)}</strong>
+                </div>
+                <div className="text-right">
+                  <span className="text-[10px] text-slate-500 block">Balance</span>
+                  <strong className="font-mono text-rose-700">{formatPKR(computedEditBalance)}</strong>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 pt-2 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setEditingPurchase(null)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold min-h-[42px]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white font-bold min-h-[42px]"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Invoice Confirmation Modal (Admin only) */}
+      {deletingPurchase && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 border border-slate-200 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-xl bg-rose-100 text-rose-700 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="font-bold text-sm text-slate-900">Delete Invoice Bill?</h4>
+                <p className="text-xs text-slate-500 mt-1">
+                  This permanently deletes Invoice <strong>#{deletingPurchase.invoiceNumber}</strong> ({deletingPurchase.supplierName}, {formatPKR(deletingPurchase.totalAmount)}). Medicines, stock, suppliers, and P&amp;L are not affected.
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-1">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Ref #</span>
+                <span className="font-mono font-semibold text-slate-800">{deletingPurchase.purchaseNumber}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Date</span>
+                <span className="font-mono text-slate-800">{deletingPurchase.purchaseDate}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Total Bill</span>
+                <span className="font-mono font-bold text-slate-900">{formatPKR(deletingPurchase.totalAmount)}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setDeletingPurchase(null)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs min-h-[42px]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs min-h-[42px]"
+              >
+                Delete Invoice
               </button>
             </div>
           </div>

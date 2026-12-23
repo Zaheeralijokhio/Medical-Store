@@ -174,6 +174,19 @@ interface StoreContextType {
   // Purchases
   addPurchase: (purchaseData: Omit<Purchase, 'id' | 'purchaseNumber'>) => { success: boolean; purchase?: Purchase };
   recordPurchasePayment: (purchaseId: string, amount: number) => void;
+  updatePurchase: (
+    purchaseId: string,
+    updates: {
+      supplierName: string;
+      invoiceNumber: string;
+      purchaseDate: string;
+      totalAmount: number;
+      paidAmount: number;
+      paymentMethod: PaymentMethod;
+      notes?: string;
+    }
+  ) => { success: boolean; error?: string };
+  deletePurchase: (purchaseId: string) => { success: boolean; error?: string };
 
   // Suppliers & Customers
   addSupplier: (supplier: Omit<Supplier, 'id' | 'totalPurchases' | 'totalPaid' | 'outstandingBalance' | 'createdAt'>) => void;
@@ -977,13 +990,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 });
               }
               if (Array.isArray(d.purchases)) {
-                const incoming = d.purchases
+                const cleanIncoming = d.purchases
                   .map(normalizePurchase)
-                  .filter((p: Purchase | null): p is Purchase => p !== null);
+                  .filter((p: Purchase | null): p is Purchase => p !== null && !delSet.has(p.id) && !isTestOrDummyId(p.id));
                 setPurchases(prev => {
                   const next = hasUnsyncedLocalEdits
-                    ? mergeById(incoming, prev, delSet)
-                    : mergeById(prev, incoming, delSet);
+                    ? mergeById(cleanIncoming, prev, delSet)
+                    : cleanIncoming;
                   return isSameJson(prev, next) ? prev : next;
                 });
               }
@@ -2887,6 +2900,163 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     logActivity('PAYMENT_RECORDED', `Paid Rs. ${actualPay} for Purchase ID ${purchaseId}`);
   };
 
+  const updatePurchase = (
+    purchaseId: string,
+    updates: {
+      supplierName: string;
+      invoiceNumber: string;
+      purchaseDate: string;
+      totalAmount: number;
+      paidAmount: number;
+      paymentMethod: PaymentMethod;
+      notes?: string;
+    }
+  ): { success: boolean; error?: string } => {
+    const isAdminActor = currentUser?.role === 'admin' || currentUser?.id === OWNER_ACCOUNT.id;
+    if (!isAdminActor) {
+      return { success: false, error: 'Only Admin / Store Owner can edit supplier invoices.' };
+    }
+
+    const currentPurchases = purchasesRef.current.length > 0 ? purchasesRef.current : purchases;
+    const target = currentPurchases.find(p => p && p.id === purchaseId);
+    if (!target) {
+      return { success: false, error: 'Invoice record not found.' };
+    }
+
+    const cleanSupplier = String(updates.supplierName || '').trim();
+    const cleanInvoiceNo = String(updates.invoiceNumber || '').trim();
+    const totalAmount = Number(Math.max(0, Number(updates.totalAmount || 0)).toFixed(2));
+    const paidAmount = Number(Math.min(totalAmount, Math.max(0, Number(updates.paidAmount || 0))).toFixed(2));
+    const balanceAmount = Number(Math.max(0, totalAmount - paidAmount).toFixed(2));
+
+    if (!cleanSupplier) return { success: false, error: 'Please enter the supplier or vendor name.' };
+    if (!cleanInvoiceNo) return { success: false, error: 'Please enter the invoice or bill number.' };
+    if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
+      return { success: false, error: 'Total invoice bill amount must be greater than 0.' };
+    }
+
+    const paymentStatus: Purchase['paymentStatus'] =
+      balanceAmount <= 0.01 ? 'Paid' : paidAmount > 0 ? 'Partial' : 'Pending';
+    const cleanNotes = String(updates.notes || '').trim();
+    const cleanDate = String(updates.purchaseDate || target.purchaseDate).trim();
+    const isStandalone = Boolean(target.invoiceOnly) || !Array.isArray(target.items) || target.items.length === 0;
+
+    const ver = markLocalDirty();
+    const nextPurchases = currentPurchases.map(p =>
+      p.id === purchaseId
+        ? {
+            ...p,
+            supplierId: isStandalone ? '' : p.supplierId,
+            supplierName: cleanSupplier,
+            invoiceNumber: cleanInvoiceNo,
+            purchaseDate: cleanDate,
+            totalAmount,
+            paidAmount,
+            balanceAmount,
+            paymentStatus,
+            paymentMethod: updates.paymentMethod || p.paymentMethod,
+            notes: cleanNotes,
+            ...(isStandalone ? { invoiceOnly: true } : {}),
+          }
+        : p
+    );
+    purchasesRef.current = nextPurchases;
+    setPurchases(nextPurchases);
+    try {
+      localStorage.setItem('pharmacare_purchases', JSON.stringify(nextPurchases));
+    } catch {}
+
+    fetch(`/api/purchase/${encodeURIComponent(purchaseId)}`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        supplierName: cleanSupplier,
+        invoiceNumber: cleanInvoiceNo,
+        purchaseDate: cleanDate,
+        totalAmount,
+        paidAmount,
+        paymentMethod: updates.paymentMethod,
+        notes: cleanNotes,
+      }),
+    })
+      .then(res => {
+        if (res.ok) {
+          ackDedicatedMutation(ver);
+          broadcastFullRefresh();
+        } else {
+          pullLatestDatabaseState(true);
+        }
+      })
+      .catch(() => {});
+
+    logActivity(
+      'PURCHASE_UPDATED',
+      `Admin updated supplier invoice #${cleanInvoiceNo} (${cleanSupplier}) — Rs. ${totalAmount}`
+    );
+
+    addNotification(
+      'purchase_recorded',
+      'Supplier Invoice Updated',
+      `Invoice #${cleanInvoiceNo} (${cleanSupplier}) updated successfully.`,
+      'info',
+      purchaseId
+    );
+
+    return { success: true };
+  };
+
+  const deletePurchase = (purchaseId: string): { success: boolean; error?: string } => {
+    const isAdminActor = currentUser?.role === 'admin' || currentUser?.id === OWNER_ACCOUNT.id;
+    if (!isAdminActor) {
+      return { success: false, error: 'Only Admin / Store Owner can delete supplier invoices.' };
+    }
+
+    const currentPurchases = purchasesRef.current.length > 0 ? purchasesRef.current : purchases;
+    const target = currentPurchases.find(p => p && p.id === purchaseId);
+    if (!target) {
+      return { success: false, error: 'Invoice record not found.' };
+    }
+
+    const ver = markLocalDirty();
+    recordDeletedId(purchaseId);
+
+    const nextPurchases = currentPurchases.filter(p => p.id !== purchaseId);
+    purchasesRef.current = nextPurchases;
+    setPurchases(nextPurchases);
+    try {
+      localStorage.setItem('pharmacare_purchases', JSON.stringify(nextPurchases));
+    } catch {}
+
+    fetch(`/api/purchase/${encodeURIComponent(purchaseId)}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    })
+      .then(res => {
+        if (res.ok) {
+          ackDedicatedMutation(ver);
+          broadcastFullRefresh();
+        } else {
+          pullLatestDatabaseState(true);
+        }
+      })
+      .catch(() => {});
+
+    logActivity(
+      'PURCHASE_DELETED',
+      `Admin deleted supplier invoice #${target.invoiceNumber || purchaseId} (${target.supplierName || ''})`
+    );
+
+    addNotification(
+      'purchase_recorded',
+      'Supplier Invoice Deleted',
+      `Removed invoice #${target.invoiceNumber || target.purchaseNumber}.`,
+      'warning',
+      purchaseId
+    );
+
+    return { success: true };
+  };
+
   // Suppliers & Customers
   const addSupplier = (supplier: Omit<Supplier, 'id' | 'totalPurchases' | 'totalPaid' | 'outstandingBalance' | 'createdAt'>) => {
     const ver = markLocalDirty();
@@ -4194,6 +4364,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         addPurchase,
         recordPurchasePayment,
+        updatePurchase,
+        deletePurchase,
 
         addSupplier,
         updateSupplier,
