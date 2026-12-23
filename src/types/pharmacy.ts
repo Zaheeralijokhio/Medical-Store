@@ -235,6 +235,7 @@ export interface PurchaseItem {
   mfgDate: string;
   expiryDate: string;
   total: number;
+  skipStockAddition?: boolean;
 }
 
 export interface Purchase {
@@ -254,6 +255,7 @@ export interface Purchase {
   paymentMethod: PaymentMethod;
   notes?: string;
   receivedBy: string;
+  invoiceOnly?: boolean;
 }
 
 export interface Customer {

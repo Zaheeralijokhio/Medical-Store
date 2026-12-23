@@ -2393,12 +2393,17 @@ async function startServer() {
       if (!purchase || !Array.isArray(purchase.items) || purchase.items.length === 0) {
         return res.status(400).json({ success: false, error: "Purchase items required" });
       }
+      const isInvoiceOnly = Boolean(purchase.invoiceOnly);
       for (const pItem of purchase.items) {
+        const skipItem = isInvoiceOnly || Boolean(pItem.skipStockAddition) || !pItem.medicineId;
         if (!pItem.quantity || Number(pItem.quantity) <= 0) {
           return res.status(400).json({ success: false, error: "Purchase item quantity must be positive" });
         }
-        if (Number(pItem.purchasePrice) <= 0 || Number(pItem.salePrice) <= 0) {
-          return res.status(400).json({ success: false, error: "Purchase and sale prices must be positive" });
+        if (Number(pItem.purchasePrice) < 0 || !skipItem && Number(pItem.purchasePrice) <= 0) {
+          return res.status(400).json({ success: false, error: "Purchase price must be valid" });
+        }
+        if (!skipItem && Number(pItem.salePrice) <= 0) {
+          return res.status(400).json({ success: false, error: "Sale price must be positive" });
         }
       }
       const db2 = readDatabase();
@@ -2415,16 +2420,18 @@ async function startServer() {
         totalAmount,
         paidAmount,
         balanceAmount,
-        paymentStatus
+        paymentStatus,
+        ...isInvoiceOnly ? { invoiceOnly: true } : {}
       };
       db2.purchases.unshift(poRecord);
-      for (const pItem of poRecord.items) {
-        const med = db2.medicines.find((m) => m.id === pItem.medicineId);
-        if (med) {
-          const existingBatch = med.batches.find((b) => b.batchNumber === pItem.batchNumber);
-          let batchId = existingBatch?.id || `bat-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-          const prevQty = existingBatch ? Number(existingBatch.quantity || 0) : 0;
-          if (!pItem.skipStockAddition) {
+      if (!isInvoiceOnly) {
+        for (const pItem of poRecord.items) {
+          if (pItem.skipStockAddition || !pItem.medicineId) continue;
+          const med = db2.medicines.find((m) => m.id === pItem.medicineId);
+          if (med) {
+            const existingBatch = med.batches.find((b) => b.batchNumber === pItem.batchNumber);
+            let batchId = existingBatch?.id || `bat-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+            const prevQty = existingBatch ? Number(existingBatch.quantity || 0) : 0;
             if (existingBatch) {
               existingBatch.quantity += Number(pItem.quantity);
               existingBatch.purchasePrice = Number(pItem.purchasePrice);
@@ -2453,23 +2460,23 @@ async function startServer() {
               med.fixedPurchasePrice = Number(pItem.purchasePrice);
             }
             med.totalQuantity = med.batches.reduce((sum, b) => sum + Number(b.quantity || 0), 0);
+            db2.stockTransactions.unshift({
+              id: `stx-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+              storeId: DEFAULT_STORE_ID2,
+              medicineId: med.id,
+              medicineName: med.name,
+              batchId,
+              batchNumber: pItem.batchNumber,
+              type: "purchase",
+              quantityChange: Number(pItem.quantity),
+              previousQuantity: prevQty,
+              newQuantity: prevQty + Number(pItem.quantity),
+              referenceId: poRecord.id,
+              createdBy: poRecord.createdBy,
+              createdByName: poRecord.receivedBy || actor?.fullName || "Store Owner",
+              timestamp: (/* @__PURE__ */ new Date()).toISOString()
+            });
           }
-          db2.stockTransactions.unshift({
-            id: `stx-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-            storeId: DEFAULT_STORE_ID2,
-            medicineId: med.id,
-            medicineName: med.name,
-            batchId,
-            batchNumber: pItem.batchNumber,
-            type: "purchase",
-            quantityChange: Number(pItem.quantity),
-            previousQuantity: prevQty,
-            newQuantity: pItem.skipStockAddition ? prevQty : prevQty + Number(pItem.quantity),
-            referenceId: poRecord.id,
-            createdBy: poRecord.createdBy,
-            createdByName: poRecord.receivedBy || actor?.fullName || "Store Owner",
-            timestamp: (/* @__PURE__ */ new Date()).toISOString()
-          });
         }
       }
       const sup = db2.suppliers.find((s) => s.id === poRecord.supplierId);

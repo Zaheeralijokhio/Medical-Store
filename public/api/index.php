@@ -2414,20 +2414,22 @@ try {
         ]);
         array_unshift($db['purchases'], $poRecord);
 
-        foreach ($poRecord['items'] as $pItem) {
-            $skipStock = !empty($pItem['skipStockAddition']);
-            foreach ($db['medicines'] as &$med) {
-                if (($med['id'] ?? '') !== ($pItem['medicineId'] ?? '')) continue;
-                $batches = is_array($med['batches'] ?? null) ? $med['batches'] : [];
-                $foundBatchIdx = -1;
-                foreach ($batches as $bIdx => $b) {
-                    if (($b['batchNumber'] ?? '') === ($pItem['batchNumber'] ?? '')) {
-                        $foundBatchIdx = $bIdx;
-                        break;
+        $isInvoiceOnly = !empty($poRecord['invoiceOnly']);
+        if (!$isInvoiceOnly) {
+            foreach ($poRecord['items'] as $pItem) {
+                $skipStock = !empty($pItem['skipStockAddition']) || empty($pItem['medicineId']);
+                if ($skipStock) continue;
+                foreach ($db['medicines'] as &$med) {
+                    if (($med['id'] ?? '') !== ($pItem['medicineId'] ?? '')) continue;
+                    $batches = is_array($med['batches'] ?? null) ? $med['batches'] : [];
+                    $foundBatchIdx = -1;
+                    foreach ($batches as $bIdx => $b) {
+                        if (($b['batchNumber'] ?? '') === ($pItem['batchNumber'] ?? '')) {
+                            $foundBatchIdx = $bIdx;
+                            break;
+                        }
                     }
-                }
-                $batchId = $foundBatchIdx >= 0 ? ($batches[$foundBatchIdx]['id'] ?? '') : ('bat-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4));
-                if (!$skipStock) {
+                    $batchId = $foundBatchIdx >= 0 ? ($batches[$foundBatchIdx]['id'] ?? '') : ('bat-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4));
                     if ($foundBatchIdx >= 0) {
                         $batches[$foundBatchIdx]['quantity'] = (float)($batches[$foundBatchIdx]['quantity'] ?? 0) + (float)($pItem['quantity'] ?? 0);
                         $batches[$foundBatchIdx]['purchasePrice'] = (float)($pItem['purchasePrice'] ?? $batches[$foundBatchIdx]['purchasePrice']);
@@ -2460,21 +2462,21 @@ try {
                     $newTotal = 0;
                     foreach ($batches as $b) $newTotal += (float)($b['quantity'] ?? 0);
                     $med['totalQuantity'] = $newTotal;
-                }
 
-                array_unshift($db['stockTransactions'], [
-                    'id' => 'stx-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4),
-                    'storeId' => DEFAULT_STORE_ID,
-                    'medicineId' => $med['id'],
-                    'batchId' => $batchId,
-                    'type' => 'purchase',
-                    'quantityChange' => (float)($pItem['quantity'] ?? 0),
-                    'referenceId' => $poId,
-                    'createdBy' => $poRecord['createdBy'],
-                    'timestamp' => gmdate('c'),
-                ]);
+                    array_unshift($db['stockTransactions'], [
+                        'id' => 'stx-' . round(microtime(true) * 1000) . '-' . substr(md5((string)mt_rand()), 0, 4),
+                        'storeId' => DEFAULT_STORE_ID,
+                        'medicineId' => $med['id'],
+                        'batchId' => $batchId,
+                        'type' => 'purchase',
+                        'quantityChange' => (float)($pItem['quantity'] ?? 0),
+                        'referenceId' => $poId,
+                        'createdBy' => $poRecord['createdBy'],
+                        'timestamp' => gmdate('c'),
+                    ]);
+                }
+                unset($med);
             }
-            unset($med);
         }
 
         if (!empty($poRecord['supplierId'])) {

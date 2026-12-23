@@ -2689,91 +2689,102 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       purchaseNumber,
     };
 
-    // Update or add batches to medicines
-    const currentMeds = medicinesRef.current.length > 0 ? medicinesRef.current : medicines;
-    const nextMedicinesAfterPurchase = currentMeds.map(med => {
-      const purchaseItemsForMed = purchaseData.items.filter(
-        i => i.medicineId === med.id && !(i as any).skipStockAddition
-      );
-      if (purchaseItemsForMed.length === 0) return med;
+    const isInvoiceOnly =
+      Boolean(purchaseData.invoiceOnly) ||
+      purchaseData.items.every(i => Boolean(i.skipStockAddition) || !i.medicineId);
 
-      let updatedBatches = [...(med.batches || [])];
-      let nextFixedSale = med.fixedSalePrice;
-      let nextFixedCost = med.fixedPurchasePrice;
+    // Update or add batches to medicines only when NOT invoice-only
+    if (!isInvoiceOnly) {
+      const currentMeds = medicinesRef.current.length > 0 ? medicinesRef.current : medicines;
+      const nextMedicinesAfterPurchase = currentMeds.map(med => {
+        const purchaseItemsForMed = purchaseData.items.filter(
+          i => i.medicineId === med.id && !i.skipStockAddition
+        );
+        if (purchaseItemsForMed.length === 0) return med;
 
-      for (const pItem of purchaseItemsForMed) {
-        const existingBatchIndex = updatedBatches.findIndex(b => b.batchNumber === pItem.batchNumber);
-        if (pItem.salePrice && Number(pItem.salePrice) > 0) {
-          nextFixedSale = Number(pItem.salePrice);
+        let updatedBatches = [...(med.batches || [])];
+        let nextFixedSale = med.fixedSalePrice;
+        let nextFixedCost = med.fixedPurchasePrice;
+
+        for (const pItem of purchaseItemsForMed) {
+          const existingBatchIndex = updatedBatches.findIndex(b => b.batchNumber === pItem.batchNumber);
+          if (pItem.salePrice && Number(pItem.salePrice) > 0) {
+            nextFixedSale = Number(pItem.salePrice);
+          }
+          if (pItem.purchasePrice !== undefined) {
+            nextFixedCost = Number(pItem.purchasePrice);
+          }
+
+          if (existingBatchIndex >= 0) {
+            const existing = updatedBatches[existingBatchIndex];
+            updatedBatches[existingBatchIndex] = {
+              ...existing,
+              quantity: existing.quantity + pItem.quantity,
+              purchasePrice: pItem.purchasePrice,
+              salePrice: pItem.salePrice,
+              expiryDate: pItem.expiryDate || existing.expiryDate,
+              mfgDate: pItem.mfgDate || existing.mfgDate,
+            };
+          } else {
+            updatedBatches.push({
+              id: `bat-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+              medicineId: med.id,
+              batchNumber: pItem.batchNumber,
+              purchasePrice: pItem.purchasePrice,
+              salePrice: pItem.salePrice,
+              wholesalePrice: pItem.salePrice * 0.9,
+              quantity: pItem.quantity,
+              initialQuantity: pItem.quantity,
+              mfgDate: pItem.mfgDate,
+              expiryDate: pItem.expiryDate,
+              supplierId: purchaseData.supplierId,
+              supplierName: purchaseData.supplierName,
+              receivedDate: purchaseData.purchaseDate,
+            });
+          }
         }
-        if (pItem.purchasePrice !== undefined) {
-          nextFixedCost = Number(pItem.purchasePrice);
-        }
 
-        if (existingBatchIndex >= 0) {
-          const existing = updatedBatches[existingBatchIndex];
-          updatedBatches[existingBatchIndex] = {
-            ...existing,
-            quantity: existing.quantity + pItem.quantity,
-            purchasePrice: pItem.purchasePrice,
-            salePrice: pItem.salePrice,
-            expiryDate: pItem.expiryDate || existing.expiryDate,
-            mfgDate: pItem.mfgDate || existing.mfgDate,
-          };
-        } else {
-          updatedBatches.push({
-            id: `bat-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-            medicineId: med.id,
-            batchNumber: pItem.batchNumber,
-            purchasePrice: pItem.purchasePrice,
-            salePrice: pItem.salePrice,
-            wholesalePrice: pItem.salePrice * 0.9,
-            quantity: pItem.quantity,
-            initialQuantity: pItem.quantity,
-            mfgDate: pItem.mfgDate,
-            expiryDate: pItem.expiryDate,
-            supplierId: purchaseData.supplierId,
-            supplierName: purchaseData.supplierName,
-            receivedDate: purchaseData.purchaseDate,
-          });
-        }
-      }
-
-      const newTotalQty = updatedBatches.reduce((acc, b) => acc + b.quantity, 0);
-      return {
-        ...med,
-        fixedSalePrice: nextFixedSale,
-        fixedPurchasePrice: nextFixedCost,
-        batches: updatedBatches,
-        totalQuantity: newTotalQty,
-      };
-    });
-    medicinesRef.current = nextMedicinesAfterPurchase;
-    setMedicines(nextMedicinesAfterPurchase);
-    try {
-      localStorage.setItem('pharmacare_medicines', JSON.stringify(nextMedicinesAfterPurchase));
-    } catch {}
-
-    // Update Supplier ledger
-    setSuppliers(prev =>
-      prev.map(sup => {
-        if (sup.id !== purchaseData.supplierId) return sup;
-        const totalPurchases = sup.totalPurchases + purchaseData.totalAmount;
-        const totalPaid = sup.totalPaid + purchaseData.paidAmount;
-        const outstandingBalance = totalPurchases - totalPaid;
+        const newTotalQty = updatedBatches.reduce((acc, b) => acc + b.quantity, 0);
         return {
-          ...sup,
-          totalPurchases,
-          totalPaid,
-          outstandingBalance,
+          ...med,
+          fixedSalePrice: nextFixedSale,
+          fixedPurchasePrice: nextFixedCost,
+          batches: updatedBatches,
+          totalQuantity: newTotalQty,
         };
-      })
-    );
+      });
+      medicinesRef.current = nextMedicinesAfterPurchase;
+      setMedicines(nextMedicinesAfterPurchase);
+      try {
+        localStorage.setItem('pharmacare_medicines', JSON.stringify(nextMedicinesAfterPurchase));
+      } catch {}
+    }
+
+    // Update Supplier ledger (only if matching supplier exists)
+    if (purchaseData.supplierId) {
+      setSuppliers(prev =>
+        prev.map(sup => {
+          if (sup.id !== purchaseData.supplierId) return sup;
+          const totalPurchases = sup.totalPurchases + purchaseData.totalAmount;
+          const totalPaid = sup.totalPaid + purchaseData.paidAmount;
+          const outstandingBalance = totalPurchases - totalPaid;
+          return {
+            ...sup,
+            totalPurchases,
+            totalPaid,
+            outstandingBalance,
+          };
+        })
+      );
+    }
 
     const ver = markLocalDirty();
     const nextPurchases = [newPurchase, ...currentPurchases];
     purchasesRef.current = nextPurchases;
     setPurchases(nextPurchases);
+    try {
+      localStorage.setItem('pharmacare_purchases', JSON.stringify(nextPurchases));
+    } catch {}
 
     // Send to server
     if (isOnline) {
@@ -2793,14 +2804,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     logActivity(
       'PURCHASE_CREATED',
-      `Recorded purchase order ${purchaseNumber} from ${purchaseData.supplierName} for Rs. ${purchaseData.totalAmount}`,
-      { purchaseNumber, totalAmount: purchaseData.totalAmount }
+      isInvoiceOnly
+        ? `Recorded supplier invoice ${purchaseData.invoiceNumber || purchaseNumber} (${purchaseNumber}) from ${purchaseData.supplierName} for Rs. ${purchaseData.totalAmount} (invoice-only, catalogue unchanged)`
+        : `Recorded purchase order ${purchaseNumber} from ${purchaseData.supplierName} for Rs. ${purchaseData.totalAmount}`,
+      { purchaseNumber, totalAmount: purchaseData.totalAmount, invoiceOnly: isInvoiceOnly }
     );
 
     addNotification(
       'purchase_recorded',
-      `New Stock Purchase Recorded`,
-      `Order ${purchaseNumber} (Rs. ${purchaseData.totalAmount}) received from ${purchaseData.supplierName}. Inventory increased.`,
+      isInvoiceOnly ? 'Supplier Invoice Recorded' : 'New Stock Purchase Recorded',
+      isInvoiceOnly
+        ? `Invoice ${purchaseData.invoiceNumber || purchaseNumber} (Rs. ${purchaseData.totalAmount}) saved from ${purchaseData.supplierName}. Medicine catalogue was not changed.`
+        : `Order ${purchaseNumber} (Rs. ${purchaseData.totalAmount}) received from ${purchaseData.supplierName}. Inventory increased.`,
       'success',
       newPurchase.id
     );

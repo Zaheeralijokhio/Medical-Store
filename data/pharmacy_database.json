@@ -174,8 +174,8 @@
       },
       "storeId": "store-1",
       "createdBy": "usr-owner-1",
-      "passwordHash": "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918",
-      "lastLogin": "2026-12-15T10:39:00.412Z"
+      "lastLogin": "2026-12-15T10:39:00.412Z",
+      "passwordHash": "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918"
     }
   ],
   "stores": [
@@ -576,77 +576,77 @@
       "storeId": "store-1",
       "name": "Analgesics & Antipyretics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-15T10:39:00.412Z"
+      "createdAt": "2026-12-23T08:45:00.393Z"
     },
     {
       "id": "cat-2",
       "storeId": "store-1",
       "name": "Antibiotics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-15T10:39:00.412Z"
+      "createdAt": "2026-12-23T08:45:00.393Z"
     },
     {
       "id": "cat-3",
       "storeId": "store-1",
       "name": "Gastrointestinal",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-15T10:39:00.412Z"
+      "createdAt": "2026-12-23T08:45:00.393Z"
     },
     {
       "id": "cat-4",
       "storeId": "store-1",
       "name": "Antihistamines & Respiratory",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-15T10:39:00.412Z"
+      "createdAt": "2026-12-23T08:45:00.393Z"
     },
     {
       "id": "cat-5",
       "storeId": "store-1",
       "name": "Cardiovascular & Hypertension",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-15T10:39:00.412Z"
+      "createdAt": "2026-12-23T08:45:00.393Z"
     },
     {
       "id": "cat-6",
       "storeId": "store-1",
       "name": "Antidiabetics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-15T10:39:00.412Z"
+      "createdAt": "2026-12-23T08:45:00.393Z"
     },
     {
       "id": "cat-7",
       "storeId": "store-1",
       "name": "Vitamins & Supplements",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-15T10:39:00.412Z"
+      "createdAt": "2026-12-23T08:45:00.393Z"
     },
     {
       "id": "cat-8",
       "storeId": "store-1",
       "name": "Dermatological",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-15T10:39:00.412Z"
+      "createdAt": "2026-12-23T08:45:00.393Z"
     },
     {
       "id": "cat-9",
       "storeId": "store-1",
       "name": "Surgical & First Aid",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-15T10:39:00.412Z"
+      "createdAt": "2026-12-23T08:45:00.393Z"
     },
     {
       "id": "cat-10",
       "storeId": "store-1",
       "name": "Syrup",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-15T10:39:00.412Z"
+      "createdAt": "2026-12-23T08:45:00.393Z"
     }
   ],
   "deletedIds": [
     "pay2-e2e-1796815795170"
   ],
   "adjustments": [],
-  "lastUpdated": "2026-12-15T10:39:00.412Z",
+  "lastUpdated": "2026-12-23T08:45:00.393Z",
   "saleReturns": [
     {
       "id": "ret-credit-1796815795249",
@@ -724,8 +724,8 @@
       },
       "storeId": "store-1",
       "createdBy": "usr-owner-1",
-      "passwordHash": "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918",
-      "lastLogin": "2026-12-15T10:39:00.412Z"
+      "lastLogin": "2026-12-15T10:39:00.412Z",
+      "passwordHash": "8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918"
     }
   ],
   "notifications": [],

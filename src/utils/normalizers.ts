@@ -225,6 +225,7 @@ export function normalizePurchase(raw: any): Purchase | null {
         expiryDate: String(i.expiryDate || ''),
         total: computedTotal,
         totalCost: computedTotal,
+        ...(i.skipStockAddition ? { skipStockAddition: true } : {}),
       };
     });
 
@@ -242,7 +243,9 @@ export function normalizePurchase(raw: any): Purchase | null {
     balanceAmount: Number(raw.balanceAmount ?? raw.balanceDue ?? 0),
     paymentStatus: raw.paymentStatus || 'Paid',
     paymentMethod: raw.paymentMethod || 'Cash',
+    notes: raw.notes ? String(raw.notes) : '',
     receivedBy: String(raw.receivedBy || 'Store Staff'),
+    ...(raw.invoiceOnly ? { invoiceOnly: true } : {}),
   };
 }
 
