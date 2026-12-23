@@ -2810,6 +2810,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           if (res.ok) {
             ackDedicatedMutation(ver);
             broadcastFullRefresh();
+          } else {
+            pullLatestDatabaseState(true);
           }
         })
         .catch(() => {});
@@ -2837,14 +2839,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const recordPurchasePayment = (purchaseId: string, amount: number) => {
-    const targetPurchase = purchases.find(p => p.id === purchaseId);
+    const currentPurchases = purchasesRef.current.length > 0 ? purchasesRef.current : purchases;
+    const targetPurchase = currentPurchases.find(p => p.id === purchaseId);
     const actualPay = targetPurchase
       ? Math.max(0, Math.min(amount, Number(targetPurchase.balanceAmount || 0)))
       : Math.max(0, amount);
     if (actualPay <= 0) return;
 
     const ver = markLocalDirty();
-    const isInvoiceOnly = Boolean(targetPurchase?.invoiceOnly);
+    const isInvoiceOnly =
+      Boolean(targetPurchase?.invoiceOnly) ||
+      !Array.isArray(targetPurchase?.items) ||
+      targetPurchase.items.length === 0;
     const targetSupplierId = isInvoiceOnly ? '' : (targetPurchase?.supplierId || '');
 
     setPurchases(prev => {
@@ -2884,18 +2890,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       );
     }
 
-    fetch(`/api/purchase/${encodeURIComponent(purchaseId)}/payment`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ amount: actualPay }),
-    })
-      .then(res => {
-        if (res.ok) {
-          ackDedicatedMutation(ver);
-          broadcastFullRefresh();
-        }
+    if (isOnline) {
+      fetch(`/api/purchase/${encodeURIComponent(purchaseId)}/payment`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ amount: actualPay }),
       })
-      .catch(() => {});
+        .then(res => {
+          if (res.ok) {
+            ackDedicatedMutation(ver);
+            broadcastFullRefresh();
+          } else {
+            pullLatestDatabaseState(true);
+          }
+        })
+        .catch(() => {});
+    }
 
     logActivity('PAYMENT_RECORDED', `Paid Rs. ${actualPay} for Purchase ID ${purchaseId}`);
   };
@@ -2966,28 +2976,30 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       localStorage.setItem('pharmacare_purchases', JSON.stringify(nextPurchases));
     } catch {}
 
-    fetch(`/api/purchase/${encodeURIComponent(purchaseId)}`, {
-      method: 'PUT',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({
-        supplierName: cleanSupplier,
-        invoiceNumber: cleanInvoiceNo,
-        purchaseDate: cleanDate,
-        totalAmount,
-        paidAmount,
-        paymentMethod: updates.paymentMethod,
-        notes: cleanNotes,
-      }),
-    })
-      .then(res => {
-        if (res.ok) {
-          ackDedicatedMutation(ver);
-          broadcastFullRefresh();
-        } else {
-          pullLatestDatabaseState(true);
-        }
+    if (isOnline) {
+      fetch(`/api/purchase/${encodeURIComponent(purchaseId)}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          supplierName: cleanSupplier,
+          invoiceNumber: cleanInvoiceNo,
+          purchaseDate: cleanDate,
+          totalAmount,
+          paidAmount,
+          paymentMethod: updates.paymentMethod,
+          notes: cleanNotes,
+        }),
       })
-      .catch(() => {});
+        .then(res => {
+          if (res.ok) {
+            ackDedicatedMutation(ver);
+            broadcastFullRefresh();
+          } else {
+            pullLatestDatabaseState(true);
+          }
+        })
+        .catch(() => {});
+    }
 
     logActivity(
       'PURCHASE_UPDATED',
@@ -3027,19 +3039,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       localStorage.setItem('pharmacare_purchases', JSON.stringify(nextPurchases));
     } catch {}
 
-    fetch(`/api/purchase/${encodeURIComponent(purchaseId)}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders(),
-    })
-      .then(res => {
-        if (res.ok) {
-          ackDedicatedMutation(ver);
-          broadcastFullRefresh();
-        } else {
-          pullLatestDatabaseState(true);
-        }
+    if (isOnline) {
+      fetch(`/api/purchase/${encodeURIComponent(purchaseId)}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
       })
-      .catch(() => {});
+        .then(res => {
+          if (res.ok) {
+            ackDedicatedMutation(ver);
+            broadcastFullRefresh();
+          } else {
+            pullLatestDatabaseState(true);
+          }
+        })
+        .catch(() => {});
+    }
 
     logActivity(
       'PURCHASE_DELETED',

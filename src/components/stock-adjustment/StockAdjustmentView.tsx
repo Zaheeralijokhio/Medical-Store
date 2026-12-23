@@ -206,7 +206,7 @@ export const StockAdjustmentView: React.FC = () => {
                 </div>
                 <div className="text-right">
                   <span className="text-[10px] text-slate-400 block">Type</span>
-                  <strong className="uppercase text-[10px] text-slate-700">{log.adjustmentType.replace('_', ' ')}</strong>
+                  <strong className="uppercase text-[10px] text-slate-700">{(log.adjustmentType || 'correction').replace(/_/g, ' ')}</strong>
                 </div>
               </div>
 
@@ -295,7 +295,7 @@ export const StockAdjustmentView: React.FC = () => {
                     </td>
                     <td className="py-3 px-3">
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 uppercase">
-                        {log.adjustmentType.replace('_', ' ')}
+                        {(log.adjustmentType || 'correction').replace(/_/g, ' ')}
                       </span>
                     </td>
                     <td className="py-3 px-3 text-slate-700 max-w-xs">

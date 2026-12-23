@@ -290,6 +290,33 @@
   },
   "auditLogs": [
     {
+      "id": "log-1798022392966",
+      "action": "PURCHASE_DELETED",
+      "description": "Admin deleted supplier invoice #INV-CHK-1A (Updated Pharma)",
+      "userId": "usr-owner-1",
+      "userName": "Dr. Abdul Rehman (Owner)",
+      "userRole": "admin",
+      "timestamp": "2026-12-23T10:39:52.966Z"
+    },
+    {
+      "id": "log-1798022392956",
+      "action": "PURCHASE_UPDATED",
+      "description": "Admin updated supplier invoice #INV-CHK-1A (Updated Pharma) — Rs. 1200",
+      "userId": "usr-owner-1",
+      "userName": "Dr. Abdul Rehman (Owner)",
+      "userRole": "admin",
+      "timestamp": "2026-12-23T10:39:52.956Z"
+    },
+    {
+      "id": "log-1798022392922",
+      "action": "PURCHASE_RECORDED",
+      "description": "Received PO PO-TEST-1 from Check Pharma (Rs. 1000)",
+      "userId": "usr-owner-1",
+      "userName": "Admin",
+      "userRole": "admin",
+      "timestamp": "2026-12-23T10:39:52.922Z"
+    },
+    {
       "id": "log-1796815795252",
       "action": "SALE_RETURN",
       "userId": "staff-e2e",
@@ -576,77 +603,78 @@
       "storeId": "store-1",
       "name": "Analgesics & Antipyretics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-23T08:45:00.393Z"
+      "createdAt": "2026-12-23T10:39:52.966Z"
     },
     {
       "id": "cat-2",
       "storeId": "store-1",
       "name": "Antibiotics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-23T08:45:00.393Z"
+      "createdAt": "2026-12-23T10:39:52.966Z"
     },
     {
       "id": "cat-3",
       "storeId": "store-1",
       "name": "Gastrointestinal",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-23T08:45:00.393Z"
+      "createdAt": "2026-12-23T10:39:52.966Z"
     },
     {
       "id": "cat-4",
       "storeId": "store-1",
       "name": "Antihistamines & Respiratory",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-23T08:45:00.393Z"
+      "createdAt": "2026-12-23T10:39:52.966Z"
     },
     {
       "id": "cat-5",
       "storeId": "store-1",
       "name": "Cardiovascular & Hypertension",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-23T08:45:00.393Z"
+      "createdAt": "2026-12-23T10:39:52.966Z"
     },
     {
       "id": "cat-6",
       "storeId": "store-1",
       "name": "Antidiabetics",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-23T08:45:00.393Z"
+      "createdAt": "2026-12-23T10:39:52.966Z"
     },
     {
       "id": "cat-7",
       "storeId": "store-1",
       "name": "Vitamins & Supplements",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-23T08:45:00.393Z"
+      "createdAt": "2026-12-23T10:39:52.966Z"
     },
     {
       "id": "cat-8",
       "storeId": "store-1",
       "name": "Dermatological",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-23T08:45:00.393Z"
+      "createdAt": "2026-12-23T10:39:52.966Z"
     },
     {
       "id": "cat-9",
       "storeId": "store-1",
       "name": "Surgical & First Aid",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-23T08:45:00.393Z"
+      "createdAt": "2026-12-23T10:39:52.966Z"
     },
     {
       "id": "cat-10",
       "storeId": "store-1",
       "name": "Syrup",
       "createdBy": "usr-owner-1",
-      "createdAt": "2026-12-23T08:45:00.393Z"
+      "createdAt": "2026-12-23T10:39:52.966Z"
     }
   ],
   "deletedIds": [
-    "pay2-e2e-1796815795170"
+    "pay2-e2e-1796815795170",
+    "pur-check-1799999999"
   ],
   "adjustments": [],
-  "lastUpdated": "2026-12-23T08:45:00.393Z",
+  "lastUpdated": "2026-12-23T10:39:52.966Z",
   "saleReturns": [
     {
       "id": "ret-credit-1796815795249",

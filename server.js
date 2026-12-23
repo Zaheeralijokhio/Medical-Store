@@ -2568,6 +2568,97 @@ async function startServer() {
       res.status(500).json({ success: false, error: err.message });
     }
   });
+  app.put("/api/purchase/:id", (req, res) => {
+    try {
+      const { id } = req.params;
+      const db2 = readDatabase();
+      const actor = getActorFromReq(req, db2);
+      const isAdminActor = actor ? actor.role === "admin" || actor.id === "usr-owner-1" : String(req.headers["x-user-id"] || "").trim() === "usr-owner-1";
+      if (!isAdminActor) {
+        return res.status(403).json({ success: false, error: "Unauthorized: Only Admin can edit supplier invoices." });
+      }
+      const targetIdx = db2.purchases.findIndex((p) => p && p.id === id);
+      if (targetIdx < 0) {
+        return res.status(404).json({ success: false, error: "Invoice record not found" });
+      }
+      const target = db2.purchases[targetIdx];
+      const nextSupplier = String(req.body?.supplierName ?? target.supplierName ?? "").trim();
+      const nextInvNo = String(req.body?.invoiceNumber ?? target.invoiceNumber ?? "").trim();
+      const nextDate = String(req.body?.purchaseDate ?? target.purchaseDate ?? "").trim();
+      const nextTotal = Number(Math.max(0, Number(req.body?.totalAmount ?? target.totalAmount ?? 0)).toFixed(2));
+      const nextPaidRaw = Number(Math.max(0, Number(req.body?.paidAmount ?? target.paidAmount ?? 0)).toFixed(2));
+      const nextPaid = Number(Math.min(nextTotal, nextPaidRaw).toFixed(2));
+      const nextBalance = Number(Math.max(0, nextTotal - nextPaid).toFixed(2));
+      if (!nextSupplier) return res.status(400).json({ success: false, error: "Supplier / Vendor name is required" });
+      if (!nextInvNo) return res.status(400).json({ success: false, error: "Invoice / Bill number is required" });
+      if (!Number.isFinite(nextTotal) || nextTotal <= 0) {
+        return res.status(400).json({ success: false, error: "Total invoice bill amount must be greater than 0" });
+      }
+      const nextStatus = nextBalance <= 0.01 ? "Paid" : nextPaid > 0 ? "Partial" : "Pending";
+      const nextMethod = String(req.body?.paymentMethod ?? target.paymentMethod ?? "Cash").trim() || "Cash";
+      const nextNotes = req.body?.notes !== void 0 ? String(req.body.notes).trim() : String(target.notes || "");
+      const isStandalone = Boolean(target.invoiceOnly) || !Array.isArray(target.items) || target.items.length === 0;
+      const updated = {
+        ...target,
+        supplierId: isStandalone ? "" : target.supplierId,
+        supplierName: nextSupplier,
+        invoiceNumber: nextInvNo,
+        purchaseDate: nextDate || target.purchaseDate,
+        totalAmount: nextTotal,
+        paidAmount: nextPaid,
+        balanceAmount: nextBalance,
+        paymentStatus: nextStatus,
+        paymentMethod: nextMethod,
+        notes: nextNotes,
+        ...isStandalone ? { invoiceOnly: true } : {}
+      };
+      db2.purchases[targetIdx] = updated;
+      db2.auditLogs.unshift({
+        id: `log-${Date.now()}`,
+        action: "PURCHASE_UPDATED",
+        description: `Admin updated supplier invoice #${nextInvNo} (${nextSupplier}) \u2014 Rs. ${nextTotal}`,
+        userId: actor?.id || "usr-owner-1",
+        userName: actor?.fullName || "Store Owner",
+        userRole: "admin",
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      const saved = writeDatabase(db2, "PURCHASE_UPDATED");
+      res.json({ success: true, purchase: updated, data: saved });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+  app.delete("/api/purchase/:id", (req, res) => {
+    try {
+      const { id } = req.params;
+      const db2 = readDatabase();
+      const actor = getActorFromReq(req, db2);
+      const isAdminActor = actor ? actor.role === "admin" || actor.id === "usr-owner-1" : String(req.headers["x-user-id"] || "").trim() === "usr-owner-1";
+      if (!isAdminActor) {
+        return res.status(403).json({ success: false, error: "Unauthorized: Only Admin can delete supplier invoices." });
+      }
+      const target = db2.purchases.find((p) => p && p.id === id);
+      if (!target) {
+        return res.status(404).json({ success: false, error: "Invoice record not found" });
+      }
+      if (!Array.isArray(db2.deletedIds)) db2.deletedIds = [];
+      if (!db2.deletedIds.includes(id)) db2.deletedIds.push(id);
+      db2.purchases = db2.purchases.filter((p) => p && p.id !== id);
+      db2.auditLogs.unshift({
+        id: `log-${Date.now()}`,
+        action: "PURCHASE_DELETED",
+        description: `Admin deleted supplier invoice #${target.invoiceNumber || id} (${target.supplierName || ""})`,
+        userId: actor?.id || "usr-owner-1",
+        userName: actor?.fullName || "Store Owner",
+        userRole: "admin",
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      const saved = writeDatabase(db2, "PURCHASE_DELETED");
+      res.json({ success: true, data: saved });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
   app.post("/api/adjustment", (req, res) => {
     try {
       const adj = req.body;

@@ -1946,7 +1946,8 @@ async function startServer() {
       po.balanceAmount = Math.max(0, po.totalAmount - po.paidAmount);
       po.paymentStatus = po.balanceAmount === 0 ? 'Paid' : 'Partial';
 
-      if (!(po as any).invoiceOnly) {
+      const isStandalonePo = Boolean((po as any).invoiceOnly) || !Array.isArray(po.items) || po.items.length === 0;
+      if (!isStandalonePo) {
         const sup = db.suppliers.find(s => s.id === po.supplierId);
         if (sup) {
           sup.totalPaid += actualPay;

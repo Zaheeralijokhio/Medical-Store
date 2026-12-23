@@ -2569,7 +2569,7 @@ try {
         foreach ($db['purchases'] as &$p) {
             if (($p['id'] ?? '') === $poId) {
                 $foundPo = true;
-                $foundInvoiceOnly = !empty($p['invoiceOnly']);
+                $foundInvoiceOnly = !empty($p['invoiceOnly']) || empty($p['items']);
                 $curBal = max(0.0, (float)($p['balanceAmount'] ?? max(0.0, (float)($p['totalAmount'] ?? 0) - (float)($p['paidAmount'] ?? 0))));
                 $actualPay = round(min($amt, $curBal), 2);
                 $p['paidAmount'] = round((float)($p['paidAmount'] ?? 0) + $actualPay, 2);

@@ -224,6 +224,7 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
                 <option value="Bank Transfer">Bank Transfer</option>
                 <option value="Cash">Cash</option>
                 <option value="Card">Corporate Card</option>
+                <option value="JazzCash">JazzCash</option>
                 <option value="EasyPaisa">EasyPaisa</option>
               </select>
             </div>

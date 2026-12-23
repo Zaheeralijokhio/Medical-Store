@@ -32,6 +32,7 @@ export const PurchaseList: React.FC = () => {
   const [selectedPurchaseDetails, setSelectedPurchaseDetails] = useState<Purchase | null>(null);
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [payingPurchaseId, setPayingPurchaseId] = useState<string | null>(null);
+  const [paymentError, setPaymentError] = useState('');
 
   // Edit & Delete modals state (Admin only)
   const [editingPurchase, setEditingPurchase] = useState<Purchase | null>(null);
@@ -91,7 +92,15 @@ export const PurchaseList: React.FC = () => {
   };
 
   const handlePayBalance = (purchase: Purchase) => {
-    if (paymentAmount <= 0) return;
+    setPaymentError('');
+    if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+      setPaymentError('Please enter a payment amount greater than 0.');
+      return;
+    }
+    if (paymentAmount > Number(purchase.balanceAmount || 0) + 0.01) {
+      setPaymentError(`Payment cannot exceed the remaining balance (${formatPKR(purchase.balanceAmount)}).`);
+      return;
+    }
     recordPurchasePayment(purchase.id, paymentAmount);
     setPayingPurchaseId(null);
     setPaymentAmount(0);
@@ -341,6 +350,7 @@ export const PurchaseList: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
+                      setPaymentError('');
                       setPayingPurchaseId(p.id);
                       setPaymentAmount(p.balanceAmount);
                     }}
@@ -454,6 +464,7 @@ export const PurchaseList: React.FC = () => {
                         {p.balanceAmount > 0 && (
                           <button
                             onClick={() => {
+                              setPaymentError('');
                               setPayingPurchaseId(p.id);
                               setPaymentAmount(p.balanceAmount);
                             }}
@@ -503,48 +514,68 @@ export const PurchaseList: React.FC = () => {
       </div>
 
       {/* Pay Balance Modal */}
-      {payingPurchaseId && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-4 sm:p-5 border border-slate-200 shadow-2xl">
-            <h4 className="font-bold text-sm text-slate-900 mb-2">Update Invoice Bill Payment</h4>
-            <p className="text-xs text-slate-500 mb-3 leading-snug">
-              Enter the amount paid toward this invoice bill balance. This only updates this invoice record.
-            </p>
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="font-semibold text-slate-700 block mb-1">Payment Amount (PKR)</label>
-                <input
-                  type="number"
-                  min="1"
-                  step="0.01"
-                  value={paymentAmount}
-                  onChange={e => setPaymentAmount(parseFloat(e.target.value) || 0)}
-                  className="w-full min-h-[44px] px-3 py-2 border border-slate-200 rounded-xl font-mono font-bold text-base sm:text-sm"
-                />
-              </div>
-              <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setPayingPurchaseId(null)}
-                  className="w-full sm:flex-1 min-h-[44px] py-2.5 bg-slate-100 text-slate-600 rounded-xl font-semibold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = purchases.find(p => p.id === payingPurchaseId);
-                    if (target) handlePayBalance(target);
-                  }}
-                  className="w-full sm:flex-1 min-h-[44px] py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl"
-                >
-                  Confirm Payment
-                </button>
+      {payingPurchaseId && (() => {
+        const payingTarget = purchases.find(p => p.id === payingPurchaseId) || null;
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4">
+            <div className="bg-white rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-4 sm:p-5 border border-slate-200 shadow-2xl">
+              <h4 className="font-bold text-sm text-slate-900 mb-2">Update Invoice Bill Payment</h4>
+              <p className="text-xs text-slate-500 mb-3 leading-snug">
+                Enter the amount paid toward this invoice bill balance. This only updates this invoice record.
+              </p>
+              {payingTarget && (
+                <div className="mb-3 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs tabular-nums">
+                  <span className="text-slate-500">Remaining Balance</span>
+                  <strong className="font-mono text-rose-700">{formatPKR(payingTarget.balanceAmount)}</strong>
+                </div>
+              )}
+              {paymentError && (
+                <div className="mb-3 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  {paymentError}
+                </div>
+              )}
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Payment Amount (PKR)</label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    max={payingTarget ? payingTarget.balanceAmount : undefined}
+                    step="0.01"
+                    value={paymentAmount || ''}
+                    onChange={e => {
+                      setPaymentError('');
+                      setPaymentAmount(parseFloat(e.target.value) || 0);
+                    }}
+                    className="w-full min-h-[44px] px-3 py-2 border border-slate-200 rounded-xl font-mono font-bold text-base sm:text-sm"
+                  />
+                </div>
+                <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPaymentError('');
+                      setPayingPurchaseId(null);
+                    }}
+                    className="w-full sm:flex-1 min-h-[44px] py-2.5 bg-slate-100 text-slate-600 rounded-xl font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (payingTarget) handlePayBalance(payingTarget);
+                    }}
+                    className="w-full sm:flex-1 min-h-[44px] py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl"
+                  >
+                    Confirm Payment
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Full Invoice Bill Details Modal */}
       {selectedPurchaseDetails && (
