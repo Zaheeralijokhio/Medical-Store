@@ -13,6 +13,11 @@ import {
   RotateCcw,
   Stethoscope,
   ArrowUpDown,
+  ChevronDown,
+  ChevronRight,
+  Layers,
+  Package,
+  TrendingUp,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
@@ -89,6 +94,8 @@ export const ReportsAnalytics: React.FC = () => {
   const [finPayStatusFilter, setFinPayStatusFilter] = useState<string>('All');
   const [finCategorySearch, setFinCategorySearch] = useState<string>('');
   const [finCategorySort, setFinCategorySort] = useState<'revenue_desc' | 'profit_desc' | 'qty_desc' | 'margin_desc' | 'name_asc'>('revenue_desc');
+  const [finBreakdownMode, setFinBreakdownMode] = useState<'category' | 'item'>('category');
+  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
 
   // Tab 2 (Additional Charges & Services) filters
   const [svcSearch, setSvcSearch] = useState<string>('');
@@ -411,13 +418,27 @@ export const ReportsAnalytics: React.FC = () => {
     weekStartStr,
   ]);
 
-  // Category-Wise Sales & Profit Breakdown inside Tab 1 (supports search + sorting)
-  const categorySalesBreakdown = useMemo(() => {
-    const map = new Map<
+  // Category-Wise & Item-Wise Sales & Profit Breakdown inside Tab 1 (supports search + sorting + expandable rows)
+  const { categorySalesBreakdown, itemSalesBreakdown, breakdownSummary } = useMemo(() => {
+    type ItemAgg = {
+      key: string;
+      medicineId: string;
+      name: string;
+      genericName: string;
+      category: string;
+      medicineType: string;
+      units: number;
+      revenue: number;
+      cogs: number;
+      profit: number;
+    };
+
+    const catMap = new Map<
       string,
-      { category: string; itemsCount: number; units: number; revenue: number; cogs: number; profit: number }
+      { category: string; units: number; revenue: number; cogs: number; profit: number }
     >();
-    const medTrack = new Map<string, Set<string>>();
+    const catItemMap = new Map<string, Map<string, ItemAgg>>();
+    const allItemMap = new Map<string, ItemAgg>();
 
     filteredSalesForFinancial
       .filter(s => s.status !== 'returned')
@@ -426,32 +447,105 @@ export const ReportsAnalytics: React.FC = () => {
           if (!item || !item.medicineId) return;
           const info = medicineLookup.get(item.medicineId);
           const cat = info?.category || 'General Medicine';
-          if (!map.has(cat)) {
-            map.set(cat, { category: cat, itemsCount: 0, units: 0, revenue: 0, cogs: 0, profit: 0 });
-            medTrack.set(cat, new Set());
-          }
-          const entry = map.get(cat)!;
+          const medName = String(item.medicineName || 'Medicine').trim();
+          const itemKey = String(item.medicineId);
           const qty = Number(item.quantity || 0);
           const rev = Number(item.totalAmount || 0);
           const cost = qty * Number(item.purchaseCost || 0);
-          entry.units += qty;
-          entry.revenue += rev;
-          entry.cogs += cost;
-          entry.profit += rev - cost;
-          medTrack.get(cat)!.add(item.medicineId);
+
+          if (!catMap.has(cat)) {
+            catMap.set(cat, { category: cat, units: 0, revenue: 0, cogs: 0, profit: 0 });
+            catItemMap.set(cat, new Map());
+          }
+          const cEntry = catMap.get(cat)!;
+          cEntry.units += qty;
+          cEntry.revenue += rev;
+          cEntry.cogs += cost;
+          cEntry.profit += rev - cost;
+
+          const cItems = catItemMap.get(cat)!;
+          if (!cItems.has(itemKey)) {
+            cItems.set(itemKey, {
+              key: itemKey,
+              medicineId: itemKey,
+              name: medName,
+              genericName: info?.genericName || '',
+              category: cat,
+              medicineType: info?.medicineType || '',
+              units: 0,
+              revenue: 0,
+              cogs: 0,
+              profit: 0,
+            });
+          }
+          const ci = cItems.get(itemKey)!;
+          ci.units += qty;
+          ci.revenue += rev;
+          ci.cogs += cost;
+          ci.profit += rev - cost;
+
+          if (!allItemMap.has(itemKey)) {
+            allItemMap.set(itemKey, {
+              key: itemKey,
+              medicineId: itemKey,
+              name: medName,
+              genericName: info?.genericName || '',
+              category: cat,
+              medicineType: info?.medicineType || '',
+              units: 0,
+              revenue: 0,
+              cogs: 0,
+              profit: 0,
+            });
+          }
+          const ai = allItemMap.get(itemKey)!;
+          ai.units += qty;
+          ai.revenue += rev;
+          ai.cogs += cost;
+          ai.profit += rev - cost;
         });
       });
 
-    const totalCatRev = Array.from(map.values()).reduce((s, r) => s + r.revenue, 0);
+    const totalAllRev = Array.from(catMap.values()).reduce((s, r) => s + r.revenue, 0);
+    const totalAllUnits = Array.from(catMap.values()).reduce((s, r) => s + r.units, 0);
+    const totalAllCogs = Array.from(catMap.values()).reduce((s, r) => s + r.cogs, 0);
+    const totalAllProfit = Array.from(catMap.values()).reduce((s, r) => s + r.profit, 0);
     const q = finCategorySearch.trim().toLowerCase();
 
-    const rows = Array.from(map.values())
+    const sortByKey = <T extends { revenue: number; profit: number; units: number; marginPct: number }>(
+      arr: T[],
+      getName: (x: T) => string
+    ) => {
+      arr.sort((a, b) => {
+        if (finCategorySort === 'profit_desc') return b.profit - a.profit;
+        if (finCategorySort === 'qty_desc') return b.units - a.units;
+        if (finCategorySort === 'margin_desc') return b.marginPct - a.marginPct;
+        if (finCategorySort === 'name_asc') return getName(a).localeCompare(getName(b));
+        return b.revenue - a.revenue;
+      });
+      return arr;
+    };
+
+    const categories = Array.from(catMap.values())
       .map(r => {
         const marginPct = r.revenue > 0 ? (r.profit / r.revenue) * 100 : 0;
-        const sharePct = totalCatRev > 0 ? (r.revenue / totalCatRev) * 100 : 0;
+        const sharePct = totalAllRev > 0 ? (r.revenue / totalAllRev) * 100 : 0;
+        const nestedItems = sortByKey(
+          Array.from(catItemMap.get(r.category)?.values() || []).map(it => ({
+            ...it,
+            revenue: Number(it.revenue.toFixed(2)),
+            cogs: Number(it.cogs.toFixed(2)),
+            profit: Number(it.profit.toFixed(2)),
+            avgPrice: it.units > 0 ? Number((it.revenue / it.units).toFixed(2)) : 0,
+            marginPct: it.revenue > 0 ? (it.profit / it.revenue) * 100 : 0,
+            shareInCatPct: r.revenue > 0 ? (it.revenue / r.revenue) * 100 : 0,
+          })),
+          x => x.name
+        );
         return {
           ...r,
-          itemsCount: medTrack.get(r.category)?.size || 0,
+          itemsCount: nestedItems.length,
+          items: nestedItems,
           revenue: Number(r.revenue.toFixed(2)),
           cogs: Number(r.cogs.toFixed(2)),
           profit: Number(r.profit.toFixed(2)),
@@ -459,17 +553,45 @@ export const ReportsAnalytics: React.FC = () => {
           sharePct,
         };
       })
-      .filter(r => !q || r.category.toLowerCase().includes(q));
+      .filter(r => !q || r.category.toLowerCase().includes(q) || r.items.some(i => i.name.toLowerCase().includes(q) || i.genericName.toLowerCase().includes(q)));
 
-    rows.sort((a, b) => {
-      if (finCategorySort === 'profit_desc') return b.profit - a.profit;
-      if (finCategorySort === 'qty_desc') return b.units - a.units;
-      if (finCategorySort === 'margin_desc') return b.marginPct - a.marginPct;
-      if (finCategorySort === 'name_asc') return a.category.localeCompare(b.category);
-      return b.revenue - a.revenue;
-    });
+    sortByKey(categories, x => x.category);
 
-    return rows;
+    const items = Array.from(allItemMap.values())
+      .map(it => ({
+        ...it,
+        revenue: Number(it.revenue.toFixed(2)),
+        cogs: Number(it.cogs.toFixed(2)),
+        profit: Number(it.profit.toFixed(2)),
+        avgPrice: it.units > 0 ? Number((it.revenue / it.units).toFixed(2)) : 0,
+        marginPct: it.revenue > 0 ? (it.profit / it.revenue) * 100 : 0,
+        sharePct: totalAllRev > 0 ? (it.revenue / totalAllRev) * 100 : 0,
+      }))
+      .filter(
+        it =>
+          !q ||
+          it.name.toLowerCase().includes(q) ||
+          it.genericName.toLowerCase().includes(q) ||
+          it.category.toLowerCase().includes(q)
+      );
+
+    sortByKey(items, x => x.name);
+
+    return {
+      categorySalesBreakdown: categories,
+      itemSalesBreakdown: items,
+      breakdownSummary: {
+        totalCategories: catMap.size,
+        totalItems: allItemMap.size,
+        totalUnits: totalAllUnits,
+        totalRevenue: Number(totalAllRev.toFixed(2)),
+        totalCogs: Number(totalAllCogs.toFixed(2)),
+        totalProfit: Number(totalAllProfit.toFixed(2)),
+        avgMarginPct: totalAllRev > 0 ? (totalAllProfit / totalAllRev) * 100 : 0,
+        topCategory: categories[0] || null,
+        topItem: items[0] || null,
+      },
+    };
   }, [filteredSalesForFinancial, medicineLookup, finCategorySearch, finCategorySort]);
 
   // Additional Charges Category Breakdown & Detailed Entries for the Selected Period (Collected + Filterable)
@@ -1376,115 +1498,688 @@ export const ReportsAnalytics: React.FC = () => {
             </div>
           </div>
 
-          {/* Category-Wise Medicine Sales & Margin Analysis */}
-          <div className="pro-card overflow-hidden">
-            <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div>
-                <h4 className="font-bold text-slate-900 text-sm">
-                  Category-Wise Medicine Sales &amp; Margin Breakdown ({categorySalesBreakdown.length})
-                </h4>
-                <p className="text-xs text-slate-500">
-                  Compare sales volume, COGS, and profit contribution across medicine categories
-                </p>
-              </div>
-              <div className="flex flex-col xs:flex-row sm:flex-wrap items-stretch xs:items-center gap-2 w-full sm:w-auto">
-                <div className="relative flex-1 sm:flex-initial">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-3" />
-                  <input
-                    type="text"
-                    value={finCategorySearch}
-                    onChange={e => setFinCategorySearch(e.target.value)}
-                    placeholder="Filter category..."
-                    className="w-full sm:w-44 pl-8 pr-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[38px]"
-                  />
-                </div>
-                <select
-                  value={finCategorySort}
-                  onChange={e => setFinCategorySort(e.target.value as any)}
-                  aria-label="Sort categories"
-                  className="w-full xs:w-auto min-h-[38px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
-                >
-                  <option value="revenue_desc">Sort: Revenue High</option>
-                  <option value="profit_desc">Sort: Profit High</option>
-                  <option value="qty_desc">Sort: Units High</option>
-                  <option value="margin_desc">Sort: Margin % High</option>
-                  <option value="name_asc">Sort: Category (A–Z)</option>
-                </select>
-              </div>
-            </div>
-            {categorySalesBreakdown.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400">
-                No category sales found matching the selected filters.
-              </div>
-            ) : (
-              <>
-                {/* Mobile Category Cards (<768px) */}
-                <div className="md:hidden divide-y divide-slate-100">
-                  {categorySalesBreakdown.map(cat => (
-                    <div key={cat.category} className="p-3.5 space-y-2 text-xs">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-bold text-slate-900 text-sm break-words">{cat.category}</p>
-                          <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                            {cat.itemsCount} item{cat.itemsCount !== 1 ? 's' : ''} · {cat.units} units · {cat.sharePct.toFixed(1)}% share
-                          </p>
-                        </div>
-                        <span className="px-2 py-0.5 rounded-full bg-teal-50 text-[#0F766E] border border-teal-200 font-mono font-bold text-[10px] shrink-0 tabular-nums">
-                          {cat.marginPct.toFixed(1)}% Margin
+          {/* Category-Wise & Item-Wise Medicine Sales & Margin Analysis */}
+          {(() => {
+            const getMarginBadgeClass = (m: number) =>
+              m >= 30
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : m >= 15
+                ? 'bg-teal-50 text-[#0F766E] border-teal-200'
+                : m >= 5
+                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                : 'bg-rose-50 text-rose-700 border-rose-200';
+
+            const getRankBadgeClass = (idx: number) =>
+              idx === 0
+                ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                : idx === 1
+                ? 'bg-slate-200 text-slate-800 border border-slate-300'
+                : idx === 2
+                ? 'bg-orange-100 text-orange-800 border border-orange-300'
+                : 'bg-slate-50 text-slate-500 border border-slate-200';
+
+            const toggleCategoryExpand = (catName: string) => {
+              setExpandedCategories(prev => ({ ...prev, [catName]: !prev[catName] }));
+            };
+
+            const activeListCount =
+              finBreakdownMode === 'category' ? categorySalesBreakdown.length : itemSalesBreakdown.length;
+            const filteredTotals =
+              finBreakdownMode === 'category'
+                ? categorySalesBreakdown.reduce(
+                    (acc, r) => ({
+                      items: acc.items + r.itemsCount,
+                      units: acc.units + r.units,
+                      revenue: acc.revenue + r.revenue,
+                      cogs: acc.cogs + r.cogs,
+                      profit: acc.profit + r.profit,
+                      share: acc.share + r.sharePct,
+                    }),
+                    { items: 0, units: 0, revenue: 0, cogs: 0, profit: 0, share: 0 }
+                  )
+                : itemSalesBreakdown.reduce(
+                    (acc, r) => ({
+                      items: acc.items + 1,
+                      units: acc.units + r.units,
+                      revenue: acc.revenue + r.revenue,
+                      cogs: acc.cogs + r.cogs,
+                      profit: acc.profit + r.profit,
+                      share: acc.share + r.sharePct,
+                    }),
+                    { items: 0, units: 0, revenue: 0, cogs: 0, profit: 0, share: 0 }
+                  );
+            const filteredMarginPct =
+              filteredTotals.revenue > 0 ? (filteredTotals.profit / filteredTotals.revenue) * 100 : 0;
+
+            return (
+              <div className="pro-card overflow-hidden border border-slate-200/90 shadow-xs">
+                {/* Header & Controls */}
+                <div className="p-3.5 sm:p-4 bg-gradient-to-r from-slate-50 via-white to-teal-50/40 border-b border-slate-200 space-y-3">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="font-bold text-slate-900 text-sm sm:text-[15px] flex items-center gap-2">
+                          {finBreakdownMode === 'category' ? (
+                            <Layers className="w-4 h-4 text-[#0F766E] shrink-0" />
+                          ) : (
+                            <Package className="w-4 h-4 text-[#0F766E] shrink-0" />
+                          )}
+                          <span>
+                            {finBreakdownMode === 'category'
+                              ? 'Category-Wise Medicine Sales & Margin Breakdown'
+                              : 'Item-Wise Medicine Sales & Margin Breakdown'}
+                          </span>
+                        </h4>
+                        <span className="px-2 py-0.5 rounded-full bg-[#0F766E]/10 text-[#0F766E] text-[11px] font-bold tabular-nums">
+                          {activeListCount}
                         </span>
                       </div>
-                      <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 tabular-nums">
-                        <div className="min-w-0">
-                          <span className="text-[10px] text-slate-400 block">Revenue</span>
-                          <strong className="font-mono text-slate-900 text-[11.5px] break-words">{formatPKR(cat.revenue)}</strong>
+                      <p className="text-xs text-slate-500 mt-0.5 leading-snug">
+                        {finBreakdownMode === 'category'
+                          ? 'Click any category row to expand its medicine-wise sales, COGS, and profit contribution'
+                          : 'Ranked medicine-by-medicine view showing exact units sold, revenue share, and net margin'}
+                      </p>
+                    </div>
+
+                    {/* Category-Wise / Item-Wise Switcher */}
+                    <div
+                      className="inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200/90 self-start lg:self-auto w-full sm:w-auto shrink-0"
+                      role="tablist"
+                      aria-label="Breakdown view mode"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={finBreakdownMode === 'category'}
+                        onClick={() => setFinBreakdownMode('category')}
+                        className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all min-h-[38px] cursor-pointer whitespace-nowrap ${
+                          finBreakdownMode === 'category'
+                            ? 'bg-white text-[#0F766E] shadow-xs border border-teal-200/80'
+                            : 'text-slate-600 hover:text-slate-900 border border-transparent'
+                        }`}
+                      >
+                        <Layers className="w-3.5 h-3.5 shrink-0" />
+                        <span>Category-Wise</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={finBreakdownMode === 'item'}
+                        onClick={() => setFinBreakdownMode('item')}
+                        className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all min-h-[38px] cursor-pointer whitespace-nowrap ${
+                          finBreakdownMode === 'item'
+                            ? 'bg-white text-[#0F766E] shadow-xs border border-teal-200/80'
+                            : 'text-slate-600 hover:text-slate-900 border border-transparent'
+                        }`}
+                      >
+                        <Package className="w-3.5 h-3.5 shrink-0" />
+                        <span>Item-Wise</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Highlight Summary Strip + Search & Sort */}
+                  <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+                    <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2 flex-1">
+                      <div className="px-3 py-2 rounded-xl bg-white border border-slate-200/80 min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                          <TrendingUp className="w-3 h-3 text-emerald-600 shrink-0" />
+                          {finBreakdownMode === 'category' ? 'Top Category' : 'Top Selling Item'}
+                        </span>
+                        <p className="text-xs font-bold text-slate-900 truncate mt-0.5">
+                          {finBreakdownMode === 'category'
+                            ? breakdownSummary.topCategory?.category || '—'
+                            : breakdownSummary.topItem?.name || '—'}
+                        </p>
+                      </div>
+                      <div className="px-3 py-2 rounded-xl bg-white border border-slate-200/80 min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                          Total Units Sold
+                        </span>
+                        <p className="text-xs font-extrabold font-mono text-slate-900 mt-0.5 tabular-nums">
+                          {breakdownSummary.totalUnits.toLocaleString()} units
+                          <span className="text-[10px] font-sans font-medium text-slate-400 ml-1">
+                            ({breakdownSummary.totalItems} items)
+                          </span>
+                        </p>
+                      </div>
+                      <div className="px-3 py-2 rounded-xl bg-white border border-slate-200/80 min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                          Gross Profit &amp; Margin
+                        </span>
+                        <p className="text-xs font-extrabold font-mono text-emerald-700 mt-0.5 tabular-nums break-words">
+                          {formatPKR(breakdownSummary.totalProfit)}{' '}
+                          <span className="text-[10px] font-bold text-teal-700">
+                            ({breakdownSummary.avgMarginPct.toFixed(1)}%)
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col min-[420px]:flex-row items-stretch min-[420px]:items-center gap-2 shrink-0">
+                      <div className="relative flex-1 min-[420px]:flex-initial">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={finCategorySearch}
+                          onChange={e => setFinCategorySearch(e.target.value)}
+                          placeholder={
+                            finBreakdownMode === 'category'
+                              ? 'Filter category or item...'
+                              : 'Filter medicine or category...'
+                          }
+                          className="w-full min-[420px]:w-52 pl-8 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-base sm:text-xs focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[42px] sm:min-h-[38px]"
+                        />
+                      </div>
+                      <select
+                        value={finCategorySort}
+                        onChange={e => setFinCategorySort(e.target.value as any)}
+                        aria-label={finBreakdownMode === 'category' ? 'Sort categories' : 'Sort items'}
+                        className="w-full min-[420px]:w-auto min-h-[42px] sm:min-h-[38px] px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                      >
+                        <option value="revenue_desc">Sort: Revenue High</option>
+                        <option value="profit_desc">Sort: Profit High</option>
+                        <option value="qty_desc">Sort: Units Sold High</option>
+                        <option value="margin_desc">Sort: Margin % High</option>
+                        <option value="name_asc">
+                          {finBreakdownMode === 'category' ? 'Sort: Category (A–Z)' : 'Sort: Item Name (A–Z)'}
+                        </option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* BODY */}
+                {activeListCount === 0 ? (
+                  <div className="p-10 text-center text-xs text-slate-400">
+                    No {finBreakdownMode === 'category' ? 'category' : 'medicine item'} sales found matching the selected filters.
+                  </div>
+                ) : finBreakdownMode === 'category' ? (
+                  <>
+                    {/* Mobile Category Cards (<768px) with tap-to-expand items */}
+                    <div className="md:hidden divide-y divide-slate-100">
+                      {categorySalesBreakdown.map((cat, idx) => {
+                        const isOpen = Boolean(expandedCategories[cat.category]);
+                        return (
+                          <div key={cat.category} className="p-3.5 space-y-2.5 text-xs bg-white">
+                            <button
+                              type="button"
+                              onClick={() => toggleCategoryExpand(cat.category)}
+                              className="w-full text-left flex items-start justify-between gap-2 cursor-pointer"
+                            >
+                              <div className="flex items-start gap-2 min-w-0">
+                                <span
+                                  className={`w-6 h-6 rounded-lg text-[10px] font-black font-mono flex items-center justify-center shrink-0 mt-0.5 tabular-nums ${getRankBadgeClass(idx)}`}
+                                >
+                                  {idx + 1}
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="font-bold text-slate-900 text-sm break-words leading-snug flex items-center gap-1">
+                                    <span className="break-words">{cat.category}</span>
+                                    {isOpen ? (
+                                      <ChevronDown className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
+                                    ) : (
+                                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                    )}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                                    {cat.itemsCount} item{cat.itemsCount !== 1 ? 's' : ''} · {cat.units} units · {cat.sharePct.toFixed(1)}% share
+                                  </p>
+                                </div>
+                              </div>
+                              <span
+                                className={`px-2 py-0.5 rounded-md border font-mono font-bold text-[10px] shrink-0 tabular-nums ${getMarginBadgeClass(cat.marginPct)}`}
+                              >
+                                {cat.marginPct.toFixed(1)}%
+                              </span>
+                            </button>
+
+                            <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-gradient-to-r from-[#0F766E] to-emerald-500 transition-all duration-300"
+                                style={{ width: `${Math.min(100, Math.max(cat.sharePct > 0 ? 2 : 0, cat.sharePct))}%` }}
+                              />
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 tabular-nums">
+                              <div className="min-w-0">
+                                <span className="text-[10px] text-slate-400 block">Revenue</span>
+                                <strong className="font-mono text-slate-900 text-[11px] break-words">{formatPKR(cat.revenue)}</strong>
+                              </div>
+                              <div className="min-w-0">
+                                <span className="text-[10px] text-slate-400 block">Cost</span>
+                                <strong className="font-mono text-slate-600 text-[11px] break-words">{formatPKR(cat.cogs)}</strong>
+                              </div>
+                              <div className="text-right min-w-0">
+                                <span className="text-[10px] text-slate-400 block">Profit</span>
+                                <strong className="font-mono text-emerald-700 text-[11px] break-words">{formatPKR(cat.profit)}</strong>
+                              </div>
+                            </div>
+
+                            {isOpen && (
+                              <div className="rounded-xl border border-teal-200/80 bg-teal-50/40 divide-y divide-teal-100 overflow-hidden">
+                                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#0F766E] bg-teal-50">
+                                  Items in {cat.category} ({cat.items.length})
+                                </div>
+                                {cat.items.map((it, iIdx) => (
+                                  <div key={it.key} className="px-3 py-2 space-y-1">
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="min-w-0">
+                                        <p className="font-semibold text-slate-900 text-[11.5px] break-words">
+                                          <span className="text-slate-400 font-mono mr-1">{iIdx + 1}.</span>
+                                          {it.name}
+                                        </p>
+                                        {it.genericName && (
+                                          <p className="text-[10px] text-slate-500 truncate">{it.genericName}</p>
+                                        )}
+                                      </div>
+                                      <span className="font-mono text-[10px] font-bold text-slate-700 bg-white px-1.5 py-0.5 rounded border border-slate-200 shrink-0 tabular-nums">
+                                        {it.units} qty
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center justify-between text-[10.5px] font-mono tabular-nums text-slate-600">
+                                      <span>Rev {formatPKR(it.revenue)}</span>
+                                      <span className="font-bold text-emerald-700">
+                                        +{formatPKR(it.profit)} ({it.marginPct.toFixed(1)}%)
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                      {/* Mobile Totals Footer */}
+                      <div className="p-3.5 bg-slate-900 text-white text-xs space-y-2 tabular-nums">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold uppercase tracking-wider text-[10px] text-slate-300">
+                            Total ({categorySalesBreakdown.length} categories · {filteredTotals.items} items)
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 font-mono font-bold text-[10px]">
+                            {filteredMarginPct.toFixed(1)}% Margin
+                          </span>
                         </div>
-                        <div className="min-w-0">
-                          <span className="text-[10px] text-slate-400 block">Cost (COGS)</span>
-                          <strong className="font-mono text-slate-600 text-[11.5px] break-words">{formatPKR(cat.cogs)}</strong>
-                        </div>
-                        <div className="text-right min-w-0">
-                          <span className="text-[10px] text-slate-400 block">Gross Profit</span>
-                          <strong className="font-mono text-emerald-700 text-[11.5px] break-words">{formatPKR(cat.profit)}</strong>
+                        <div className="grid grid-cols-3 gap-2">
+                          <div className="min-w-0">
+                            <span className="text-[10px] text-slate-400 block">Revenue</span>
+                            <strong className="font-mono text-[11px] break-words">{formatPKR(filteredTotals.revenue)}</strong>
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-[10px] text-slate-400 block">COGS</span>
+                            <strong className="font-mono text-[11px] text-slate-200 break-words">{formatPKR(filteredTotals.cogs)}</strong>
+                          </div>
+                          <div className="text-right min-w-0">
+                            <span className="text-[10px] text-slate-400 block">Gross Profit</span>
+                            <strong className="font-mono text-[11px] text-emerald-400 break-words">{formatPKR(filteredTotals.profit)}</strong>
+                          </div>
                         </div>
                       </div>
                     </div>
-                  ))}
-                </div>
 
-                {/* Desktop Category Table (>=768px) */}
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wider">
-                        <th className="p-3">Category</th>
-                        <th className="p-3 text-center">Items</th>
-                        <th className="p-3 text-center">Units Sold</th>
-                        <th className="p-3 text-right">Share %</th>
-                        <th className="p-3 text-right">Billed Revenue</th>
-                        <th className="p-3 text-right">Cost (COGS)</th>
-                        <th className="p-3 text-right">Gross Profit</th>
-                        <th className="p-3 text-right">Margin %</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 tabular-nums">
-                      {categorySalesBreakdown.map(cat => (
-                        <tr key={cat.category} className="hover:bg-slate-50">
-                          <td className="p-3 font-bold text-slate-900">{cat.category}</td>
-                          <td className="p-3 text-center text-slate-600 font-semibold">{cat.itemsCount}</td>
-                          <td className="p-3 text-center font-bold text-slate-800">{cat.units}</td>
-                          <td className="p-3 text-right font-mono text-slate-500">{cat.sharePct.toFixed(1)}%</td>
-                          <td className="p-3 text-right font-mono font-bold text-slate-900">{formatPKR(cat.revenue)}</td>
-                          <td className="p-3 text-right font-mono text-slate-500">{formatPKR(cat.cogs)}</td>
-                          <td className="p-3 text-right font-mono font-bold text-emerald-700">{formatPKR(cat.profit)}</td>
-                          <td className="p-3 text-right font-mono font-semibold text-teal-800">{cat.marginPct.toFixed(1)}%</td>
-                        </tr>
+                    {/* Desktop Category Table (>=768px) */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead>
+                          <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
+                            <th className="py-3 px-3 w-12 text-center">#</th>
+                            <th className="py-3 px-3">Category</th>
+                            <th className="py-3 px-3 text-center">Items</th>
+                            <th className="py-3 px-3 text-center">Units Sold</th>
+                            <th className="py-3 px-3 text-right w-40">Share %</th>
+                            <th className="py-3 px-3 text-right">Billed Revenue</th>
+                            <th className="py-3 px-3 text-right">Cost (COGS)</th>
+                            <th className="py-3 px-3 text-right">Gross Profit</th>
+                            <th className="py-3 px-3 text-right">Margin %</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 tabular-nums">
+                          {categorySalesBreakdown.map((cat, idx) => {
+                            const isOpen = Boolean(expandedCategories[cat.category]);
+                            return (
+                              <React.Fragment key={cat.category}>
+                                <tr
+                                  onClick={() => toggleCategoryExpand(cat.category)}
+                                  className={`cursor-pointer transition-colors ${
+                                    isOpen
+                                      ? 'bg-teal-50/50'
+                                      : idx % 2 === 1
+                                      ? 'bg-slate-50/40 hover:bg-teal-50/30'
+                                      : 'bg-white hover:bg-teal-50/30'
+                                  }`}
+                                >
+                                  <td className="py-3 px-3 text-center">
+                                    <span
+                                      className={`inline-flex w-6 h-6 rounded-lg items-center justify-center text-[10.5px] font-black font-mono ${getRankBadgeClass(idx)}`}
+                                    >
+                                      {idx + 1}
+                                    </span>
+                                  </td>
+                                  <td className="py-3 px-3">
+                                    <div className="flex items-center gap-2">
+                                      <span className="w-5 h-5 rounded-md bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
+                                        {isOpen ? (
+                                          <ChevronDown className="w-3.5 h-3.5 text-[#0F766E]" />
+                                        ) : (
+                                          <ChevronRight className="w-3.5 h-3.5" />
+                                        )}
+                                      </span>
+                                      <span className="font-bold text-slate-900 text-[12.5px]">{cat.category}</span>
+                                    </div>
+                                  </td>
+                                  <td className="py-3 px-3 text-center">
+                                    <span className="inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold text-[11px] border border-slate-200/70">
+                                      {cat.itemsCount}
+                                    </span>
+                                  </td>
+                                  <td className="py-3 px-3 text-center">
+                                    <span className="font-mono font-extrabold text-slate-900">
+                                      {cat.units.toLocaleString()}
+                                    </span>
+                                  </td>
+                                  <td className="py-3 px-3">
+                                    <div className="flex items-center justify-end gap-2">
+                                      <div className="w-20 h-1.5 rounded-full bg-slate-100 overflow-hidden shrink-0">
+                                        <div
+                                          className="h-full rounded-full bg-gradient-to-r from-[#0F766E] to-emerald-500"
+                                          style={{ width: `${Math.min(100, Math.max(cat.sharePct > 0 ? 3 : 0, cat.sharePct))}%` }}
+                                        />
+                                      </div>
+                                      <span className="font-mono font-semibold text-slate-600 text-[11px] w-11 text-right">
+                                        {cat.sharePct.toFixed(1)}%
+                                      </span>
+                                    </div>
+                                  </td>
+                                  <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                                    {formatPKR(cat.revenue)}
+                                  </td>
+                                  <td className="py-3 px-3 text-right font-mono text-slate-500 whitespace-nowrap">
+                                    {formatPKR(cat.cogs)}
+                                  </td>
+                                  <td className="py-3 px-3 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
+                                    {formatPKR(cat.profit)}
+                                  </td>
+                                  <td className="py-3 px-3 text-right whitespace-nowrap">
+                                    <span
+                                      className={`inline-flex px-2 py-0.5 rounded-md border font-mono font-bold text-[11px] ${getMarginBadgeClass(cat.marginPct)}`}
+                                    >
+                                      {cat.marginPct.toFixed(1)}%
+                                    </span>
+                                  </td>
+                                </tr>
+                                {isOpen && (
+                                  <tr className="bg-slate-50/70">
+                                    <td colSpan={9} className="px-6 py-3">
+                                      <div className="rounded-xl border border-teal-200/80 bg-white overflow-hidden shadow-xs">
+                                        <div className="px-3.5 py-2 bg-teal-50/80 border-b border-teal-100 flex items-center justify-between">
+                                          <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#0F766E]">
+                                            Item-Wise Breakdown — {cat.category} ({cat.items.length} medicine{cat.items.length !== 1 ? 's' : ''})
+                                          </span>
+                                          <span className="text-[10px] text-slate-500">
+                                            Share shown relative to this category
+                                          </span>
+                                        </div>
+                                        <table className="w-full text-left text-[11.5px]">
+                                          <thead>
+                                            <tr className="border-b border-slate-100 text-slate-500 uppercase text-[9.5px] font-semibold">
+                                              <th className="py-2 px-3 w-10 text-center">#</th>
+                                              <th className="py-2 px-3">Medicine Item</th>
+                                              <th className="py-2 px-3 text-center">Units</th>
+                                              <th className="py-2 px-3 text-right">Cat. Share</th>
+                                              <th className="py-2 px-3 text-right">Revenue</th>
+                                              <th className="py-2 px-3 text-right">COGS</th>
+                                              <th className="py-2 px-3 text-right">Profit</th>
+                                              <th className="py-2 px-3 text-right">Margin</th>
+                                            </tr>
+                                          </thead>
+                                          <tbody className="divide-y divide-slate-100 tabular-nums">
+                                            {cat.items.map((it, iIdx) => (
+                                              <tr key={it.key} className="hover:bg-slate-50/80">
+                                                <td className="py-2 px-3 text-center font-mono text-slate-400">
+                                                  {iIdx + 1}
+                                                </td>
+                                                <td className="py-2 px-3">
+                                                  <div className="font-semibold text-slate-900">{it.name}</div>
+                                                  {it.genericName && (
+                                                    <div className="text-[10px] text-slate-500">{it.genericName}</div>
+                                                  )}
+                                                </td>
+                                                <td className="py-2 px-3 text-center font-mono font-bold text-slate-800">
+                                                  {it.units}
+                                                </td>
+                                                <td className="py-2 px-3 text-right font-mono text-slate-500">
+                                                  {it.shareInCatPct.toFixed(1)}%
+                                                </td>
+                                                <td className="py-2 px-3 text-right font-mono font-semibold text-slate-900 whitespace-nowrap">
+                                                  {formatPKR(it.revenue)}
+                                                </td>
+                                                <td className="py-2 px-3 text-right font-mono text-slate-500 whitespace-nowrap">
+                                                  {formatPKR(it.cogs)}
+                                                </td>
+                                                <td className="py-2 px-3 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
+                                                  {formatPKR(it.profit)}
+                                                </td>
+                                                <td className="py-2 px-3 text-right whitespace-nowrap">
+                                                  <span
+                                                    className={`inline-flex px-1.5 py-0.5 rounded border font-mono font-bold text-[10px] ${getMarginBadgeClass(it.marginPct)}`}
+                                                  >
+                                                    {it.marginPct.toFixed(1)}%
+                                                  </span>
+                                                </td>
+                                              </tr>
+                                            ))}
+                                          </tbody>
+                                        </table>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                )}
+                              </React.Fragment>
+                            );
+                          })}
+                        </tbody>
+                        <tfoot>
+                          <tr className="bg-slate-900 text-white font-bold text-xs tabular-nums">
+                            <td className="py-3 px-3 text-center text-slate-400">—</td>
+                            <td className="py-3 px-3 uppercase tracking-wider text-[10.5px]">
+                              Total ({categorySalesBreakdown.length} categor{categorySalesBreakdown.length !== 1 ? 'ies' : 'y'})
+                            </td>
+                            <td className="py-3 px-3 text-center font-mono">{filteredTotals.items}</td>
+                            <td className="py-3 px-3 text-center font-mono">{filteredTotals.units.toLocaleString()}</td>
+                            <td className="py-3 px-3 text-right font-mono text-slate-200">{filteredTotals.share.toFixed(1)}%</td>
+                            <td className="py-3 px-3 text-right font-mono whitespace-nowrap">{formatPKR(filteredTotals.revenue)}</td>
+                            <td className="py-3 px-3 text-right font-mono text-slate-300 whitespace-nowrap">{formatPKR(filteredTotals.cogs)}</td>
+                            <td className="py-3 px-3 text-right font-mono text-emerald-400 whitespace-nowrap">{formatPKR(filteredTotals.profit)}</td>
+                            <td className="py-3 px-3 text-right font-mono text-emerald-300 whitespace-nowrap">{filteredMarginPct.toFixed(1)}%</td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {/* Mobile Item-Wise Cards (<768px) */}
+                    <div className="md:hidden divide-y divide-slate-100">
+                      {itemSalesBreakdown.map((it, idx) => (
+                        <div key={it.key} className="p-3.5 space-y-2 text-xs bg-white">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-2 min-w-0">
+                              <span
+                                className={`w-6 h-6 rounded-lg text-[10px] font-black font-mono flex items-center justify-center shrink-0 mt-0.5 tabular-nums ${getRankBadgeClass(idx)}`}
+                              >
+                                {idx + 1}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="font-bold text-slate-900 text-sm break-words leading-snug">{it.name}</p>
+                                <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                                  {it.category}
+                                  {it.genericName ? ` · ${it.genericName}` : ''}
+                                </p>
+                                <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                                  <strong className="text-slate-800">{it.units}</strong> unit{it.units !== 1 ? 's' : ''} · {it.sharePct.toFixed(1)}% share · Avg {formatPKR(it.avgPrice)}
+                                </p>
+                              </div>
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded-md border font-mono font-bold text-[10px] shrink-0 tabular-nums ${getMarginBadgeClass(it.marginPct)}`}
+                            >
+                              {it.marginPct.toFixed(1)}%
+                            </span>
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-[#0F766E] to-emerald-500"
+                              style={{ width: `${Math.min(100, Math.max(it.sharePct > 0 ? 2 : 0, it.sharePct))}%` }}
+                            />
+                          </div>
+                          <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 tabular-nums">
+                            <div className="min-w-0">
+                              <span className="text-[10px] text-slate-400 block">Revenue</span>
+                              <strong className="font-mono text-slate-900 text-[11px] break-words">{formatPKR(it.revenue)}</strong>
+                            </div>
+                            <div className="min-w-0">
+                              <span className="text-[10px] text-slate-400 block">Cost</span>
+                              <strong className="font-mono text-slate-600 text-[11px] break-words">{formatPKR(it.cogs)}</strong>
+                            </div>
+                            <div className="text-right min-w-0">
+                              <span className="text-[10px] text-slate-400 block">Profit</span>
+                              <strong className="font-mono text-emerald-700 text-[11px] break-words">{formatPKR(it.profit)}</strong>
+                            </div>
+                          </div>
+                        </div>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </div>
+                      {/* Mobile Item-Wise Totals Footer */}
+                      <div className="p-3.5 bg-slate-900 text-white text-xs space-y-2 tabular-nums">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold uppercase tracking-wider text-[10px] text-slate-300">
+                            Total ({itemSalesBreakdown.length} items · {filteredTotals.units.toLocaleString()} units)
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 font-mono font-bold text-[10px]">
+                            {filteredMarginPct.toFixed(1)}% Margin
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          <div className="min-w-0">
+                            <span className="text-[10px] text-slate-400 block">Revenue</span>
+                            <strong className="font-mono text-[11px] break-words">{formatPKR(filteredTotals.revenue)}</strong>
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-[10px] text-slate-400 block">COGS</span>
+                            <strong className="font-mono text-[11px] text-slate-200 break-words">{formatPKR(filteredTotals.cogs)}</strong>
+                          </div>
+                          <div className="text-right min-w-0">
+                            <span className="text-[10px] text-slate-400 block">Gross Profit</span>
+                            <strong className="font-mono text-[11px] text-emerald-400 break-words">{formatPKR(filteredTotals.profit)}</strong>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Desktop Item-Wise Table (>=768px) */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead>
+                          <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
+                            <th className="py-3 px-3 w-12 text-center">#</th>
+                            <th className="py-3 px-3">Medicine Item</th>
+                            <th className="py-3 px-3">Category</th>
+                            <th className="py-3 px-3 text-center">Units Sold</th>
+                            <th className="py-3 px-3 text-right w-40">Share %</th>
+                            <th className="py-3 px-3 text-right">Avg Rate</th>
+                            <th className="py-3 px-3 text-right">Billed Revenue</th>
+                            <th className="py-3 px-3 text-right">Cost (COGS)</th>
+                            <th className="py-3 px-3 text-right">Gross Profit</th>
+                            <th className="py-3 px-3 text-right">Margin %</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 tabular-nums">
+                          {itemSalesBreakdown.map((it, idx) => (
+                            <tr
+                              key={it.key}
+                              className={
+                                idx % 2 === 1
+                                  ? 'bg-slate-50/40 hover:bg-teal-50/30 transition-colors'
+                                  : 'bg-white hover:bg-teal-50/30 transition-colors'
+                              }
+                            >
+                              <td className="py-3 px-3 text-center">
+                                <span
+                                  className={`inline-flex w-6 h-6 rounded-lg items-center justify-center text-[10.5px] font-black font-mono ${getRankBadgeClass(idx)}`}
+                                >
+                                  {idx + 1}
+                                </span>
+                              </td>
+                              <td className="py-3 px-3">
+                                <div className="font-bold text-slate-900 text-[12.5px]">{it.name}</div>
+                                {it.genericName && (
+                                  <div className="text-[10.5px] text-slate-500">{it.genericName}</div>
+                                )}
+                              </td>
+                              <td className="py-3 px-3">
+                                <span className="inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold text-[10.5px] border border-slate-200/70">
+                                  {it.category}
+                                </span>
+                              </td>
+                              <td className="py-3 px-3 text-center font-mono font-extrabold text-slate-900">
+                                {it.units.toLocaleString()}
+                              </td>
+                              <td className="py-3 px-3">
+                                <div className="flex items-center justify-end gap-2">
+                                  <div className="w-20 h-1.5 rounded-full bg-slate-100 overflow-hidden shrink-0">
+                                    <div
+                                      className="h-full rounded-full bg-gradient-to-r from-[#0F766E] to-emerald-500"
+                                      style={{ width: `${Math.min(100, Math.max(it.sharePct > 0 ? 3 : 0, it.sharePct))}%` }}
+                                    />
+                                  </div>
+                                  <span className="font-mono font-semibold text-slate-600 text-[11px] w-11 text-right">
+                                    {it.sharePct.toFixed(1)}%
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono text-slate-600 whitespace-nowrap">
+                                {formatPKR(it.avgPrice)}
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                                {formatPKR(it.revenue)}
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono text-slate-500 whitespace-nowrap">
+                                {formatPKR(it.cogs)}
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
+                                {formatPKR(it.profit)}
+                              </td>
+                              <td className="py-3 px-3 text-right whitespace-nowrap">
+                                <span
+                                  className={`inline-flex px-2 py-0.5 rounded-md border font-mono font-bold text-[11px] ${getMarginBadgeClass(it.marginPct)}`}
+                                >
+                                  {it.marginPct.toFixed(1)}%
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot>
+                          <tr className="bg-slate-900 text-white font-bold text-xs tabular-nums">
+                            <td className="py-3 px-3 text-center text-slate-400">—</td>
+                            <td className="py-3 px-3 uppercase tracking-wider text-[10.5px]" colSpan={2}>
+                              Total ({itemSalesBreakdown.length} medicine item{itemSalesBreakdown.length !== 1 ? 's' : ''})
+                            </td>
+                            <td className="py-3 px-3 text-center font-mono">{filteredTotals.units.toLocaleString()}</td>
+                            <td className="py-3 px-3 text-right font-mono text-slate-200">{filteredTotals.share.toFixed(1)}%</td>
+                            <td className="py-3 px-3 text-right text-slate-400">—</td>
+                            <td className="py-3 px-3 text-right font-mono whitespace-nowrap">{formatPKR(filteredTotals.revenue)}</td>
+                            <td className="py-3 px-3 text-right font-mono text-slate-300 whitespace-nowrap">{formatPKR(filteredTotals.cogs)}</td>
+                            <td className="py-3 px-3 text-right font-mono text-emerald-400 whitespace-nowrap">{formatPKR(filteredTotals.profit)}</td>
+                            <td className="py-3 px-3 text-right font-mono text-emerald-300 whitespace-nowrap">{filteredMarginPct.toFixed(1)}%</td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 
