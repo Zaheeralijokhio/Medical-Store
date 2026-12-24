@@ -158,13 +158,13 @@ export const StockAdjustmentView: React.FC = () => {
       {/* Audit Log Overview */}
       <div className="p-3.5 pro-card">
         <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
           <input
             type="text"
             value={searchLog}
             onChange={e => setSearchLog(e.target.value)}
             placeholder="Search audit trail by medicine, batch number, reason, pharmacist..."
-            className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500 min-h-[40px]"
+            className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500 min-h-[44px]"
           />
         </div>
       </div>
@@ -196,17 +196,17 @@ export const StockAdjustmentView: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-3 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100 tabular-nums">
-                <div>
+                <div className="min-w-0">
                   <span className="text-[10px] text-slate-400 block">Previous</span>
                   <strong className="font-mono text-slate-700">{log.previousQuantity}</strong>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-[10px] text-slate-400 block">New Stock</span>
                   <strong className="font-mono text-slate-900">{log.newQuantity}</strong>
                 </div>
-                <div className="text-right">
+                <div className="text-right min-w-0">
                   <span className="text-[10px] text-slate-400 block">Type</span>
-                  <strong className="uppercase text-[10px] text-slate-700">{(log.adjustmentType || 'correction').replace(/_/g, ' ')}</strong>
+                  <strong className="uppercase text-[10px] text-slate-700 break-words leading-tight block">{(log.adjustmentType || 'correction').replace(/_/g, ' ')}</strong>
                 </div>
               </div>
 

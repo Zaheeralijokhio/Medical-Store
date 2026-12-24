@@ -1792,7 +1792,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) =>
         {supplierInvoiceStats.count > 0 ? (
           <div className="space-y-3">
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-semibold text-slate-600 tabular-nums">
                 <span>Payment Progress</span>
                 <span>
                   Paid {supplierInvoiceStats.paidPct}% · Due {100 - supplierInvoiceStats.paidPct}%

@@ -268,20 +268,20 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
           </div>
 
           {/* Summary Strip */}
-          <div className="p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-xl grid grid-cols-1 min-[400px]:grid-cols-3 gap-2 tabular-nums">
-            <div className="min-w-0">
+          <div className="p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-xl grid grid-cols-1 min-[400px]:grid-cols-3 gap-1.5 min-[400px]:gap-2 tabular-nums">
+            <div className="flex items-center justify-between min-[400px]:block min-w-0">
               <span className="text-[10px] font-semibold text-slate-500 uppercase block">Total Bill</span>
               <strong className="text-sm sm:text-base font-black text-slate-900 font-mono break-words">
                 {formatPKR(parsedTotal)}
               </strong>
             </div>
-            <div className="min-w-0">
+            <div className="flex items-center justify-between min-[400px]:block min-w-0">
               <span className="text-[10px] font-semibold text-slate-500 uppercase block">Paid</span>
               <strong className="text-sm sm:text-base font-black text-emerald-700 font-mono break-words">
                 {formatPKR(parsedPaid)}
               </strong>
             </div>
-            <div className="min-w-0 min-[400px]:text-right">
+            <div className="flex items-center justify-between min-[400px]:block min-[400px]:text-right min-w-0">
               <span className="text-[10px] font-semibold text-slate-500 uppercase block">Balance</span>
               <strong className="text-sm sm:text-base font-black text-rose-700 font-mono break-words">
                 {formatPKR(remainingBalance)}
@@ -289,7 +289,7 @@ export const NewPurchaseModal: React.FC<NewPurchaseModalProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2">
+          <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2 safe-area-pb">
             <button
               type="button"
               onClick={onClose}

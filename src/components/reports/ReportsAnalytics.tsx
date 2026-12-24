@@ -1214,7 +1214,7 @@ export const ReportsAnalytics: React.FC = () => {
             value={dateRange}
             onChange={e => setDateRange(e.target.value as any)}
             aria-label="Report date range"
-            className="w-full sm:w-auto min-h-[42px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+            className="w-full sm:w-auto min-h-[44px] sm:min-h-[42px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-bold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
           >
             <option value="today">Today</option>
             <option value="7days">This Week (Last 7 Days)</option>
@@ -1225,13 +1225,13 @@ export const ReportsAnalytics: React.FC = () => {
           </select>
 
           {dateRange === 'custom' && (
-            <div className="w-full sm:w-auto grid grid-cols-[1fr_auto_1fr] sm:flex sm:flex-wrap items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs min-h-[42px]">
+            <div className="w-full sm:w-auto grid grid-cols-[1fr_auto_1fr] sm:flex sm:flex-wrap items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs min-h-[44px]">
               <input
                 type="date"
                 value={customStartDate}
                 onChange={e => setCustomStartDate(e.target.value)}
                 aria-label="Start date"
-                className="w-full min-w-0 bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] sm:text-xs font-mono text-slate-700"
+                className="w-full min-w-0 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-base sm:text-xs font-mono text-slate-700"
               />
               <span className="text-slate-400 font-bold text-center">to</span>
               <input
@@ -1239,7 +1239,7 @@ export const ReportsAnalytics: React.FC = () => {
                 value={customEndDate}
                 onChange={e => setCustomEndDate(e.target.value)}
                 aria-label="End date"
-                className="w-full min-w-0 bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] sm:text-xs font-mono text-slate-700"
+                className="w-full min-w-0 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-base sm:text-xs font-mono text-slate-700"
               />
             </div>
           )}
@@ -1300,7 +1300,7 @@ export const ReportsAnalytics: React.FC = () => {
                 value={finPaymentFilter}
                 onChange={e => setFinPaymentFilter(e.target.value)}
                 aria-label="Filter by payment method"
-                className="w-full sm:w-auto min-h-[40px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-[40px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
               >
                 <option value="All">All Payment Modes</option>
                 <option value="Cash">Cash</option>
@@ -1315,7 +1315,7 @@ export const ReportsAnalytics: React.FC = () => {
                 value={finPayStatusFilter}
                 onChange={e => setFinPayStatusFilter(e.target.value)}
                 aria-label="Filter by bill payment status"
-                className="w-full sm:w-auto min-h-[40px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-[40px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
               >
                 <option value="All">All Payment Statuses</option>
                 <option value="Paid">Paid Bills</option>
@@ -1327,7 +1327,7 @@ export const ReportsAnalytics: React.FC = () => {
                 value={finStaffFilter}
                 onChange={e => setFinStaffFilter(e.target.value)}
                 aria-label="Filter by staff dispenser"
-                className="w-full xs:col-span-2 sm:w-auto min-h-[40px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                className="w-full xs:col-span-2 sm:w-auto min-h-[44px] sm:min-h-[40px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
               >
                 <option value="All">All Staff / Sellers</option>
                 {(staffMembers || []).map(u => (
@@ -1354,51 +1354,51 @@ export const ReportsAnalytics: React.FC = () => {
           </div>
 
           {/* Main Profit Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="p-4 pro-card">
-              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+            <div className="p-3 sm:p-4 pro-card min-w-0">
+              <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-wider block leading-snug">
                 Net Sales Revenue
               </span>
-              <h4 className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
+              <h4 className="text-lg sm:text-2xl font-black text-slate-900 mt-1 tabular-nums break-words">
                 {formatPKR(financialMetrics.netSales)}
               </h4>
-              <p className="text-[10px] text-slate-400 mt-1 tabular-nums">
+              <p className="text-[10px] text-slate-400 mt-1 tabular-nums break-words leading-snug">
                 Gross: {formatPKR(financialMetrics.grossSales)} (Disc: -{formatPKR(financialMetrics.totalDiscount)})
               </p>
             </div>
 
-            <div className="p-4 pro-card">
-              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <div className="p-3 sm:p-4 pro-card min-w-0">
+              <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-wider block leading-snug">
                 Cost of Goods Sold (COGS)
               </span>
-              <h4 className="text-2xl font-black text-slate-700 mt-1 tabular-nums">
+              <h4 className="text-lg sm:text-2xl font-black text-slate-700 mt-1 tabular-nums break-words">
                 {formatPKR(financialMetrics.totalCOGS)}
               </h4>
-              <p className="text-[10px] text-slate-400 mt-1">
+              <p className="text-[10px] text-slate-400 mt-1 leading-snug">
                 Based on exact batch unit cost
               </p>
             </div>
 
-            <div className="p-4 pro-card">
-              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <div className="p-3 sm:p-4 pro-card min-w-0">
+              <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-wider block leading-snug">
                 Gross Profit
               </span>
-              <h4 className="text-2xl font-black text-[#0F766E] mt-1 tabular-nums">
+              <h4 className="text-lg sm:text-2xl font-black text-[#0F766E] mt-1 tabular-nums break-words">
                 {formatPKR(financialMetrics.grossProfit)}
               </h4>
-              <p className="text-[10px] text-teal-600 font-semibold mt-1 tabular-nums">
+              <p className="text-[10px] text-teal-600 font-semibold mt-1 tabular-nums leading-snug">
                 Gross Margin: {financialMetrics.grossMarginPercent}%
               </p>
             </div>
 
-            <div className="p-4 pro-card">
-              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <div className="p-3 sm:p-4 pro-card min-w-0">
+              <span className="text-[10px] sm:text-[11px] font-semibold text-slate-500 uppercase tracking-wider block leading-snug">
                 Net Clean Store Profit
               </span>
-              <h4 className="text-2xl font-black text-emerald-700 mt-1 tabular-nums">
+              <h4 className="text-lg sm:text-2xl font-black text-emerald-700 mt-1 tabular-nums break-words">
                 {formatPKR(financialMetrics.netProfit)}
               </h4>
-              <p className="text-[10px] text-emerald-600 font-semibold mt-1 tabular-nums">
+              <p className="text-[10px] text-emerald-600 font-semibold mt-1 tabular-nums leading-snug">
                 Net Margin: {financialMetrics.netMarginPercent}% (after expenses &amp; returns)
               </p>
             </div>
@@ -1411,53 +1411,53 @@ export const ReportsAnalytics: React.FC = () => {
             </h4>
 
             <div className="space-y-2 text-xs tabular-nums">
-              <div className="flex justify-between gap-3 py-2 border-b border-slate-100">
-                <span className="text-slate-600 font-medium">1. Gross Counter Sales (Subtotal)</span>
+              <div className="flex justify-between items-start gap-2.5 py-2 border-b border-slate-100">
+                <span className="text-slate-600 font-medium min-w-0 leading-snug">1. Gross Counter Sales (Subtotal)</span>
                 <span className="font-mono font-bold text-slate-900 shrink-0">{formatPKR(financialMetrics.grossSales)}</span>
               </div>
-              <div className="flex justify-between gap-3 py-2 border-b border-slate-100 text-emerald-700">
-                <span className="font-medium">2. Less: Authorized Customer Discounts</span>
+              <div className="flex justify-between items-start gap-2.5 py-2 border-b border-slate-100 text-emerald-700">
+                <span className="font-medium min-w-0 leading-snug">2. Less: Authorized Customer Discounts</span>
                 <span className="font-mono font-bold shrink-0">-{formatPKR(financialMetrics.totalDiscount)}</span>
               </div>
-              <div className="flex justify-between gap-3 py-2 border-b border-slate-100 text-[#0F766E]">
-                <span className="font-medium">3. Plus: Additional Service Charges (Doctor Fees, Nebulization, etc.)</span>
+              <div className="flex justify-between items-start gap-2.5 py-2 border-b border-slate-100 text-[#0F766E]">
+                <span className="font-medium min-w-0 leading-snug">3. Plus: Additional Service Charges (Doctor Fees, Nebulization, etc.)</span>
                 <span className="font-mono font-bold shrink-0">+{formatPKR(financialMetrics.billedAdditionalCharges)}</span>
               </div>
               {financialMetrics.unpaidCreditDue > 0.01 && (
-                <div className="flex justify-between gap-3 py-2 border-b border-slate-100 text-amber-700">
-                  <span className="font-medium">4. Less: Unpaid Credit / Udhaar Due (Pending Collection)</span>
+                <div className="flex justify-between items-start gap-2.5 py-2 border-b border-slate-100 text-amber-700">
+                  <span className="font-medium min-w-0 leading-snug">4. Less: Unpaid Credit / Udhaar Due (Pending Collection)</span>
                   <span className="font-mono font-bold shrink-0">-{formatPKR(financialMetrics.unpaidCreditDue)}</span>
                 </div>
               )}
               {financialMetrics.udhaarRecovered > 0.01 && (
-                <div className="flex justify-between gap-3 py-2 border-b border-slate-100 text-teal-700">
-                  <span className="font-medium">Plus: Customer Udhaar Recovery Payments</span>
+                <div className="flex justify-between items-start gap-2.5 py-2 border-b border-slate-100 text-teal-700">
+                  <span className="font-medium min-w-0 leading-snug">Plus: Customer Udhaar Recovery Payments</span>
                   <span className="font-mono font-bold shrink-0">+{formatPKR(financialMetrics.udhaarRecovered)}</span>
                 </div>
               )}
-              <div className="flex justify-between gap-3 py-2 border-b border-slate-100 text-slate-600">
-                <span className="font-medium">Less: Cash Refunds on Sale Returns</span>
+              <div className="flex justify-between items-start gap-2.5 py-2 border-b border-slate-100 text-slate-600">
+                <span className="font-medium min-w-0 leading-snug">Less: Cash Refunds on Sale Returns</span>
                 <span className="font-mono font-bold text-rose-700 shrink-0">-{formatPKR(financialMetrics.totalCashReturns)}</span>
               </div>
-              <div className="flex justify-between gap-3 py-2 border-b border-slate-200 font-bold bg-slate-50 px-2.5 rounded-lg">
-                <span className="text-slate-800">Net Collected Revenue (Medicines + Services + Recoveries)</span>
+              <div className="flex justify-between items-start gap-2.5 py-2 border-b border-slate-200 font-bold bg-slate-50 px-2.5 rounded-lg">
+                <span className="text-slate-800 min-w-0 leading-snug">Net Collected Revenue (Medicines + Services + Recoveries)</span>
                 <span className="font-mono text-slate-900 shrink-0">{formatPKR(financialMetrics.netSales)}</span>
               </div>
-              <div className="flex justify-between gap-3 py-2 border-b border-slate-100 text-slate-600">
-                <span className="font-medium">Less: Realized Cost of Goods Sold (Exact Batch Purchase Cost)</span>
+              <div className="flex justify-between items-start gap-2.5 py-2 border-b border-slate-100 text-slate-600">
+                <span className="font-medium min-w-0 leading-snug">Less: Realized Cost of Goods Sold (Exact Batch Purchase Cost)</span>
                 <span className="font-mono font-bold text-rose-700 shrink-0">-{formatPKR(financialMetrics.totalCOGS)}</span>
               </div>
-              <div className="flex justify-between gap-3 py-2 border-b border-slate-200 font-bold bg-teal-50 px-2.5 rounded-lg text-teal-900">
-                <span>Gross Margin Profit</span>
-                <span className="font-mono text-base shrink-0">{formatPKR(financialMetrics.grossProfit)}</span>
+              <div className="flex justify-between items-center gap-2.5 py-2 border-b border-slate-200 font-bold bg-teal-50 px-2.5 rounded-lg text-teal-900">
+                <span className="min-w-0 leading-snug">Gross Margin Profit</span>
+                <span className="font-mono text-sm sm:text-base shrink-0">{formatPKR(financialMetrics.grossProfit)}</span>
               </div>
-              <div className="flex justify-between gap-3 py-2 border-b border-slate-100 text-slate-600">
-                <span className="font-medium">Less: Operational Overhead (Rent, Electric, Salaries, Internet)</span>
+              <div className="flex justify-between items-start gap-2.5 py-2 border-b border-slate-100 text-slate-600">
+                <span className="font-medium min-w-0 leading-snug">Less: Operational Overhead (Rent, Electric, Salaries, Internet)</span>
                 <span className="font-mono font-bold text-rose-700 shrink-0">-{formatPKR(financialMetrics.totalExpenseAmount)}</span>
               </div>
-              <div className="flex justify-between items-center gap-3 py-3 border-t-2 border-[#0B191E] font-black text-sm bg-emerald-50 px-3 rounded-xl text-emerald-950">
-                <span>NET STORE PROFIT (FINAL)</span>
-                <span className="font-mono text-lg text-emerald-800 shrink-0">{formatPKR(financialMetrics.netProfit)}</span>
+              <div className="flex justify-between items-center gap-2.5 py-3 border-t-2 border-[#0B191E] font-black text-xs sm:text-sm bg-emerald-50 px-3 rounded-xl text-emerald-950">
+                <span className="min-w-0 leading-snug">NET STORE PROFIT (FINAL)</span>
+                <span className="font-mono text-base sm:text-lg text-emerald-800 shrink-0">{formatPKR(financialMetrics.netProfit)}</span>
               </div>
             </div>
           </div>
@@ -1542,7 +1542,7 @@ export const ReportsAnalytics: React.FC = () => {
               RANK_BAR_CLASSES[idx] || 'bg-gradient-to-r from-[#0F766E] to-emerald-500';
 
             const toggleCategoryExpand = (catName: string) => {
-              setExpandedCategories(prev => ({ ...prev, [catName]: !prev[catName] }));
+              setExpandedCategories(prev => (prev[catName] ? {} : { [catName]: true }));
             };
 
             const activeListCount =
@@ -1643,8 +1643,8 @@ export const ReportsAnalytics: React.FC = () => {
 
                   {/* Highlight Summary Strip + Search & Sort */}
                   <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
-                    <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2 flex-1">
-                      <div className="px-3 py-2 rounded-xl bg-white border border-slate-200/80 min-w-0">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 flex-1">
+                      <div className="col-span-2 sm:col-span-1 px-3 py-2 rounded-xl bg-white border border-slate-200/80 min-w-0">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
                           <TrendingUp className="w-3 h-3 text-emerald-600 shrink-0" />
                           {finBreakdownMode === 'category' ? 'Top Category' : 'Top Selling Item'}
@@ -1655,32 +1655,32 @@ export const ReportsAnalytics: React.FC = () => {
                             : breakdownSummary.topItem?.name || '—'}
                         </p>
                       </div>
-                      <div className="px-3 py-2 rounded-xl bg-white border border-slate-200/80 min-w-0">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                      <div className="px-2.5 sm:px-3 py-2 rounded-xl bg-white border border-slate-200/80 min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block leading-snug">
                           Total Units Sold
                         </span>
-                        <p className="text-xs font-extrabold font-mono text-slate-900 mt-0.5 tabular-nums">
+                        <p className="text-[11.5px] sm:text-xs font-extrabold font-mono text-slate-900 mt-0.5 tabular-nums break-words leading-snug">
                           {breakdownSummary.totalUnits.toLocaleString()} units
-                          <span className="text-[10px] font-sans font-medium text-slate-400 ml-1">
+                          <span className="text-[10px] font-sans font-medium text-slate-400 block sm:inline sm:ml-1">
                             ({breakdownSummary.totalItems} items)
                           </span>
                         </p>
                       </div>
-                      <div className="px-3 py-2 rounded-xl bg-white border border-slate-200/80 min-w-0">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                      <div className="px-2.5 sm:px-3 py-2 rounded-xl bg-white border border-slate-200/80 min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block leading-snug">
                           Gross Profit &amp; Margin
                         </span>
-                        <p className="text-xs font-extrabold font-mono text-emerald-700 mt-0.5 tabular-nums break-words">
+                        <p className="text-[11.5px] sm:text-xs font-extrabold font-mono text-emerald-700 mt-0.5 tabular-nums break-words leading-snug">
                           {formatPKR(breakdownSummary.totalProfit)}{' '}
-                          <span className="text-[10px] font-bold text-teal-700">
+                          <span className="text-[10px] font-bold text-teal-700 block sm:inline">
                             ({breakdownSummary.avgMarginPct.toFixed(1)}%)
                           </span>
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex flex-col min-[420px]:flex-row items-stretch min-[420px]:items-center gap-2 shrink-0">
-                      <div className="relative flex-1 min-[420px]:flex-initial">
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 w-full xl:w-auto">
+                      <div className="relative flex-1 sm:flex-initial">
                         <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
@@ -1691,14 +1691,14 @@ export const ReportsAnalytics: React.FC = () => {
                               ? 'Filter category or item...'
                               : 'Filter medicine or category...'
                           }
-                          className="w-full min-[420px]:w-52 pl-8 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-base sm:text-xs focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[42px] sm:min-h-[38px]"
+                          className="w-full sm:w-52 pl-8 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-base sm:text-xs focus:outline-hidden focus:ring-2 focus:ring-teal-600 min-h-[44px] sm:min-h-[38px]"
                         />
                       </div>
                       <select
                         value={finCategorySort}
                         onChange={e => setFinCategorySort(e.target.value as any)}
                         aria-label={finBreakdownMode === 'category' ? 'Sort categories' : 'Sort items'}
-                        className="w-full min-[420px]:w-auto min-h-[42px] sm:min-h-[38px] px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                        className="w-full sm:w-auto min-h-[44px] sm:min-h-[38px] px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-teal-600"
                       >
                         <option value="revenue_desc">Sort: Revenue High</option>
                         <option value="profit_desc">Sort: Profit High</option>
@@ -1732,12 +1732,12 @@ export const ReportsAnalytics: React.FC = () => {
                             >
                               <div className="flex items-start gap-2 min-w-0">
                                 <span
-                                  className={`w-6 h-6 rounded-lg text-[10px] font-black font-mono flex items-center justify-center shrink-0 mt-0.5 tabular-nums ${getRankBadgeClass(idx)}`}
+                                  className={`w-7 h-7 rounded-lg text-[11px] font-black font-mono flex items-center justify-center shrink-0 mt-0.5 tabular-nums ${getRankBadgeClass(idx)}`}
                                 >
                                   {idx + 1}
                                 </span>
                                 <div className="min-w-0">
-                                  <p className="font-bold text-slate-900 text-sm break-words leading-snug flex items-center gap-1">
+                                  <p className="font-bold text-slate-900 text-sm break-words leading-snug flex items-center gap-1 flex-wrap">
                                     <span className="break-words">{cat.category}</span>
                                     {isOpen ? (
                                       <ChevronDown className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
@@ -1758,32 +1758,32 @@ export const ReportsAnalytics: React.FC = () => {
                             </button>
 
                             <div className="space-y-1">
-                              <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 tabular-nums">
-                                <span>Revenue Share</span>
-                                <span className="font-mono text-slate-700">{cat.sharePct.toFixed(1)}%</span>
+                              <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 tabular-nums">
+                                <span>Share Bar</span>
+                                <span className="font-mono text-slate-800">{cat.sharePct.toFixed(1)}%</span>
                               </div>
                               <div className="w-full h-2.5 rounded-full bg-slate-200/90 border border-slate-300/60 overflow-hidden">
                                 <div
                                   className={`h-full rounded-full transition-all duration-300 ${getRankBarClass(idx)}`}
                                   style={{
-                                    width: cat.sharePct > 0 ? `${Math.min(100, Math.max(4, cat.sharePct))}%` : '0%',
+                                    width: cat.sharePct > 0 ? `${Math.min(100, Math.max(6, cat.sharePct))}%` : '0%',
                                   }}
                                 />
                               </div>
                             </div>
 
-                            <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 tabular-nums">
-                              <div className="min-w-0">
+                            <div className="grid grid-cols-1 min-[340px]:grid-cols-3 gap-1.5 min-[340px]:gap-2 bg-slate-50 p-2 min-[390px]:p-2.5 rounded-xl border border-slate-100 tabular-nums">
+                              <div className="flex items-center justify-between min-[340px]:block min-w-0">
                                 <span className="text-[10px] text-slate-400 block">Revenue</span>
-                                <strong className="font-mono text-slate-900 text-[11px] break-words">{formatPKR(cat.revenue)}</strong>
+                                <strong className="font-mono text-slate-900 text-[10.5px] min-[390px]:text-[11px] break-words">{formatPKR(cat.revenue)}</strong>
                               </div>
-                              <div className="min-w-0">
+                              <div className="flex items-center justify-between min-[340px]:block min-w-0">
                                 <span className="text-[10px] text-slate-400 block">Cost</span>
-                                <strong className="font-mono text-slate-600 text-[11px] break-words">{formatPKR(cat.cogs)}</strong>
+                                <strong className="font-mono text-slate-600 text-[10.5px] min-[390px]:text-[11px] break-words">{formatPKR(cat.cogs)}</strong>
                               </div>
-                              <div className="text-right min-w-0">
+                              <div className="flex items-center justify-between min-[340px]:block min-[340px]:text-right min-w-0">
                                 <span className="text-[10px] text-slate-400 block">Profit</span>
-                                <strong className="font-mono text-emerald-700 text-[11px] break-words">{formatPKR(cat.profit)}</strong>
+                                <strong className="font-mono text-emerald-700 text-[10.5px] min-[390px]:text-[11px] break-words">{formatPKR(cat.profit)}</strong>
                               </div>
                             </div>
 
@@ -1808,7 +1808,7 @@ export const ReportsAnalytics: React.FC = () => {
                                         {it.units} qty
                                       </span>
                                     </div>
-                                    <div className="flex items-center justify-between text-[10.5px] font-mono tabular-nums text-slate-600">
+                                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-mono tabular-nums text-slate-600">
                                       <span>Rev {formatPKR(it.revenue)}</span>
                                       <span className="font-bold text-emerald-700">
                                         +{formatPKR(it.profit)} ({it.marginPct.toFixed(1)}%)
@@ -1823,26 +1823,26 @@ export const ReportsAnalytics: React.FC = () => {
                       })}
                       {/* Mobile Totals Footer */}
                       <div className="p-3.5 bg-slate-900 text-white text-xs space-y-2 tabular-nums">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-bold uppercase tracking-wider text-[10px] text-slate-300">
                             Total ({categorySalesBreakdown.length} categories · {filteredTotals.items} items)
                           </span>
-                          <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 font-mono font-bold text-[10px]">
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 font-mono font-bold text-[10px] shrink-0">
                             {filteredMarginPct.toFixed(1)}% Margin
                           </span>
                         </div>
-                        <div className="grid grid-cols-3 gap-2">
-                          <div className="min-w-0">
+                        <div className="grid grid-cols-1 min-[340px]:grid-cols-3 gap-1.5 min-[340px]:gap-2">
+                          <div className="flex items-center justify-between min-[340px]:block min-w-0">
                             <span className="text-[10px] text-slate-400 block">Revenue</span>
-                            <strong className="font-mono text-[11px] break-words">{formatPKR(filteredTotals.revenue)}</strong>
+                            <strong className="font-mono text-[10.5px] min-[390px]:text-[11px] break-words">{formatPKR(filteredTotals.revenue)}</strong>
                           </div>
-                          <div className="min-w-0">
+                          <div className="flex items-center justify-between min-[340px]:block min-w-0">
                             <span className="text-[10px] text-slate-400 block">COGS</span>
-                            <strong className="font-mono text-[11px] text-slate-200 break-words">{formatPKR(filteredTotals.cogs)}</strong>
+                            <strong className="font-mono text-[10.5px] min-[390px]:text-[11px] text-slate-200 break-words">{formatPKR(filteredTotals.cogs)}</strong>
                           </div>
-                          <div className="text-right min-w-0">
+                          <div className="flex items-center justify-between min-[340px]:block min-[340px]:text-right min-w-0">
                             <span className="text-[10px] text-slate-400 block">Gross Profit</span>
-                            <strong className="font-mono text-[11px] text-emerald-400 break-words">{formatPKR(filteredTotals.profit)}</strong>
+                            <strong className="font-mono text-[10.5px] min-[390px]:text-[11px] text-emerald-400 break-words">{formatPKR(filteredTotals.profit)}</strong>
                           </div>
                         </div>
                       </div>
@@ -1850,7 +1850,7 @@ export const ReportsAnalytics: React.FC = () => {
 
                     {/* Desktop Category Table (>=768px) */}
                     <div className="hidden md:block overflow-x-auto">
-                      <table className="w-full text-left text-xs border-collapse">
+                      <table className="w-full min-w-[820px] text-left text-xs border-collapse">
                         <thead>
                           <tr className="border-b border-slate-200 bg-slate-100/90 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
                             <th className="py-3 px-2.5 w-11 text-center">#</th>
@@ -2048,7 +2048,7 @@ export const ReportsAnalytics: React.FC = () => {
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex items-start gap-2 min-w-0">
                               <span
-                                className={`w-6 h-6 rounded-lg text-[10px] font-black font-mono flex items-center justify-center shrink-0 mt-0.5 tabular-nums ${getRankBadgeClass(idx)}`}
+                                className={`w-7 h-7 rounded-lg text-[11px] font-black font-mono flex items-center justify-center shrink-0 mt-0.5 tabular-nums ${getRankBadgeClass(idx)}`}
                               >
                                 {idx + 1}
                               </span>
@@ -2070,57 +2070,57 @@ export const ReportsAnalytics: React.FC = () => {
                             </span>
                           </div>
                           <div className="space-y-1">
-                            <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 tabular-nums">
-                              <span>Revenue Share</span>
-                              <span className="font-mono text-slate-700">{it.sharePct.toFixed(1)}%</span>
+                            <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500 tabular-nums">
+                              <span>Share Bar</span>
+                              <span className="font-mono text-slate-800">{it.sharePct.toFixed(1)}%</span>
                             </div>
                             <div className="w-full h-2.5 rounded-full bg-slate-200/90 border border-slate-300/60 overflow-hidden">
                               <div
                                 className={`h-full rounded-full transition-all duration-300 ${getRankBarClass(idx)}`}
                                 style={{
-                                  width: it.sharePct > 0 ? `${Math.min(100, Math.max(4, it.sharePct))}%` : '0%',
+                                  width: it.sharePct > 0 ? `${Math.min(100, Math.max(6, it.sharePct))}%` : '0%',
                                 }}
                               />
                             </div>
                           </div>
-                          <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 tabular-nums">
-                            <div className="min-w-0">
+                          <div className="grid grid-cols-1 min-[340px]:grid-cols-3 gap-1.5 min-[340px]:gap-2 bg-slate-50 p-2 min-[390px]:p-2.5 rounded-xl border border-slate-100 tabular-nums">
+                            <div className="flex items-center justify-between min-[340px]:block min-w-0">
                               <span className="text-[10px] text-slate-400 block">Revenue</span>
-                              <strong className="font-mono text-slate-900 text-[11px] break-words">{formatPKR(it.revenue)}</strong>
+                              <strong className="font-mono text-slate-900 text-[10.5px] min-[390px]:text-[11px] break-words">{formatPKR(it.revenue)}</strong>
                             </div>
-                            <div className="min-w-0">
+                            <div className="flex items-center justify-between min-[340px]:block min-w-0">
                               <span className="text-[10px] text-slate-400 block">Cost</span>
-                              <strong className="font-mono text-slate-600 text-[11px] break-words">{formatPKR(it.cogs)}</strong>
+                              <strong className="font-mono text-slate-600 text-[10.5px] min-[390px]:text-[11px] break-words">{formatPKR(it.cogs)}</strong>
                             </div>
-                            <div className="text-right min-w-0">
+                            <div className="flex items-center justify-between min-[340px]:block min-[340px]:text-right min-w-0">
                               <span className="text-[10px] text-slate-400 block">Profit</span>
-                              <strong className="font-mono text-emerald-700 text-[11px] break-words">{formatPKR(it.profit)}</strong>
+                              <strong className="font-mono text-emerald-700 text-[10.5px] min-[390px]:text-[11px] break-words">{formatPKR(it.profit)}</strong>
                             </div>
                           </div>
                         </div>
                       ))}
                       {/* Mobile Item-Wise Totals Footer */}
                       <div className="p-3.5 bg-slate-900 text-white text-xs space-y-2 tabular-nums">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-bold uppercase tracking-wider text-[10px] text-slate-300">
                             Total ({itemSalesBreakdown.length} items · {filteredTotals.units.toLocaleString()} units)
                           </span>
-                          <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 font-mono font-bold text-[10px]">
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 font-mono font-bold text-[10px] shrink-0">
                             {filteredMarginPct.toFixed(1)}% Margin
                           </span>
                         </div>
-                        <div className="grid grid-cols-3 gap-2">
-                          <div className="min-w-0">
+                        <div className="grid grid-cols-1 min-[340px]:grid-cols-3 gap-1.5 min-[340px]:gap-2">
+                          <div className="flex items-center justify-between min-[340px]:block min-w-0">
                             <span className="text-[10px] text-slate-400 block">Revenue</span>
-                            <strong className="font-mono text-[11px] break-words">{formatPKR(filteredTotals.revenue)}</strong>
+                            <strong className="font-mono text-[10.5px] min-[390px]:text-[11px] break-words">{formatPKR(filteredTotals.revenue)}</strong>
                           </div>
-                          <div className="min-w-0">
+                          <div className="flex items-center justify-between min-[340px]:block min-w-0">
                             <span className="text-[10px] text-slate-400 block">COGS</span>
-                            <strong className="font-mono text-[11px] text-slate-200 break-words">{formatPKR(filteredTotals.cogs)}</strong>
+                            <strong className="font-mono text-[10.5px] min-[390px]:text-[11px] text-slate-200 break-words">{formatPKR(filteredTotals.cogs)}</strong>
                           </div>
-                          <div className="text-right min-w-0">
+                          <div className="flex items-center justify-between min-[340px]:block min-[340px]:text-right min-w-0">
                             <span className="text-[10px] text-slate-400 block">Gross Profit</span>
-                            <strong className="font-mono text-[11px] text-emerald-400 break-words">{formatPKR(filteredTotals.profit)}</strong>
+                            <strong className="font-mono text-[10.5px] min-[390px]:text-[11px] text-emerald-400 break-words">{formatPKR(filteredTotals.profit)}</strong>
                           </div>
                         </div>
                       </div>
@@ -2128,7 +2128,7 @@ export const ReportsAnalytics: React.FC = () => {
 
                     {/* Desktop Item-Wise Table (>=768px) */}
                     <div className="hidden md:block overflow-x-auto">
-                      <table className="w-full text-left text-xs border-collapse">
+                      <table className="w-full min-w-[920px] text-left text-xs border-collapse">
                         <thead>
                           <tr className="border-b border-slate-200 bg-slate-100/90 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
                             <th className="py-3 px-2.5 w-11 text-center">#</th>

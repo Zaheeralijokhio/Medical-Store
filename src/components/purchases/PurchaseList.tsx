@@ -197,7 +197,7 @@ export const PurchaseList: React.FC = () => {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
+        <div className="grid grid-cols-1 min-[390px]:grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={handleExportCSV}
@@ -218,8 +218,13 @@ export const PurchaseList: React.FC = () => {
 
       {actionError && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center justify-between gap-2">
-          <span>{actionError}</span>
-          <button type="button" onClick={() => setActionError('')} className="p-1 text-rose-500 hover:text-rose-800">
+          <span className="min-w-0 break-words">{actionError}</span>
+          <button
+            type="button"
+            aria-label="Dismiss error"
+            onClick={() => setActionError('')}
+            className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg text-rose-500 hover:text-rose-800 hover:bg-rose-100 shrink-0"
+          >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -304,10 +309,10 @@ export const PurchaseList: React.FC = () => {
                   <span className="font-mono font-bold text-xs text-[#0F766E] block">
                     Invoice #{p.invoiceNumber}
                   </span>
-                  <h4 className="font-bold text-sm text-slate-900 truncate mt-0.5">
+                  <h4 className="font-bold text-sm text-slate-900 break-words leading-snug mt-0.5">
                     {p.supplierName}
                   </h4>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 break-words">
                     {p.purchaseDate} · Ref: {p.purchaseNumber}
                   </p>
                 </div>
@@ -359,11 +364,11 @@ export const PurchaseList: React.FC = () => {
                     Pay Balance
                   </button>
                 )}
-                <div className={`grid gap-2 ${isAdmin ? 'grid-cols-3' : 'grid-cols-1'}`}>
+                <div className={`grid gap-2 ${isAdmin ? 'grid-cols-1 min-[340px]:grid-cols-3' : 'grid-cols-1'}`}>
                   <button
                     type="button"
                     onClick={() => setSelectedPurchaseDetails(p)}
-                    className="py-2.5 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs flex items-center justify-center gap-1 min-h-[44px] transition-colors whitespace-nowrap"
+                    className="py-2.5 px-1.5 min-[380px]:px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-[11px] min-[380px]:text-xs flex items-center justify-center gap-1 min-h-[44px] transition-colors whitespace-nowrap"
                   >
                     <Eye className="w-3.5 h-3.5 shrink-0" />
                     <span>View</span>
@@ -373,7 +378,7 @@ export const PurchaseList: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => openEditModal(p)}
-                        className="py-2.5 px-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-semibold text-xs flex items-center justify-center gap-1 min-h-[44px] transition-colors whitespace-nowrap"
+                        className="py-2.5 px-1.5 min-[380px]:px-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-semibold text-[11px] min-[380px]:text-xs flex items-center justify-center gap-1 min-h-[44px] transition-colors whitespace-nowrap"
                       >
                         <Pencil className="w-3.5 h-3.5 shrink-0" />
                         <span>Edit</span>
@@ -384,7 +389,7 @@ export const PurchaseList: React.FC = () => {
                           setActionError('');
                           setDeletingPurchase(p);
                         }}
-                        className="py-2.5 px-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-xs flex items-center justify-center gap-1 min-h-[44px] transition-colors whitespace-nowrap"
+                        className="py-2.5 px-1.5 min-[380px]:px-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-[11px] min-[380px]:text-xs flex items-center justify-center gap-1 min-h-[44px] transition-colors whitespace-nowrap"
                       >
                         <Trash2 className="w-3.5 h-3.5 shrink-0" />
                         <span>Delete</span>
@@ -621,20 +626,20 @@ export const PurchaseList: React.FC = () => {
             </div>
 
             {/* Totals Strip */}
-            <div className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-2 text-xs bg-emerald-50/50 p-3 rounded-xl border border-emerald-200 tabular-nums">
-              <div className="min-w-0">
+            <div className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-1.5 min-[400px]:gap-2 text-xs bg-emerald-50/50 p-3 rounded-xl border border-emerald-200 tabular-nums">
+              <div className="flex items-center justify-between min-[400px]:block min-w-0">
                 <span className="text-[10px] text-slate-500 block">Total Bill</span>
                 <strong className="font-mono text-sm text-slate-900 break-words">
                   {formatPKR(selectedPurchaseDetails.totalAmount)}
                 </strong>
               </div>
-              <div className="min-w-0">
+              <div className="flex items-center justify-between min-[400px]:block min-w-0">
                 <span className="text-[10px] text-slate-500 block">Paid Amount</span>
                 <strong className="font-mono text-sm text-emerald-700 break-words">
                   {formatPKR(selectedPurchaseDetails.paidAmount)}
                 </strong>
               </div>
-              <div className="min-w-0 min-[400px]:text-right">
+              <div className="flex items-center justify-between min-[400px]:block min-[400px]:text-right min-w-0">
                 <span className="text-[10px] text-slate-500 block">Balance Due</span>
                 <strong className="font-mono text-sm text-rose-700 break-words">
                   {formatPKR(selectedPurchaseDetails.balanceAmount)}
@@ -829,16 +834,16 @@ export const PurchaseList: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-2 bg-slate-50 border border-slate-200 p-3 rounded-xl tabular-nums">
-                <div className="min-w-0">
+              <div className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-1.5 min-[400px]:gap-2 bg-slate-50 border border-slate-200 p-3 rounded-xl tabular-nums">
+                <div className="flex items-center justify-between min-[400px]:block min-w-0">
                   <span className="text-[10px] text-slate-500 block">Total Bill</span>
                   <strong className="font-mono text-slate-900 text-xs sm:text-sm break-words">{formatPKR(parsedEditTotal)}</strong>
                 </div>
-                <div className="min-w-0">
+                <div className="flex items-center justify-between min-[400px]:block min-w-0">
                   <span className="text-[10px] text-slate-500 block">Paid</span>
                   <strong className="font-mono text-emerald-700 text-xs sm:text-sm break-words">{formatPKR(parsedEditPaid)}</strong>
                 </div>
-                <div className="min-w-0 min-[400px]:text-right">
+                <div className="flex items-center justify-between min-[400px]:block min-[400px]:text-right min-w-0">
                   <span className="text-[10px] text-slate-500 block">Balance</span>
                   <strong className="font-mono text-rose-700 text-xs sm:text-sm break-words">{formatPKR(computedEditBalance)}</strong>
                 </div>
