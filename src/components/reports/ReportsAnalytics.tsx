@@ -18,6 +18,8 @@ import {
   Layers,
   Package,
   TrendingUp,
+  Boxes,
+  Truck,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import {
@@ -1262,8 +1264,55 @@ export const ReportsAnalytics: React.FC = () => {
         </div>
       </div>
 
-      {/* Tabs Bar (Horizontally Scrollable on Mobile) */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-slate-200 pb-2">
+      {/* Tabs Bar: Clean 2-col card grid on Mobile (<sm), horizontal bar on Tablet/Desktop (>=sm) */}
+      <div className="sm:hidden grid grid-cols-2 gap-2" role="tablist" aria-label="Report sections">
+        {[
+          { id: 'financial', label: 'Profit & Loss', sub: 'COGS & Margin', icon: TrendingUp, full: false },
+          { id: 'additional', label: 'Extra Services', sub: 'Doctor & Charges', icon: Stethoscope, full: false },
+          { id: 'sales', label: 'Sales Ranking', sub: 'Item Margins', icon: BarChart3, full: false },
+          { id: 'inventory', label: 'Stock Valuation', sub: 'Working Capital', icon: Boxes, full: false },
+          { id: 'purchases', label: 'Procurement & Vendors', sub: 'Purchases & Supplier Ledger', icon: Truck, full: true },
+        ].map(tab => {
+          const Icon = tab.icon;
+          const active = reportTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setReportTab(tab.id as any)}
+              className={`${
+                tab.full ? 'col-span-2' : ''
+              } flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all min-h-[54px] cursor-pointer ${
+                active
+                  ? 'bg-[#0F766E] border-[#0F766E] text-white shadow-sm'
+                  : 'bg-white border-slate-200/90 text-slate-700 hover:bg-slate-50 shadow-2xs'
+              }`}
+            >
+              <span
+                className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                  active ? 'bg-white/18 text-white' : 'bg-teal-50 text-[#0F766E]'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+              </span>
+              <span className="min-w-0 leading-tight">
+                <span className="block text-[12px] font-bold truncate">{tab.label}</span>
+                <span
+                  className={`block text-[10px] font-medium truncate mt-0.5 ${
+                    active ? 'text-teal-100' : 'text-slate-400'
+                  }`}
+                >
+                  {tab.sub}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="hidden sm:flex items-center gap-2 overflow-x-auto no-scrollbar border-b border-slate-200 pb-2" role="tablist" aria-label="Report sections">
         {[
           { id: 'financial', label: 'Profit & Loss Statement (COGS)' },
           { id: 'additional', label: 'Additional Charges & Services' },
@@ -1274,8 +1323,10 @@ export const ReportsAnalytics: React.FC = () => {
           <button
             key={tab.id}
             type="button"
+            role="tab"
+            aria-selected={reportTab === tab.id}
             onClick={() => setReportTab(tab.id as any)}
-            className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
+            className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               reportTab === tab.id
                 ? 'bg-[#0F766E] text-white shadow-xs'
                 : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -1292,15 +1343,15 @@ export const ReportsAnalytics: React.FC = () => {
           {/* P&L Filters Bar */}
           <div className="pro-card p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
-              <Filter className="w-4 h-4 text-[#0F766E]" />
+              <Filter className="w-4 h-4 text-[#0F766E] shrink-0" />
               <span>Filter P&amp;L Analysis:</span>
             </div>
-            <div className="grid grid-cols-1 xs:grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto lg:justify-end">
+            <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto lg:justify-end">
               <select
                 value={finPaymentFilter}
                 onChange={e => setFinPaymentFilter(e.target.value)}
                 aria-label="Filter by payment method"
-                className="w-full sm:w-auto min-h-[44px] sm:min-h-[40px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-[40px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
               >
                 <option value="All">All Payment Modes</option>
                 <option value="Cash">Cash</option>
@@ -1315,7 +1366,7 @@ export const ReportsAnalytics: React.FC = () => {
                 value={finPayStatusFilter}
                 onChange={e => setFinPayStatusFilter(e.target.value)}
                 aria-label="Filter by bill payment status"
-                className="w-full sm:w-auto min-h-[44px] sm:min-h-[40px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-[40px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
               >
                 <option value="All">All Payment Statuses</option>
                 <option value="Paid">Paid Bills</option>
@@ -1327,7 +1378,7 @@ export const ReportsAnalytics: React.FC = () => {
                 value={finStaffFilter}
                 onChange={e => setFinStaffFilter(e.target.value)}
                 aria-label="Filter by staff dispenser"
-                className="w-full xs:col-span-2 sm:w-auto min-h-[44px] sm:min-h-[40px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-[40px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-700 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-teal-600"
               >
                 <option value="All">All Staff / Sellers</option>
                 {(staffMembers || []).map(u => (
@@ -1345,7 +1396,7 @@ export const ReportsAnalytics: React.FC = () => {
                     setFinPayStatusFilter('All');
                     setFinStaffFilter('All');
                   }}
-                  className="xs:col-span-2 sm:w-auto min-h-[40px] px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center justify-center gap-1"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-[40px] px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center justify-center gap-1"
                 >
                   <RotateCcw className="w-3.5 h-3.5" /> Reset
                 </button>
