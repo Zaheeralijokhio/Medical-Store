@@ -1509,14 +1509,37 @@ export const ReportsAnalytics: React.FC = () => {
                 ? 'bg-amber-50 text-amber-700 border-amber-200'
                 : 'bg-rose-50 text-rose-700 border-rose-200';
 
+            const RANK_BADGE_CLASSES = [
+              'bg-amber-100 text-amber-800 border border-amber-300 shadow-2xs',
+              'bg-slate-200 text-slate-800 border border-slate-300 shadow-2xs',
+              'bg-orange-100 text-orange-800 border border-orange-300 shadow-2xs',
+              'bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs',
+              'bg-teal-100 text-teal-800 border border-teal-300 shadow-2xs',
+              'bg-cyan-100 text-cyan-800 border border-cyan-300 shadow-2xs',
+              'bg-sky-100 text-sky-800 border border-sky-300 shadow-2xs',
+              'bg-indigo-100 text-indigo-800 border border-indigo-300 shadow-2xs',
+              'bg-violet-100 text-violet-800 border border-violet-300 shadow-2xs',
+              'bg-rose-100 text-rose-800 border border-rose-300 shadow-2xs',
+            ];
+
+            const RANK_BAR_CLASSES = [
+              'bg-gradient-to-r from-amber-400 to-amber-600',
+              'bg-gradient-to-r from-slate-400 to-slate-600',
+              'bg-gradient-to-r from-orange-400 to-orange-600',
+              'bg-gradient-to-r from-emerald-400 to-emerald-600',
+              'bg-gradient-to-r from-teal-400 to-teal-600',
+              'bg-gradient-to-r from-cyan-400 to-cyan-600',
+              'bg-gradient-to-r from-sky-400 to-sky-600',
+              'bg-gradient-to-r from-indigo-400 to-indigo-600',
+              'bg-gradient-to-r from-violet-400 to-violet-600',
+              'bg-gradient-to-r from-rose-400 to-rose-600',
+            ];
+
             const getRankBadgeClass = (idx: number) =>
-              idx === 0
-                ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                : idx === 1
-                ? 'bg-slate-200 text-slate-800 border border-slate-300'
-                : idx === 2
-                ? 'bg-orange-100 text-orange-800 border border-orange-300'
-                : 'bg-slate-50 text-slate-500 border border-slate-200';
+              RANK_BADGE_CLASSES[idx] || 'bg-slate-100 text-slate-700 border border-slate-300/90';
+
+            const getRankBarClass = (idx: number) =>
+              RANK_BAR_CLASSES[idx] || 'bg-gradient-to-r from-[#0F766E] to-emerald-500';
 
             const toggleCategoryExpand = (catName: string) => {
               setExpandedCategories(prev => ({ ...prev, [catName]: !prev[catName] }));
@@ -1734,11 +1757,19 @@ export const ReportsAnalytics: React.FC = () => {
                               </span>
                             </button>
 
-                            <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                              <div
-                                className="h-full rounded-full bg-gradient-to-r from-[#0F766E] to-emerald-500 transition-all duration-300"
-                                style={{ width: `${Math.min(100, Math.max(cat.sharePct > 0 ? 2 : 0, cat.sharePct))}%` }}
-                              />
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 tabular-nums">
+                                <span>Revenue Share</span>
+                                <span className="font-mono text-slate-700">{cat.sharePct.toFixed(1)}%</span>
+                              </div>
+                              <div className="w-full h-2.5 rounded-full bg-slate-200/90 border border-slate-300/60 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full transition-all duration-300 ${getRankBarClass(idx)}`}
+                                  style={{
+                                    width: cat.sharePct > 0 ? `${Math.min(100, Math.max(4, cat.sharePct))}%` : '0%',
+                                  }}
+                                />
+                              </div>
                             </div>
 
                             <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 tabular-nums">
@@ -1821,16 +1852,17 @@ export const ReportsAnalytics: React.FC = () => {
                     <div className="hidden md:block overflow-x-auto">
                       <table className="w-full text-left text-xs border-collapse">
                         <thead>
-                          <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
-                            <th className="py-3 px-3 w-12 text-center">#</th>
-                            <th className="py-3 px-3">Category</th>
-                            <th className="py-3 px-3 text-center">Items</th>
-                            <th className="py-3 px-3 text-center">Units Sold</th>
-                            <th className="py-3 px-3 text-right w-40">Share %</th>
-                            <th className="py-3 px-3 text-right">Billed Revenue</th>
-                            <th className="py-3 px-3 text-right">Cost (COGS)</th>
-                            <th className="py-3 px-3 text-right">Gross Profit</th>
-                            <th className="py-3 px-3 text-right">Margin %</th>
+                          <tr className="border-b border-slate-200 bg-slate-100/90 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
+                            <th className="py-3 px-2.5 w-11 text-center">#</th>
+                            <th className="py-3 px-2.5">Category</th>
+                            <th className="py-3 px-2 text-center">Items</th>
+                            <th className="py-3 px-2 text-center">Units Sold</th>
+                            <th className="py-3 px-2.5 text-center w-28 whitespace-nowrap">Share Bar</th>
+                            <th className="py-3 px-2 text-right whitespace-nowrap">Share %</th>
+                            <th className="py-3 px-2.5 text-right whitespace-nowrap">Billed Revenue</th>
+                            <th className="py-3 px-2.5 text-right whitespace-nowrap">Cost (COGS)</th>
+                            <th className="py-3 px-2.5 text-right whitespace-nowrap">Gross Profit</th>
+                            <th className="py-3 px-2.5 text-right whitespace-nowrap">Margin %</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 tabular-nums">
@@ -1848,14 +1880,14 @@ export const ReportsAnalytics: React.FC = () => {
                                       : 'bg-white hover:bg-teal-50/30'
                                   }`}
                                 >
-                                  <td className="py-3 px-3 text-center">
+                                  <td className="py-2.5 px-2.5 text-center">
                                     <span
                                       className={`inline-flex w-6 h-6 rounded-lg items-center justify-center text-[10.5px] font-black font-mono ${getRankBadgeClass(idx)}`}
                                     >
                                       {idx + 1}
                                     </span>
                                   </td>
-                                  <td className="py-3 px-3">
+                                  <td className="py-2.5 px-2.5">
                                     <div className="flex items-center gap-2">
                                       <span className="w-5 h-5 rounded-md bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
                                         {isOpen ? (
@@ -1864,42 +1896,45 @@ export const ReportsAnalytics: React.FC = () => {
                                           <ChevronRight className="w-3.5 h-3.5" />
                                         )}
                                       </span>
-                                      <span className="font-bold text-slate-900 text-[12.5px]">{cat.category}</span>
+                                      <span className="font-bold text-slate-900 text-[12px]">{cat.category}</span>
                                     </div>
                                   </td>
-                                  <td className="py-3 px-3 text-center">
+                                  <td className="py-2.5 px-2 text-center">
                                     <span className="inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold text-[11px] border border-slate-200/70">
                                       {cat.itemsCount}
                                     </span>
                                   </td>
-                                  <td className="py-3 px-3 text-center">
+                                  <td className="py-2.5 px-2 text-center">
                                     <span className="font-mono font-extrabold text-slate-900">
                                       {cat.units.toLocaleString()}
                                     </span>
                                   </td>
-                                  <td className="py-3 px-3">
-                                    <div className="flex items-center justify-end gap-2">
-                                      <div className="w-20 h-1.5 rounded-full bg-slate-100 overflow-hidden shrink-0">
-                                        <div
-                                          className="h-full rounded-full bg-gradient-to-r from-[#0F766E] to-emerald-500"
-                                          style={{ width: `${Math.min(100, Math.max(cat.sharePct > 0 ? 3 : 0, cat.sharePct))}%` }}
-                                        />
-                                      </div>
-                                      <span className="font-mono font-semibold text-slate-600 text-[11px] w-11 text-right">
-                                        {cat.sharePct.toFixed(1)}%
-                                      </span>
+                                  <td className="py-2.5 px-2.5">
+                                    <div
+                                      className="w-24 h-2.5 rounded-full bg-slate-200/90 border border-slate-300/60 overflow-hidden mx-auto"
+                                      title={`${cat.sharePct.toFixed(1)}% of total revenue`}
+                                    >
+                                      <div
+                                        className={`h-full rounded-full transition-all duration-300 ${getRankBarClass(idx)}`}
+                                        style={{
+                                          width: cat.sharePct > 0 ? `${Math.min(100, Math.max(5, cat.sharePct))}%` : '0%',
+                                        }}
+                                      />
                                     </div>
                                   </td>
-                                  <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                                  <td className="py-2.5 px-2 text-right font-mono font-bold text-slate-700 text-[11.5px] whitespace-nowrap">
+                                    {cat.sharePct.toFixed(1)}%
+                                  </td>
+                                  <td className="py-2.5 px-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
                                     {formatPKR(cat.revenue)}
                                   </td>
-                                  <td className="py-3 px-3 text-right font-mono text-slate-500 whitespace-nowrap">
+                                  <td className="py-2.5 px-2.5 text-right font-mono text-slate-500 whitespace-nowrap">
                                     {formatPKR(cat.cogs)}
                                   </td>
-                                  <td className="py-3 px-3 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
+                                  <td className="py-2.5 px-2.5 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
                                     {formatPKR(cat.profit)}
                                   </td>
-                                  <td className="py-3 px-3 text-right whitespace-nowrap">
+                                  <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                                     <span
                                       className={`inline-flex px-2 py-0.5 rounded-md border font-mono font-bold text-[11px] ${getMarginBadgeClass(cat.marginPct)}`}
                                     >
@@ -1909,7 +1944,7 @@ export const ReportsAnalytics: React.FC = () => {
                                 </tr>
                                 {isOpen && (
                                   <tr className="bg-slate-50/70">
-                                    <td colSpan={9} className="px-6 py-3">
+                                    <td colSpan={10} className="px-5 py-3">
                                       <div className="rounded-xl border border-teal-200/80 bg-white overflow-hidden shadow-xs">
                                         <div className="px-3.5 py-2 bg-teal-50/80 border-b border-teal-100 flex items-center justify-between">
                                           <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#0F766E]">
@@ -1980,17 +2015,25 @@ export const ReportsAnalytics: React.FC = () => {
                         </tbody>
                         <tfoot>
                           <tr className="bg-slate-900 text-white font-bold text-xs tabular-nums">
-                            <td className="py-3 px-3 text-center text-slate-400">—</td>
-                            <td className="py-3 px-3 uppercase tracking-wider text-[10.5px]">
+                            <td className="py-3 px-2.5 text-center text-slate-400">—</td>
+                            <td className="py-3 px-2.5 uppercase tracking-wider text-[10.5px]">
                               Total ({categorySalesBreakdown.length} categor{categorySalesBreakdown.length !== 1 ? 'ies' : 'y'})
                             </td>
-                            <td className="py-3 px-3 text-center font-mono">{filteredTotals.items}</td>
-                            <td className="py-3 px-3 text-center font-mono">{filteredTotals.units.toLocaleString()}</td>
-                            <td className="py-3 px-3 text-right font-mono text-slate-200">{filteredTotals.share.toFixed(1)}%</td>
-                            <td className="py-3 px-3 text-right font-mono whitespace-nowrap">{formatPKR(filteredTotals.revenue)}</td>
-                            <td className="py-3 px-3 text-right font-mono text-slate-300 whitespace-nowrap">{formatPKR(filteredTotals.cogs)}</td>
-                            <td className="py-3 px-3 text-right font-mono text-emerald-400 whitespace-nowrap">{formatPKR(filteredTotals.profit)}</td>
-                            <td className="py-3 px-3 text-right font-mono text-emerald-300 whitespace-nowrap">{filteredMarginPct.toFixed(1)}%</td>
+                            <td className="py-3 px-2 text-center font-mono">{filteredTotals.items}</td>
+                            <td className="py-3 px-2 text-center font-mono">{filteredTotals.units.toLocaleString()}</td>
+                            <td className="py-3 px-2.5">
+                              <div className="w-24 h-2.5 rounded-full bg-white/15 overflow-hidden mx-auto">
+                                <div
+                                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-300"
+                                  style={{ width: `${Math.min(100, filteredTotals.share)}%` }}
+                                />
+                              </div>
+                            </td>
+                            <td className="py-3 px-2 text-right font-mono text-slate-200 whitespace-nowrap">{filteredTotals.share.toFixed(1)}%</td>
+                            <td className="py-3 px-2.5 text-right font-mono whitespace-nowrap">{formatPKR(filteredTotals.revenue)}</td>
+                            <td className="py-3 px-2.5 text-right font-mono text-slate-300 whitespace-nowrap">{formatPKR(filteredTotals.cogs)}</td>
+                            <td className="py-3 px-2.5 text-right font-mono text-emerald-400 whitespace-nowrap">{formatPKR(filteredTotals.profit)}</td>
+                            <td className="py-3 px-2.5 text-right font-mono text-emerald-300 whitespace-nowrap">{filteredMarginPct.toFixed(1)}%</td>
                           </tr>
                         </tfoot>
                       </table>
@@ -2026,11 +2069,19 @@ export const ReportsAnalytics: React.FC = () => {
                               {it.marginPct.toFixed(1)}%
                             </span>
                           </div>
-                          <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-[#0F766E] to-emerald-500"
-                              style={{ width: `${Math.min(100, Math.max(it.sharePct > 0 ? 2 : 0, it.sharePct))}%` }}
-                            />
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 tabular-nums">
+                              <span>Revenue Share</span>
+                              <span className="font-mono text-slate-700">{it.sharePct.toFixed(1)}%</span>
+                            </div>
+                            <div className="w-full h-2.5 rounded-full bg-slate-200/90 border border-slate-300/60 overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-300 ${getRankBarClass(idx)}`}
+                                style={{
+                                  width: it.sharePct > 0 ? `${Math.min(100, Math.max(4, it.sharePct))}%` : '0%',
+                                }}
+                              />
+                            </div>
                           </div>
                           <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100 tabular-nums">
                             <div className="min-w-0">
@@ -2079,17 +2130,18 @@ export const ReportsAnalytics: React.FC = () => {
                     <div className="hidden md:block overflow-x-auto">
                       <table className="w-full text-left text-xs border-collapse">
                         <thead>
-                          <tr className="border-b border-slate-200 bg-slate-100/80 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
-                            <th className="py-3 px-3 w-12 text-center">#</th>
-                            <th className="py-3 px-3">Medicine Item</th>
-                            <th className="py-3 px-3">Category</th>
-                            <th className="py-3 px-3 text-center">Units Sold</th>
-                            <th className="py-3 px-3 text-right w-40">Share %</th>
-                            <th className="py-3 px-3 text-right">Avg Rate</th>
-                            <th className="py-3 px-3 text-right">Billed Revenue</th>
-                            <th className="py-3 px-3 text-right">Cost (COGS)</th>
-                            <th className="py-3 px-3 text-right">Gross Profit</th>
-                            <th className="py-3 px-3 text-right">Margin %</th>
+                          <tr className="border-b border-slate-200 bg-slate-100/90 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
+                            <th className="py-3 px-2.5 w-11 text-center">#</th>
+                            <th className="py-3 px-2.5">Medicine Item</th>
+                            <th className="py-3 px-2.5">Category</th>
+                            <th className="py-3 px-2 text-center whitespace-nowrap">Units Sold</th>
+                            <th className="py-3 px-2.5 text-center w-28 whitespace-nowrap">Share Bar</th>
+                            <th className="py-3 px-2 text-right whitespace-nowrap">Share %</th>
+                            <th className="py-3 px-2.5 text-right whitespace-nowrap">Avg Rate</th>
+                            <th className="py-3 px-2.5 text-right whitespace-nowrap">Billed Revenue</th>
+                            <th className="py-3 px-2.5 text-right whitespace-nowrap">Cost (COGS)</th>
+                            <th className="py-3 px-2.5 text-right whitespace-nowrap">Gross Profit</th>
+                            <th className="py-3 px-2.5 text-right whitespace-nowrap">Margin %</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 tabular-nums">
@@ -2102,53 +2154,56 @@ export const ReportsAnalytics: React.FC = () => {
                                   : 'bg-white hover:bg-teal-50/30 transition-colors'
                               }
                             >
-                              <td className="py-3 px-3 text-center">
+                              <td className="py-2.5 px-2.5 text-center">
                                 <span
                                   className={`inline-flex w-6 h-6 rounded-lg items-center justify-center text-[10.5px] font-black font-mono ${getRankBadgeClass(idx)}`}
                                 >
                                   {idx + 1}
                                 </span>
                               </td>
-                              <td className="py-3 px-3">
-                                <div className="font-bold text-slate-900 text-[12.5px]">{it.name}</div>
+                              <td className="py-2.5 px-2.5">
+                                <div className="font-bold text-slate-900 text-[12px]">{it.name}</div>
                                 {it.genericName && (
                                   <div className="text-[10.5px] text-slate-500">{it.genericName}</div>
                                 )}
                               </td>
-                              <td className="py-3 px-3">
+                              <td className="py-2.5 px-2.5">
                                 <span className="inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold text-[10.5px] border border-slate-200/70">
                                   {it.category}
                                 </span>
                               </td>
-                              <td className="py-3 px-3 text-center font-mono font-extrabold text-slate-900">
+                              <td className="py-2.5 px-2 text-center font-mono font-extrabold text-slate-900">
                                 {it.units.toLocaleString()}
                               </td>
-                              <td className="py-3 px-3">
-                                <div className="flex items-center justify-end gap-2">
-                                  <div className="w-20 h-1.5 rounded-full bg-slate-100 overflow-hidden shrink-0">
-                                    <div
-                                      className="h-full rounded-full bg-gradient-to-r from-[#0F766E] to-emerald-500"
-                                      style={{ width: `${Math.min(100, Math.max(it.sharePct > 0 ? 3 : 0, it.sharePct))}%` }}
-                                    />
-                                  </div>
-                                  <span className="font-mono font-semibold text-slate-600 text-[11px] w-11 text-right">
-                                    {it.sharePct.toFixed(1)}%
-                                  </span>
+                              <td className="py-2.5 px-2.5">
+                                <div
+                                  className="w-24 h-2.5 rounded-full bg-slate-200/90 border border-slate-300/60 overflow-hidden mx-auto"
+                                  title={`${it.sharePct.toFixed(1)}% of total revenue`}
+                                >
+                                  <div
+                                    className={`h-full rounded-full transition-all duration-300 ${getRankBarClass(idx)}`}
+                                    style={{
+                                      width: it.sharePct > 0 ? `${Math.min(100, Math.max(5, it.sharePct))}%` : '0%',
+                                    }}
+                                  />
                                 </div>
                               </td>
-                              <td className="py-3 px-3 text-right font-mono text-slate-600 whitespace-nowrap">
+                              <td className="py-2.5 px-2 text-right font-mono font-bold text-slate-700 text-[11.5px] whitespace-nowrap">
+                                {it.sharePct.toFixed(1)}%
+                              </td>
+                              <td className="py-2.5 px-2.5 text-right font-mono text-slate-600 whitespace-nowrap">
                                 {formatPKR(it.avgPrice)}
                               </td>
-                              <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                              <td className="py-2.5 px-2.5 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
                                 {formatPKR(it.revenue)}
                               </td>
-                              <td className="py-3 px-3 text-right font-mono text-slate-500 whitespace-nowrap">
+                              <td className="py-2.5 px-2.5 text-right font-mono text-slate-500 whitespace-nowrap">
                                 {formatPKR(it.cogs)}
                               </td>
-                              <td className="py-3 px-3 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
+                              <td className="py-2.5 px-2.5 text-right font-mono font-bold text-emerald-700 whitespace-nowrap">
                                 {formatPKR(it.profit)}
                               </td>
-                              <td className="py-3 px-3 text-right whitespace-nowrap">
+                              <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                                 <span
                                   className={`inline-flex px-2 py-0.5 rounded-md border font-mono font-bold text-[11px] ${getMarginBadgeClass(it.marginPct)}`}
                                 >
@@ -2160,17 +2215,25 @@ export const ReportsAnalytics: React.FC = () => {
                         </tbody>
                         <tfoot>
                           <tr className="bg-slate-900 text-white font-bold text-xs tabular-nums">
-                            <td className="py-3 px-3 text-center text-slate-400">—</td>
-                            <td className="py-3 px-3 uppercase tracking-wider text-[10.5px]" colSpan={2}>
+                            <td className="py-3 px-2.5 text-center text-slate-400">—</td>
+                            <td className="py-3 px-2.5 uppercase tracking-wider text-[10.5px]" colSpan={2}>
                               Total ({itemSalesBreakdown.length} medicine item{itemSalesBreakdown.length !== 1 ? 's' : ''})
                             </td>
-                            <td className="py-3 px-3 text-center font-mono">{filteredTotals.units.toLocaleString()}</td>
-                            <td className="py-3 px-3 text-right font-mono text-slate-200">{filteredTotals.share.toFixed(1)}%</td>
-                            <td className="py-3 px-3 text-right text-slate-400">—</td>
-                            <td className="py-3 px-3 text-right font-mono whitespace-nowrap">{formatPKR(filteredTotals.revenue)}</td>
-                            <td className="py-3 px-3 text-right font-mono text-slate-300 whitespace-nowrap">{formatPKR(filteredTotals.cogs)}</td>
-                            <td className="py-3 px-3 text-right font-mono text-emerald-400 whitespace-nowrap">{formatPKR(filteredTotals.profit)}</td>
-                            <td className="py-3 px-3 text-right font-mono text-emerald-300 whitespace-nowrap">{filteredMarginPct.toFixed(1)}%</td>
+                            <td className="py-3 px-2 text-center font-mono">{filteredTotals.units.toLocaleString()}</td>
+                            <td className="py-3 px-2.5">
+                              <div className="w-24 h-2.5 rounded-full bg-white/15 overflow-hidden mx-auto">
+                                <div
+                                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-300"
+                                  style={{ width: `${Math.min(100, filteredTotals.share)}%` }}
+                                />
+                              </div>
+                            </td>
+                            <td className="py-3 px-2 text-right font-mono text-slate-200 whitespace-nowrap">{filteredTotals.share.toFixed(1)}%</td>
+                            <td className="py-3 px-2.5 text-right text-slate-400">—</td>
+                            <td className="py-3 px-2.5 text-right font-mono whitespace-nowrap">{formatPKR(filteredTotals.revenue)}</td>
+                            <td className="py-3 px-2.5 text-right font-mono text-slate-300 whitespace-nowrap">{formatPKR(filteredTotals.cogs)}</td>
+                            <td className="py-3 px-2.5 text-right font-mono text-emerald-400 whitespace-nowrap">{formatPKR(filteredTotals.profit)}</td>
+                            <td className="py-3 px-2.5 text-right font-mono text-emerald-300 whitespace-nowrap">{filteredMarginPct.toFixed(1)}%</td>
                           </tr>
                         </tfoot>
                       </table>
